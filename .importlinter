@@ -1,0 +1,208 @@
+# Normas de dependencias entre módulos y capas (B-086).
+# Se comprueban con `lint-imports` desde la raíz del repositorio.
+# Las líneas de `ignore_imports` son imports que hoy incumplen una norma. La lista solo puede reducirse:
+# al arreglar uno, se borra su línea. Nunca se añaden excepciones nuevas sin acordarlo.
+# `app.bootstrap` y los `wiring.py` pueden importar cualquier módulo porque montan las piezas.
+
+[importlinter]
+root_packages =
+    app
+include_external_packages = True
+
+[importlinter:contract:shared-no-modules]
+name = shared no depende de ningún módulo
+type = forbidden
+source_modules =
+    app.shared
+forbidden_modules =
+    app.modules
+# Excepciones actuales (B-086). Esta lista solo puede reducirse.
+ignore_imports =
+    app.shared.infrastructure.providers.discord_webhook -> app.modules.videos.domain.video
+    app.shared.infrastructure.providers.storage.video_storage -> app.modules.videos.application.errors
+    app.shared.infrastructure.providers.storage.video_storage -> app.modules.videos.domain.ports
+    app.shared.infrastructure.providers.storage.video_storage -> app.modules.videos.domain.video
+    app.shared.infrastructure.providers.storage.video_transcoder -> app.modules.videos.domain.ports
+    app.shared.infrastructure.providers.storage.video_transcoder -> app.modules.videos.domain.video
+
+[importlinter:contract:boundary-admin]
+name = admin: desde fuera solo se usa su public.py
+type = protected
+protected_modules =
+    app.modules.admin.entrypoints
+    app.modules.admin.infrastructure
+    app.modules.admin.wiring
+allowed_importers =
+    app.modules.admin
+    app.modules.*.wiring
+    app.bootstrap
+# Excepciones actuales (B-086). Esta lista solo puede reducirse.
+ignore_imports =
+    app.workers.video_processing -> app.modules.admin.infrastructure.events
+
+[importlinter:contract:boundary-auth]
+name = auth: desde fuera solo se usa su public.py
+type = protected
+protected_modules =
+    app.modules.auth.application
+    app.modules.auth.entrypoints
+    app.modules.auth.infrastructure
+    app.modules.auth.wiring
+allowed_importers =
+    app.modules.auth
+    app.modules.*.wiring
+    app.bootstrap
+# Excepciones actuales (B-086). Esta lista solo puede reducirse.
+ignore_imports =
+    app.modules.admin.entrypoints.routes -> app.modules.auth.wiring
+    app.modules.users.entrypoints.routes -> app.modules.auth.application.password_hasher
+    app.modules.users.entrypoints.routes -> app.modules.auth.wiring
+    app.modules.videos.entrypoints.catalog_routes -> app.modules.auth.wiring
+    app.modules.videos.entrypoints.interactions_routes -> app.modules.auth.wiring
+    app.modules.videos.entrypoints.routes -> app.modules.auth.wiring
+    app.modules.videos.entrypoints.tag_routes -> app.modules.auth.wiring
+
+[importlinter:contract:boundary-steam]
+name = steam: desde fuera solo se usa su public.py
+type = protected
+protected_modules =
+    app.modules.steam.domain
+    app.modules.steam.application
+    app.modules.steam.entrypoints
+    app.modules.steam.infrastructure
+    app.modules.steam.wiring
+allowed_importers =
+    app.modules.steam
+    app.modules.*.wiring
+    app.bootstrap
+# Excepciones actuales (B-086). Esta lista solo puede reducirse.
+ignore_imports =
+    app.modules.videos.entrypoints.catalog_routes -> app.modules.steam.wiring
+
+[importlinter:contract:boundary-users]
+name = users: desde fuera solo se usa su public.py
+type = protected
+protected_modules =
+    app.modules.users.domain
+    app.modules.users.application
+    app.modules.users.entrypoints
+    app.modules.users.infrastructure
+    app.modules.users.wiring
+allowed_importers =
+    app.modules.users
+    app.modules.*.wiring
+    app.bootstrap
+# Excepciones actuales (B-086). Esta lista solo puede reducirse.
+ignore_imports =
+    app.modules.admin.entrypoints.routes -> app.modules.users.domain.ports
+    app.modules.admin.entrypoints.routes -> app.modules.users.domain.user
+    app.modules.admin.entrypoints.routes -> app.modules.users.wiring
+    app.modules.admin.entrypoints.schemas -> app.modules.users.domain.user
+    app.modules.admin.infrastructure.events -> app.modules.users.domain.user
+    app.modules.admin.infrastructure.read_model -> app.modules.users.infrastructure.models
+    app.modules.auth.application.login -> app.modules.users.domain.ports
+    app.modules.auth.application.login -> app.modules.users.domain.user
+    app.modules.auth.application.oidc_login -> app.modules.users.domain.ports
+    app.modules.auth.application.oidc_login -> app.modules.users.domain.user
+    app.modules.auth.application.register -> app.modules.users.domain.ports
+    app.modules.auth.application.register -> app.modules.users.domain.user
+    app.modules.auth.entrypoints.routes -> app.modules.users.domain.ports
+    app.modules.auth.entrypoints.routes -> app.modules.users.domain.user
+    app.modules.auth.entrypoints.routes -> app.modules.users.wiring
+    app.modules.auth.entrypoints.schemas -> app.modules.users.domain.user
+    app.modules.auth.infrastructure.jwt_service -> app.modules.users.domain.user
+    app.modules.videos.application.delete_video -> app.modules.users.domain.user
+    app.modules.videos.application.favorite_video -> app.modules.users.domain.user
+    app.modules.videos.application.get_video -> app.modules.users.domain.user
+    app.modules.videos.application.list_videos -> app.modules.users.domain.user
+    app.modules.videos.application.react_to_video -> app.modules.users.domain.user
+    app.modules.videos.application.update_video -> app.modules.users.domain.user
+    app.modules.videos.domain.video -> app.modules.users.domain.user
+    app.modules.videos.entrypoints.catalog_routes -> app.modules.users.domain.user
+    app.modules.videos.entrypoints.interactions_routes -> app.modules.users.domain.user
+    app.modules.videos.entrypoints.routes -> app.modules.users.domain.user
+    app.modules.videos.entrypoints.schemas -> app.modules.users.domain.user
+    app.modules.videos.entrypoints.tag_routes -> app.modules.users.domain.user
+    app.modules.videos.infrastructure.models -> app.modules.users.infrastructure.models
+    app.workers.video_processing -> app.modules.users.infrastructure.models
+
+[importlinter:contract:boundary-videos]
+name = videos: desde fuera solo se usa su public.py
+type = protected
+protected_modules =
+    app.modules.videos.domain
+    app.modules.videos.application
+    app.modules.videos.entrypoints
+    app.modules.videos.infrastructure
+    app.modules.videos.wiring
+allowed_importers =
+    app.modules.videos
+    app.modules.*.wiring
+    app.bootstrap
+# Excepciones actuales (B-086). Esta lista solo puede reducirse.
+ignore_imports =
+    app.modules.admin.entrypoints.routes -> app.modules.videos.application.delete_video
+    app.modules.admin.entrypoints.routes -> app.modules.videos.application.errors
+    app.modules.admin.entrypoints.routes -> app.modules.videos.domain.ports
+    app.modules.admin.entrypoints.routes -> app.modules.videos.domain.video
+    app.modules.admin.entrypoints.routes -> app.modules.videos.wiring
+    app.modules.admin.entrypoints.schemas -> app.modules.videos.domain.video
+    app.modules.admin.infrastructure.read_model -> app.modules.videos.domain.ports
+    app.modules.admin.infrastructure.read_model -> app.modules.videos.domain.video
+    app.modules.admin.infrastructure.read_model -> app.modules.videos.infrastructure.models
+    app.shared.infrastructure.providers.discord_webhook -> app.modules.videos.domain.video
+    app.shared.infrastructure.providers.storage.video_storage -> app.modules.videos.application.errors
+    app.shared.infrastructure.providers.storage.video_storage -> app.modules.videos.domain.ports
+    app.shared.infrastructure.providers.storage.video_storage -> app.modules.videos.domain.video
+    app.shared.infrastructure.providers.storage.video_transcoder -> app.modules.videos.domain.ports
+    app.shared.infrastructure.providers.storage.video_transcoder -> app.modules.videos.domain.video
+    app.workers.video_processing -> app.modules.videos.application.process_video
+    app.workers.video_processing -> app.modules.videos.domain.ports
+    app.workers.video_processing -> app.modules.videos.domain.video
+    app.workers.video_processing -> app.modules.videos.infrastructure.queue
+    app.workers.video_processing -> app.modules.videos.infrastructure.repository
+
+[importlinter:contract:layers]
+name = capas de cada módulo
+type = layers
+containers =
+    app.modules.admin
+    app.modules.auth
+    app.modules.steam
+    app.modules.users
+    app.modules.videos
+layers =
+    entrypoints
+    wiring
+    infrastructure
+    (application)
+    (domain)
+# Excepciones actuales (B-086). Esta lista solo puede reducirse.
+ignore_imports =
+    app.modules.admin.infrastructure.queue -> app.modules.admin.entrypoints.schemas
+    app.modules.admin.infrastructure.read_model -> app.modules.admin.entrypoints.schemas
+
+[importlinter:contract:entrypoints-via-wiring]
+name = entrypoints no usa infrastructure directamente (va por wiring)
+type = forbidden
+source_modules =
+    app.modules.*.entrypoints
+forbidden_modules =
+    app.modules.*.infrastructure
+allow_indirect_imports = True
+# Excepciones actuales (B-086). Esta lista solo puede reducirse.
+ignore_imports =
+    app.modules.admin.entrypoints.routes -> app.modules.admin.infrastructure.events
+    app.modules.admin.entrypoints.routes -> app.modules.admin.infrastructure.queue
+    app.modules.admin.entrypoints.routes -> app.modules.admin.infrastructure.read_model
+    app.modules.auth.entrypoints.routes -> app.modules.auth.infrastructure.jwt_service
+
+[importlinter:contract:domain-pure]
+name = domain sin FastAPI ni SQLAlchemy
+type = forbidden
+source_modules =
+    app.modules.*.domain
+forbidden_modules =
+    fastapi
+    sqlalchemy
+    starlette

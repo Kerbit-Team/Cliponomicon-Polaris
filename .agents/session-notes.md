@@ -26,7 +26,13 @@ No incluir datos privados (IPs, hostnames, dominios internos, credenciales).
 - Avisos que el usuario pondrá en el changelog de V2:
   - terminar todos los procesos y apagar antes de actualizar (decisión 22);
   - guardar los valores actuales del `.env` para meterlos a mano en el backoffice (decisión 32c; inventario en B-064).
-- Sigue pendiente el commit de la documentación (solo cuando el usuario lo pida).
+- La documentación ya está en commits del usuario (`0229ac1`, `ee0c71b`).
+- Fase 0, paso 0.1 hecho: dependencias directas fijadas, 187 tests en verde con Python 3.12 instalando desde cero. Pendiente de commit.
+- Fase 0, paso 0.2 hecho:
+  - import-linter 2.17 con 9 normas y 72 excepciones (B-086);
+  - 27 `__init__.py` vacíos añadidos en `app/`, porque sin ellos import-linter no veía las carpetas;
+  - `lint-imports` pasa, un import prohibido de prueba lo hace fallar, y 187 tests en verde.
+  - Pendiente de commit.
 
 ### Siguientes pasos sugeridos
 

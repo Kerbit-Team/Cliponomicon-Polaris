@@ -52,6 +52,9 @@ para que devops los integre.
 # Tests rápidos (los que debe ejecutar la CI): sin DB real, sin red
 DATABASE_URL="sqlite+pysqlite:///:memory:" SECRET_KEY=test python -m pytest -m "unit or http"
 
+# Normas de dependencias entre módulos y capas (también las debe ejecutar la CI)
+lint-imports
+
 # Stack de desarrollo completo (API con --reload, worker, backoffice Vite, MySQL, Redis)
 docker compose -f docker-compose.dev.yml up --build
 
@@ -87,6 +90,19 @@ Detalle y excepciones (p. ej. `admin` no tiene `domain/` ni `application/`) en `
   (request_id, usuario, job, video) lo añaden contextvars automáticamente. No registrar secretos ni tokens.
 - Mensajes de commit: estilo Conventional Commits (`feat:`, `refactor:`, `fix:`), en inglés.
 - Textos de UI del backoffice y documentación en castellano; código e identificadores en inglés.
+
+## Límites entre módulos (import-linter)
+
+- Las normas están en `.importlinter` y se comprueban con `lint-imports`:
+  - desde fuera de un módulo solo se usa su `public.py`;
+  - `shared` no depende de ningún módulo;
+  - capas `entrypoints` → `wiring` → `infrastructure` → `application` → `domain`;
+  - las rutas no usan `infrastructure` directamente;
+  - `domain` no usa FastAPI ni SQLAlchemy.
+- Excepciones:
+  - Los imports que hoy incumplen están en `ignore_imports`, marcados B-086. **La lista solo puede reducirse**: al arreglar uno se borra su línea, y no se añaden excepciones nuevas sin acordarlo con el usuario.
+  - `app.bootstrap` y los `wiring.py` pueden importar cualquier módulo, porque montan las piezas.
+- Cada carpeta de `app/` debe tener `__init__.py`; sin él, import-linter no la ve.
 
 ## Tests
 

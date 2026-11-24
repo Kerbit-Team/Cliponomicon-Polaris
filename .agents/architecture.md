@@ -606,8 +606,8 @@ Reglas para cada paso:
 
 Se cambia la organización del código, pero no el comportamiento ni las URLs.
 
-1. **0.1** Fijar las versiones de `requirements/*.txt` con las que funcionan hoy. Se comprueba instalando desde cero y pasando los tests.
-2. **0.2** Activar import-linter (B-086), con los pasos aprobados en el backlog. No cambia código de la aplicación.
+1. **0.1** ✅ (2026-11-24) Fijar las versiones de `requirements/*.txt` con las que funcionan hoy. Se comprueba instalando desde cero y pasando los tests.
+2. **0.2** ✅ (2026-11-24) Activar import-linter (B-086), con los pasos aprobados en el backlog. No cambia código de la aplicación.
 3. **0.3** Crear `accounts` uniendo `auth` y `users`, lo que elimina el ciclo. Las rutas `/auth/*` y `/users/*` no cambian.
 4. **0.4** Sacar `catalog` (categorías y tags) e `interactions` (favoritos y reacciones) de `videos`.
    - Las tablas no cambian de nombre.

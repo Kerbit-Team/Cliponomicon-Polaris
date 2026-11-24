@@ -14,7 +14,7 @@ Lista única de mejoras, deudas y bugs conocidos del backend. Sustituye al antig
   los sustituidos por V2, `[-] … Sustituido por B-NNN`.
 - Las ideas nuevas se añaden al final de su prioridad con el siguiente id libre.
 
-Siguiente id libre: **B-097**
+Siguiente id libre: **B-098**
 
 Requisitos de V2 sin trabajo de backend o sin definir, que no se apuntan aquí: RF-01 (SSO, ya hecho),
 RF-07 (server meshing, de momento solo una idea), RF-10 (página del clip, solo frontend), RNF-05 (OmniPOV, sin definir),
@@ -89,6 +89,11 @@ el proyecto también sirve para aprender y enseñar arquitectura):
   - Reorganizar según el mapa de módulos de V2 (`architecture.md` › Ya decididas › (4)): sacar `media`, `catalog` e `interactions` de `videos`, y crear los módulos nuevos a medida que se aborde cada requisito.
   - Propiedad estricta de tablas: sin joins ni SQL entre tablas de módulos distintos; los datos ajenos se piden a `public.py` o se replican con eventos.
   - Detalle en `.agents/architecture.md` › Cosas a decidir › Ya decididas.
+  - ✅ Linter activado el 2026-11-24 (paso 0.2):
+    - 9 normas y 72 excepciones en `.importlinter`;
+    - se añadieron los `__init__.py` que faltaban en `app/`;
+    - las capas quedaron `entrypoints` → `wiring` → `infrastructure` → `application` → `domain`, más una norma aparte para que `entrypoints` no use `infrastructure`.
+    - Queda ir reduciendo excepciones en los pasos 0.3–0.7.
   - Pasos para activar el linter (aprobados para hacerse de los primeros):
     1. Añadir `import-linter` a `requirements/dev.txt`.
     2. Crear `.importlinter` con estas reglas:
@@ -277,6 +282,7 @@ Anteriores a V2:
 
 V2, las más pesadas o con más decisiones abiertas:
 
+- [ ] B-097 [INFRA] Fichero de bloqueo de dependencias: generar con `uv` un lock con todas las dependencias (también las transitivas), para instalaciones idénticas al 100 %. Hoy solo se fijan las dependencias directas en `requirements/*.txt` (paso 0.1).
 - [ ] B-095 [SEC] Grupos de usuarios como sujeto de las ACL. Hoy no hacen falta. El modelo de reglas (sujeto = tipo + id, decisión 27a) ya lo permite; los grupos se gestionarían como una entidad más, desde la gestión de entidades del backoffice.
 - [ ] B-094 [OBS] Trazas con OpenTelemetry: gráficos de tiempos por paso (API → outbox → NATS → orquestador → worker). Opcional, para no añadir piezas a la instalación del owner por defecto. Parte del `correlationid` ya decidido (decisión 14).
 - [ ] B-080 [WORKER][V2 RF-08] Backups:

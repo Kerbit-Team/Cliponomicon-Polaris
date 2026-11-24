@@ -55,9 +55,20 @@ python -m pytest tests/http/test_video_routes.py -k idempotency   # subconjunto
 - `unit`: lógica pura con fakes. `http`: `TestClient` con `dependency_overrides`. `integration`: servicios reales.
 - Test de integración de cola: `REDIS_INTEGRATION_URL=redis://localhost:6379/0 pytest -m integration`.
 - El `DATABASE_URL` de SQLite solo sirve para que `settings` cargue; los tests no tocan la base de datos.
-- Las dependencias (`requirements/*.txt`) no están fijadas a versiones.
+- Las dependencias directas de `requirements/*.txt` están fijadas con `==` (paso 0.1, 2026-11-24). Las transitivas no; el fichero de bloqueo está en B-097.
+- `httpx2` lo usa el `TestClient` de Starlette; `httpx` se mantiene como respaldo.
 
 Estado verificado el 2026-11-16: 187 tests `unit or http` en verde con Python 3.12.
+
+## Límites entre módulos
+
+```bash
+lint-imports            # comprueba .importlinter (instalado con requirements/dev.txt)
+```
+
+- Normas, excepciones y reglas de uso: `AGENTS.md` › Límites entre módulos.
+- Para comprobar que una norma funciona, añade un import prohibido de prueba, comprueba que `lint-imports` falla y deshazlo.
+- La caché `.import_linter_cache/` está en `.gitignore`.
 
 ## Migraciones
 
@@ -89,7 +100,7 @@ del backoffice en `CORS_ALLOWED_ORIGINS` cuando están en orígenes distintos.
 - `main`: estable. `develop`: integración y rama de trabajo por defecto.
 - El remoto `origin` es el repositorio GitLab del proyecto (antes GitHub).
 - CI/CD: la gestiona el equipo de devops con Jenkins. El backend solo mantiene en el repo los comandos que debe ejecutar
-  (tests `unit or http`, `lint-imports`). El workflow antiguo de GitHub Actions se ha eliminado.
+  (tests `unit or http` y `lint-imports`). El workflow antiguo de GitHub Actions se ha eliminado.
 
 ## Versionado
 
