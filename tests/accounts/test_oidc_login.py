@@ -5,6 +5,7 @@ import pytest
 from app.modules.accounts.application.oidc_login import OidcIdentity, OidcLogin, OidcLoginCommand
 from app.modules.accounts.domain.user import AuthProvider
 from tests.fakes import FakeAccessTokenService, FakeUserRepository
+from tests.fakes import FakeUnitOfWork
 
 
 @dataclass
@@ -32,7 +33,7 @@ def test_oidc_login_creates_oidc_user_and_returns_internal_token() -> None:
             groups=["cliponomicon-admins"],
         )
     )
-    login = OidcLogin(repository, access_tokens, provider)
+    login = OidcLogin(repository, access_tokens, provider, FakeUnitOfWork())
 
     result = login.execute(
         OidcLoginCommand(
@@ -63,7 +64,7 @@ def test_oidc_login_does_not_link_existing_local_user_by_email(user_factory) -> 
             groups=[],
         )
     )
-    login = OidcLogin(repository, access_tokens, provider)
+    login = OidcLogin(repository, access_tokens, provider, FakeUnitOfWork())
 
     result = login.execute(
         OidcLoginCommand(
@@ -96,7 +97,7 @@ def test_oidc_login_reuses_local_user_linked_by_keycloak_subject(user_factory) -
             groups=["cliponomicon-admins"],
         )
     )
-    login = OidcLogin(repository, access_tokens, provider)
+    login = OidcLogin(repository, access_tokens, provider, FakeUnitOfWork())
 
     result = login.execute(
         OidcLoginCommand(

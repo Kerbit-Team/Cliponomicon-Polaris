@@ -17,15 +17,6 @@ source_modules =
     app.shared
 forbidden_modules =
     app.modules
-# Excepciones actuales (B-086). Esta lista solo puede reducirse.
-ignore_imports =
-    app.shared.infrastructure.providers.discord_webhook -> app.modules.videos.domain.video
-    app.shared.infrastructure.providers.storage.video_storage -> app.modules.videos.application.errors
-    app.shared.infrastructure.providers.storage.video_storage -> app.modules.videos.domain.ports
-    app.shared.infrastructure.providers.storage.video_storage -> app.modules.videos.domain.video
-    app.shared.infrastructure.providers.storage.video_transcoder -> app.modules.videos.domain.ports
-    app.shared.infrastructure.providers.storage.video_transcoder -> app.modules.videos.domain.video
-
 [importlinter:contract:boundary-accounts]
 name = accounts: desde fuera solo se usa su public.py
 type = protected
@@ -47,22 +38,6 @@ ignore_imports =
     app.modules.admin.entrypoints.schemas -> app.modules.accounts.domain.user
     app.modules.admin.infrastructure.events -> app.modules.accounts.domain.user
     app.modules.admin.infrastructure.read_model -> app.modules.accounts.infrastructure.models
-    app.modules.catalog.entrypoints.catalog_routes -> app.modules.accounts.domain.user
-    app.modules.catalog.entrypoints.catalog_routes -> app.modules.accounts.wiring
-    app.modules.catalog.entrypoints.tag_routes -> app.modules.accounts.domain.user
-    app.modules.catalog.entrypoints.tag_routes -> app.modules.accounts.wiring
-    app.modules.interactions.application.favorite_video -> app.modules.accounts.domain.user
-    app.modules.interactions.application.react_to_video -> app.modules.accounts.domain.user
-    app.modules.interactions.entrypoints.interactions_routes -> app.modules.accounts.domain.user
-    app.modules.interactions.entrypoints.interactions_routes -> app.modules.accounts.wiring
-    app.modules.videos.application.delete_video -> app.modules.accounts.domain.user
-    app.modules.videos.application.get_video -> app.modules.accounts.domain.user
-    app.modules.videos.application.list_videos -> app.modules.accounts.domain.user
-    app.modules.videos.application.update_video -> app.modules.accounts.domain.user
-    app.modules.videos.domain.video -> app.modules.accounts.domain.user
-    app.modules.videos.entrypoints.routes -> app.modules.accounts.domain.user
-    app.modules.videos.entrypoints.routes -> app.modules.accounts.wiring
-    app.modules.videos.entrypoints.schemas -> app.modules.accounts.domain.user
     app.modules.videos.infrastructure.models -> app.modules.accounts.infrastructure.models
     app.workers.video_processing -> app.modules.accounts.infrastructure.models
 
@@ -123,6 +98,46 @@ ignore_imports =
     app.modules.videos.entrypoints.routes -> app.modules.interactions.wiring
     app.modules.videos.entrypoints.schemas -> app.modules.interactions.entrypoints.schemas
 
+[importlinter:contract:boundary-media]
+name = media: desde fuera solo se usa su public.py
+type = protected
+protected_modules =
+    app.modules.media.domain
+    app.modules.media.application
+    app.modules.media.entrypoints
+    app.modules.media.infrastructure
+    app.modules.media.wiring
+allowed_importers =
+    app.modules.media
+    app.modules.*.wiring
+    app.bootstrap
+# Excepciones actuales (B-086). Esta lista solo puede reducirse.
+ignore_imports =
+    app.workers.video_processing -> app.modules.media.application.process_video
+    app.workers.video_processing -> app.modules.media.infrastructure.queue
+    # B-086 0.5: dependencias que ya existían y salen a la luz al crear media.
+    app.modules.admin.entrypoints.routes -> app.modules.media.domain.media
+    app.modules.admin.entrypoints.routes -> app.modules.media.domain.ports
+    app.modules.admin.entrypoints.routes -> app.modules.media.wiring
+    app.modules.admin.entrypoints.schemas -> app.modules.media.domain.media
+    app.modules.admin.infrastructure.read_model -> app.modules.media.domain.media
+    app.modules.admin.infrastructure.read_model -> app.modules.media.infrastructure.models
+    app.modules.videos.application.delete_video -> app.modules.media.domain.ports
+    app.modules.videos.application.upload_video -> app.modules.media.domain.ports
+    app.modules.videos.domain.video -> app.modules.media.domain.media
+    app.modules.videos.entrypoints.routes -> app.modules.media.application.errors
+    app.modules.videos.entrypoints.routes -> app.modules.media.domain.ports
+    app.modules.videos.entrypoints.routes -> app.modules.media.wiring
+    app.modules.videos.entrypoints.schemas -> app.modules.media.domain.media
+    app.modules.videos.infrastructure.mappers -> app.modules.media.domain.media
+    app.modules.videos.infrastructure.mappers -> app.modules.media.infrastructure.mappers
+    app.modules.videos.infrastructure.models -> app.modules.media.infrastructure.models
+    app.workers.video_processing -> app.modules.media.domain.media
+    app.workers.video_processing -> app.modules.media.domain.ports
+    app.workers.video_processing -> app.modules.media.infrastructure.discord_webhook
+    app.workers.video_processing -> app.modules.media.infrastructure.repository
+    app.workers.video_processing -> app.modules.media.infrastructure.video_transcoder
+
 [importlinter:contract:boundary-steam]
 name = steam: desde fuera solo se usa su public.py
 type = protected
@@ -158,23 +173,10 @@ ignore_imports =
     app.modules.admin.entrypoints.routes -> app.modules.videos.application.delete_video
     app.modules.admin.entrypoints.routes -> app.modules.videos.application.errors
     app.modules.admin.entrypoints.routes -> app.modules.videos.domain.ports
-    app.modules.admin.entrypoints.routes -> app.modules.videos.domain.video
     app.modules.admin.entrypoints.routes -> app.modules.videos.wiring
-    app.modules.admin.entrypoints.schemas -> app.modules.videos.domain.video
     app.modules.admin.infrastructure.read_model -> app.modules.videos.domain.ports
-    app.modules.admin.infrastructure.read_model -> app.modules.videos.domain.video
     app.modules.admin.infrastructure.read_model -> app.modules.videos.infrastructure.models
-    app.shared.infrastructure.providers.discord_webhook -> app.modules.videos.domain.video
-    app.shared.infrastructure.providers.storage.video_storage -> app.modules.videos.application.errors
-    app.shared.infrastructure.providers.storage.video_storage -> app.modules.videos.domain.ports
-    app.shared.infrastructure.providers.storage.video_storage -> app.modules.videos.domain.video
-    app.shared.infrastructure.providers.storage.video_transcoder -> app.modules.videos.domain.ports
-    app.shared.infrastructure.providers.storage.video_transcoder -> app.modules.videos.domain.video
-    app.workers.video_processing -> app.modules.videos.application.process_video
-    app.workers.video_processing -> app.modules.videos.domain.ports
-    app.workers.video_processing -> app.modules.videos.domain.video
-    app.workers.video_processing -> app.modules.videos.infrastructure.queue
-    app.workers.video_processing -> app.modules.videos.infrastructure.repository
+    app.modules.media.infrastructure.discord_webhook -> app.modules.videos.domain.video
     # B-086 0.4: dependencias que ya existían dentro de videos y salen a la luz al separar catalog e interactions.
     app.modules.interactions.application.favorite_video -> app.modules.videos.application.errors
     app.modules.interactions.application.favorite_video -> app.modules.videos.domain.ports
@@ -188,6 +190,18 @@ ignore_imports =
     app.modules.interactions.infrastructure.repository -> app.modules.videos.domain.ports
     app.modules.interactions.infrastructure.repository -> app.modules.videos.infrastructure.mappers
     app.modules.interactions.infrastructure.repository -> app.modules.videos.infrastructure.models
+    # B-086 0.5: dependencias que ya existían y salen a la luz al crear media.
+    app.modules.media.application.process_video -> app.modules.videos.domain.video
+    app.modules.media.domain.ports -> app.modules.videos.domain.video
+    app.modules.media.entrypoints.routes -> app.modules.videos.application.errors
+    app.modules.media.entrypoints.routes -> app.modules.videos.application.get_video
+    app.modules.media.entrypoints.routes -> app.modules.videos.entrypoints.schemas
+    app.modules.media.entrypoints.routes -> app.modules.videos.wiring
+    app.modules.media.infrastructure.models -> app.modules.videos.infrastructure.models
+    app.modules.media.infrastructure.repository -> app.modules.videos.domain.video
+    app.modules.media.infrastructure.repository -> app.modules.videos.infrastructure.mappers
+    app.modules.media.infrastructure.repository -> app.modules.videos.infrastructure.models
+    app.modules.media.infrastructure.repository -> app.modules.videos.infrastructure.repository
 
 [importlinter:contract:layers]
 name = capas de cada módulo
@@ -197,6 +211,7 @@ containers =
     app.modules.admin
     app.modules.catalog
     app.modules.interactions
+    app.modules.media
     app.modules.steam
     app.modules.videos
 layers =

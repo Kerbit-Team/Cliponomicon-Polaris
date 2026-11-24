@@ -13,6 +13,7 @@ from app.modules.accounts.infrastructure.mappers import (
     user_model_to_domain,
 )
 from app.modules.accounts.infrastructure.models import UserModel
+from app.shared.infrastructure.db.unit_of_work import flush_changes
 
 
 class SqlAlchemyUserRepository(UserRepository):
@@ -57,7 +58,7 @@ class SqlAlchemyUserRepository(UserRepository):
 
         self.session.add(model)
         try:
-            self.session.commit()
+            flush_changes(self.session)
         except IntegrityError as error:
             self.session.rollback()
             raise UserPersistenceConflictError from error
@@ -114,7 +115,7 @@ class SqlAlchemyUserRepository(UserRepository):
             model.last_login_at = last_login_at
 
         try:
-            self.session.commit()
+            flush_changes(self.session)
         except IntegrityError as error:
             self.session.rollback()
             raise UserPersistenceConflictError from error
@@ -130,6 +131,6 @@ class SqlAlchemyUserRepository(UserRepository):
             return False
 
         self.session.delete(model)
-        self.session.commit()
+        flush_changes(self.session)
 
         return True

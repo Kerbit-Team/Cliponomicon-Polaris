@@ -8,6 +8,7 @@ class VideoCategorySource(str, Enum):
     CUSTOM = "custom"
     STEAM = "steam"
 
+
 @dataclass
 class VideoCategory:
     id: UUID
@@ -24,6 +25,7 @@ class VideoCategory:
     created_at: datetime
     updated_at: datetime
 
+
 @dataclass(frozen=True)
 class VideoCategoryCreate:
     name: str
@@ -37,12 +39,14 @@ class VideoCategoryCreate:
     thumbnail_horizontal_image: bytes | None = None
     thumbnail_horizontal_content_type: str | None = None
 
+
 @dataclass
 class VideoTag:
     id: UUID
     name: str
     created_at: datetime
     updated_at: datetime
+
 
 @dataclass(frozen=True)
 class VideoTagCreate:

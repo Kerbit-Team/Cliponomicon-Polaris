@@ -6,8 +6,8 @@ from datetime import datetime
 from pathlib import Path
 from uuid import UUID
 
-from app.modules.videos.domain.ports import VideoTranscoder
-from app.modules.videos.domain.video import (
+from app.modules.media.domain.ports import VideoTranscoder
+from app.modules.media.domain.media import (
     VideoAspectRatio,
     VideoProcessingResult,
     VideoVariantCreate,

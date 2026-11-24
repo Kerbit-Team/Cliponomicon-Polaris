@@ -3,8 +3,10 @@ from datetime import datetime
 from typing import BinaryIO
 from uuid import UUID, uuid4
 
-from app.modules.videos.domain.ports import VideoRepository, VideoStorage
+from app.modules.videos.domain.ports import VideoRepository
+from app.modules.media.domain.ports import VideoStorage
 from app.modules.videos.domain.video import Video, VideoCreate
+from app.shared.domain.unit_of_work import UnitOfWork
 
 
 @dataclass(frozen=True)
@@ -27,9 +29,11 @@ class UploadVideo:
         self,
         video_repository: VideoRepository,
         video_storage: VideoStorage,
+        unit_of_work: UnitOfWork,
     ) -> None:
         self.video_repository = video_repository
         self.video_storage = video_storage
+        self.unit_of_work = unit_of_work
 
     def execute(self, command: UploadVideoCommand) -> Video:
         video_id = uuid4()
@@ -41,7 +45,7 @@ class UploadVideo:
         )
 
         try:
-            return self.video_repository.create(
+            video = self.video_repository.create(
                 VideoCreate(
                     id=video_id,
                     owner_id=command.owner_id,
@@ -55,6 +59,9 @@ class UploadVideo:
                     tag_ids=command.tag_ids,
                 )
             )
+            self.unit_of_work.commit()
+            return video
         except Exception:
+            self.unit_of_work.rollback()
             self.video_storage.delete_original(video_id)
             raise

@@ -2,6 +2,7 @@ from dataclasses import dataclass
 
 from app.modules.steam.domain.ports import SteamGameRepository
 from app.modules.steam.domain.steam_game import SteamGame
+from app.shared.domain.unit_of_work import UnitOfWork
 
 
 class InvalidSteamGameError(Exception):
@@ -15,8 +16,13 @@ class StoreSteamGameCommand:
 
 
 class StoreSteamGame:
-    def __init__(self, steam_game_repository: SteamGameRepository) -> None:
+    def __init__(
+        self,
+        steam_game_repository: SteamGameRepository,
+        unit_of_work: UnitOfWork,
+    ) -> None:
         self.steam_game_repository = steam_game_repository
+        self.unit_of_work = unit_of_work
 
     def execute(self, command: StoreSteamGameCommand) -> SteamGame:
         try:
@@ -29,4 +35,6 @@ class StoreSteamGame:
         if appid <= 0 or not name:
             raise InvalidSteamGameError
 
-        return self.steam_game_repository.upsert_by_appid(appid, name)
+        steam_game = self.steam_game_repository.upsert_by_appid(appid, name)
+        self.unit_of_work.commit()
+        return steam_game

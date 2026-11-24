@@ -5,13 +5,14 @@ from app.modules.steam.application.store_steam_game import (
     StoreSteamGame,
     StoreSteamGameCommand,
 )
+from tests.fakes import FakeUnitOfWork
 
 
 @pytest.mark.unit
 def test_store_steam_game_converts_appid_and_strips_name(
     steam_game_repository,
 ) -> None:
-    store_steam_game = StoreSteamGame(steam_game_repository)
+    store_steam_game = StoreSteamGame(steam_game_repository, FakeUnitOfWork())
 
     result = store_steam_game.execute(
         StoreSteamGameCommand(appid="10", name="  Counter-Strike  ")
@@ -28,7 +29,7 @@ def test_store_steam_game_rejects_non_integer_appid(
     invalid_appid,
     steam_game_repository,
 ) -> None:
-    store_steam_game = StoreSteamGame(steam_game_repository)
+    store_steam_game = StoreSteamGame(steam_game_repository, FakeUnitOfWork())
 
     with pytest.raises(InvalidSteamGameError):
         store_steam_game.execute(
@@ -44,7 +45,7 @@ def test_store_steam_game_rejects_non_positive_appid(
     invalid_appid: int,
     steam_game_repository,
 ) -> None:
-    store_steam_game = StoreSteamGame(steam_game_repository)
+    store_steam_game = StoreSteamGame(steam_game_repository, FakeUnitOfWork())
 
     with pytest.raises(InvalidSteamGameError):
         store_steam_game.execute(
@@ -60,7 +61,7 @@ def test_store_steam_game_rejects_blank_name(
     invalid_name: str,
     steam_game_repository,
 ) -> None:
-    store_steam_game = StoreSteamGame(steam_game_repository)
+    store_steam_game = StoreSteamGame(steam_game_repository, FakeUnitOfWork())
 
     with pytest.raises(InvalidSteamGameError):
         store_steam_game.execute(StoreSteamGameCommand(appid=10, name=invalid_name))

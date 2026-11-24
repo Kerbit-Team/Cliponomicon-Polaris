@@ -3,9 +3,8 @@ from uuid import UUID, uuid4
 
 from app.modules.steam.domain.steam_game import SteamGame
 from app.modules.accounts.domain.user import AuthProvider, User, UserRole
-from app.modules.videos.domain.video import (
-    Video,
-    VideoOwner,
+from app.modules.videos.domain.video import Video, VideoOwner
+from app.modules.media.domain.media import (
     VideoProcessingError,
     VideoProcessingStatus,
     VideoVariant,

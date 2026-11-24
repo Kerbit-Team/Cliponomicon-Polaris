@@ -7,6 +7,8 @@ from app.modules.steam.infrastructure.repository import SqlAlchemySteamGameRepos
 from app.shared.infrastructure.db.session import get_db
 from app.shared.infrastructure.providers.steam.steam_client import SteamClient
 from app.shared.infrastructure.providers.steam.steamgriddb_client import SteamGridDbClient
+from app.shared.domain.unit_of_work import UnitOfWork
+from app.shared.wiring import get_unit_of_work
 
 
 def get_steam_client() -> SteamClient:
@@ -25,5 +27,6 @@ def get_steam_game_repository(
 
 def get_store_steam_game(
     steam_game_repository: SteamGameRepository = Depends(get_steam_game_repository),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
 ) -> StoreSteamGame:
-    return StoreSteamGame(steam_game_repository)
+    return StoreSteamGame(steam_game_repository, unit_of_work)

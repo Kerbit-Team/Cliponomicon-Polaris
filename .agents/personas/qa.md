@@ -25,7 +25,7 @@ huecos de cobertura.
 ## Checklist
 
 - [ ] Cada test marcado con `unit`, `http` o `integration`.
-- [ ] `DATABASE_URL="sqlite+pysqlite:///:memory:" SECRET_KEY=test python -m pytest -m "unit or http"` en verde.
+- [ ] `DATABASE_URL="sqlite+pysqlite:///:memory:" SECRET_KEY=test python -m pytest -m "unit or http or db"` en verde.
 - [ ] Un test por regla de permiso nueva o modificada.
 - [ ] Sin dependencias de orden ni de reloj real cuando se pueda evitar.
 

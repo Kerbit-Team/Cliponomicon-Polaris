@@ -21,6 +21,7 @@ def video_category_model_to_domain(model: VideoCategoryModel) -> VideoCategory:
         updated_at=model.updated_at,
     )
 
+
 def video_tag_model_to_domain(model: VideoTagModel) -> VideoTag:
     return VideoTag(
         id=UUID(model.id),

@@ -3,21 +3,23 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.modules.accounts.domain.user import User
+from app.shared.domain.actor import Actor
 from app.modules.catalog.entrypoints.schemas import VideoCategoryResponse, VideoTagResponse
 from app.modules.interactions.entrypoints.schemas import VideoReactionCountResponse
 from app.modules.videos.domain.ports import VideoListResult
 from app.modules.videos.domain.video import (
     Video,
-    VideoAspectRatio,
     VideoOwner,
+    can_delete_video,
+    can_edit_video,
+    video_popularity_score,
+)
+from app.modules.media.domain.media import (
+    VideoAspectRatio,
     VideoProcessingError,
     VideoProcessingStatus,
     VideoVariant,
     VideoVariantType,
-    can_delete_video,
-    can_edit_video,
-    video_popularity_score,
 )
 from config.settings import settings
 
@@ -162,7 +164,7 @@ class VideoDetailResponse(VideoSummaryResponse):
         cls,
         video: Video,
         *,
-        current_user: User | None,
+        current_user: Actor | None,
         is_favorite: bool,
         reaction_counts: dict[str, int],
     ) -> "VideoDetailResponse":
@@ -216,7 +218,7 @@ class VideoListResponse(BaseModel):
         *,
         limit: int,
         offset: int,
-        current_user: User | None,
+        current_user: Actor | None,
         favorites_by_video_id: dict[UUID, bool] | None = None,
         reaction_counts_by_video_id: dict[UUID, dict[str, int]] | None = None,
     ) -> "VideoListResponse":

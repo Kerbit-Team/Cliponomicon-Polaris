@@ -49,8 +49,8 @@ para que devops los integre.
 ## Comandos habituales
 
 ```bash
-# Tests rápidos (los que debe ejecutar la CI): sin DB real, sin red
-DATABASE_URL="sqlite+pysqlite:///:memory:" SECRET_KEY=test python -m pytest -m "unit or http"
+# Tests rápidos (los que debe ejecutar la CI): sin red ni servicios; los `db` usan un SQLite temporal
+DATABASE_URL="sqlite+pysqlite:///:memory:" SECRET_KEY=test python -m pytest -m "unit or http or db"
 
 # Normas de dependencias entre módulos y capas (también las debe ejecutar la CI)
 lint-imports
@@ -84,6 +84,11 @@ Detalle y excepciones (p. ej. `admin` no tiene `domain/` ni `application/`) en `
 - Python 3.12, tipado con `X | None`, dataclasses en dominio, Pydantic v2 en entrypoints.
 - Los casos de uso lanzan excepciones propias (`VideoNotFoundError`, `InvalidCredentialsError`…);
   la traducción a HTTP vive en las rutas (`_map_video_error`, etc.). No lanzar `HTTPException` desde `application/`.
+- Unidad de trabajo: los repositorios no hacen `commit` (usan `flush_changes`). Guarda quien orquesta: el caso de uso
+  recibe un `UnitOfWork` y llama a `commit()`; si no hay caso de uso, la ruta pide `get_unit_of_work` de `app/shared/wiring.py`.
+  Lo que no se puede deshacer (ficheros, cola, avisos) va después del `commit`. Excepciones: idempotencia, auditoría de `admin` y `seed_super_admin`.
+- Identidad en las rutas: fuera de `accounts` y `admin`, usar `get_current_actor` y variantes de `app/shared/wiring.py`,
+  que devuelven un `Actor` (id, rol). No importar `User` ni `accounts.wiring` desde otros módulos.
 - Nuevas dependencias externas: definir puerto en `domain/ports.py`, adaptador en `infrastructure/`
   o `app/shared/infrastructure/providers/`, y proveer `get_*` en `wiring.py` para poder sustituirlo en tests.
 - Logging con `get_logger(__name__)` y formato `clave=valor` en el mensaje; el contexto
@@ -108,8 +113,9 @@ Detalle y excepciones (p. ej. `admin` no tiene `domain/` ni `application/`) en `
 
 - `tests/fakes.py` contiene dobles en memoria de todos los puertos; `tests/factories.py` crea entidades.
 - Tests HTTP: fixture `app` + `client` de `tests/conftest.py`, y `app.dependency_overrides[get_x] = lambda: fake`.
-- Marcar cada test con `@pytest.mark.unit`, `@pytest.mark.http` o `@pytest.mark.integration`.
-  La CI debe ejecutar `unit or http`; los `integration` requieren servicios reales (p. ej. `REDIS_INTEGRATION_URL`).
+- Marcar cada test con `@pytest.mark.unit`, `@pytest.mark.http`, `@pytest.mark.db` o `@pytest.mark.integration`.
+  - `db`: repositorios y transacciones contra un fichero SQLite temporal con claves foráneas activadas (`tests/db/conftest.py`).
+  - La CI debe ejecutar `unit or http or db`; los `integration` requieren servicios reales (p. ej. `REDIS_INTEGRATION_URL`).
 - Todo cambio de contrato HTTP debe venir con test HTTP actualizado.
 
 ## Checklist al cambiar

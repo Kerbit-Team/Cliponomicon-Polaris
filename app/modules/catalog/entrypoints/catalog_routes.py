@@ -3,9 +3,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
-from app.modules.accounts.wiring import require_admin
+from app.shared.wiring import get_unit_of_work, require_admin_actor
 from app.modules.steam.wiring import get_steamgriddb_client
-from app.modules.accounts.domain.user import User
+from app.shared.domain.actor import Actor
 from app.modules.catalog.domain.ports import VideoCategoryRepository
 from app.modules.catalog.domain.catalog import VideoCategoryCreate, VideoCategorySource
 from app.modules.catalog.entrypoints.schemas import (
@@ -23,6 +23,7 @@ from app.shared.infrastructure.providers.steam.steamgriddb_client import (
     SteamGridDbError,
 )
 from app.shared.infrastructure.logging import get_logger
+from app.shared.domain.unit_of_work import UnitOfWork
 
 
 router = APIRouter(prefix="/category", tags=["category"])
@@ -96,8 +97,9 @@ def list_video_categories(
 @router.post("", response_model=VideoCategoryResponse, status_code=status.HTTP_201_CREATED)
 def create_custom_video_category(
     request: VideoCategoryCreateRequest,
-    current_user: User = Depends(require_admin),
+    current_user: Actor = Depends(require_admin_actor),
     repository: VideoCategoryRepository = Depends(get_video_category_repository),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
 ) -> VideoCategoryResponse:
     category = repository.create(
         VideoCategoryCreate(
@@ -107,6 +109,7 @@ def create_custom_video_category(
             thumbnail_horizontal_url=request.thumbnail_horizontal_url,
         )
     )
+    unit_of_work.commit()
     logger.info("Video category created category_id=%s source=%s requested_by=%s", category.id, category.source.value, current_user.id)
     return VideoCategoryResponse.from_domain(category)
 
@@ -114,7 +117,7 @@ def create_custom_video_category(
 @router.get("/steam/search", response_model=list[SteamGridDbGameResponse])
 def search_steam_video_categories(
     term: str = Query(min_length=1, max_length=100),
-    _current_user: User = Depends(require_admin),
+    _current_user: Actor = Depends(require_admin_actor),
     client: SteamGridDbClient = Depends(get_steamgriddb_client),
 ) -> list[SteamGridDbGameResponse]:
     try:
@@ -130,7 +133,7 @@ def list_steam_video_category_grids(
     dimensions: str = Query(default=VERTICAL_GRID_DIMENSIONS, max_length=20),
     limit: int = Query(default=20, ge=1, le=50),
     offset: int = Query(default=0, ge=0),
-    _current_user: User = Depends(require_admin),
+    _current_user: Actor = Depends(require_admin_actor),
     client: SteamGridDbClient = Depends(get_steamgriddb_client),
 ) -> SteamGridDbGridListResponse:
     page = offset // limit + 1
@@ -165,9 +168,10 @@ def list_steam_video_category_grids(
 @router.post("/steam/import", response_model=VideoCategoryResponse, status_code=status.HTTP_201_CREATED)
 def import_steam_video_category(
     request: SteamVideoCategoryImportRequest,
-    current_user: User = Depends(require_admin),
+    current_user: Actor = Depends(require_admin_actor),
     repository: VideoCategoryRepository = Depends(get_video_category_repository),
     client: SteamGridDbClient = Depends(get_steamgriddb_client),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
 ) -> VideoCategoryResponse:
     try:
         game = (
@@ -196,6 +200,7 @@ def import_steam_video_category(
             thumbnail_vertical_url=vertical_url, thumbnail_horizontal_url=horizontal_url,
         )
     )
+    unit_of_work.commit()
     logger.info("Steam video category imported category_id=%s steam_appid=%s steamgriddb_game_id=%s requested_by=%s has_vertical=%s has_horizontal=%s", category.id, category.steam_appid, category.steamgriddb_game_id, current_user.id, category.thumbnail_vertical_url is not None, category.thumbnail_horizontal_url is not None)
     return VideoCategoryResponse.from_domain(category)
 
@@ -204,8 +209,9 @@ def import_steam_video_category(
 def update_video_category(
     category_id: UUID,
     request: VideoCategoryCreateRequest,
-    current_user: User = Depends(require_admin),
+    current_user: Actor = Depends(require_admin_actor),
     repository: VideoCategoryRepository = Depends(get_video_category_repository),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
 ) -> VideoCategoryResponse:
     category = repository.update(
         category_id,
@@ -215,6 +221,7 @@ def update_video_category(
             thumbnail_horizontal_url=request.thumbnail_horizontal_url,
         ),
     )
+    unit_of_work.commit()
     if category is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -232,10 +239,12 @@ def update_video_category(
 @router.delete("/{category_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_video_category(
     category_id: UUID,
-    current_user: User = Depends(require_admin),
+    current_user: Actor = Depends(require_admin_actor),
     repository: VideoCategoryRepository = Depends(get_video_category_repository),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
 ) -> Response:
     deleted = repository.delete(category_id)
+    unit_of_work.commit()
     if not deleted:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

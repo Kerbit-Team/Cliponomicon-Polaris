@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import date
 from uuid import UUID
 
-from app.modules.accounts.domain.user import User
+from app.shared.domain.actor import Actor
 from app.modules.videos.domain.ports import (
     VIDEO_LIST_DEFAULT_SORT_BY,
     VIDEO_LIST_DEFAULT_SORT_DIRECTION,
@@ -34,7 +34,7 @@ class ListVideos:
     def execute(
         self,
         query: ListVideosQuery,
-        current_user: User | None,
+        current_user: Actor | None,
     ) -> VideoListResult:
         return self.video_repository.list_visible(
             current_user_id=current_user.id if current_user is not None else None,

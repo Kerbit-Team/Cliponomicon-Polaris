@@ -31,22 +31,25 @@ app/
                video_tags), entrypoints (catalog_routes: /category/*, tag_routes: /tags/*)
     interactions/ domain (VideoFavorite, VideoReaction, InteractionRepository), application (FavoriteVideo,
                ReactToVideo), infrastructure (tablas video_favorites y video_reactions), entrypoints (/interactions/*)
-    videos/    domain, application (casos de uso), entrypoints (/videos/*, /clip/*); conserva las tablas de
-               asignación clip↔categoría y clip↔tag
+    media/     domain (variantes, errores y estado de procesado, puertos de almacenamiento, FFmpeg y cola),
+               application (ProcessVideo), infrastructure (tablas video_variants y video_processing_errors,
+               LocalVideoStorage, FfmpegVideoTranscoder, cola RQ, aviso a Discord), entrypoints (ficheros:
+               /videos/{id}/download|stream|thumbnail, /clip/*, /videos/{id}/processing/retry)
+    videos/    domain, application (casos de uso), entrypoints (/videos/*); conserva las tablas de
+               asignación clip↔categoría y clip↔tag, y las columnas de procesado de `videos`
     steam/     domain (SteamGame), application (upsert), entrypoints (juegos públicos de un perfil)
     admin/     entrypoints + infrastructure (read model, eventos/auditoría, inspector de cola RQ)
   shared/
-    wiring.py                get_idempotency_repository
+    domain/actor.py          Actor (id, rol), Role y rangos de rol
+    wiring.py                get_idempotency_repository; puerto de identidad (get_current_actor y variantes)
     infrastructure/
       db/                    Base declarativa, engine, SessionLocal, get_db
       idempotency.py         Modelo + repositorio de Idempotency-Key
       logging.py             contextvars, filtros (contexto, redacción de secretos), formato pretty/json
       jaimito_logging.py     Mensajes "estilo Jaimito" del worker
       providers/
-        storage/             LocalVideoStorage, FfmpegVideoTranscoder
         steam/               SteamClient (Web API), SteamGridDbClient
-        discord_webhook.py   Notificación de vídeo listo
-  workers/video_processing.py  main() del worker RQ y process_video_job()
+  workers/video_processing.py  main() del worker RQ y process_video_job(); usa media
 migrations/versions/         Alembic (MySQL)
 backoffice/src/              app/ (router, providers), layouts/, modules/<pantalla>/pages, shared/ (api, ui, types)
 ```
@@ -79,7 +82,14 @@ Desviaciones a tener en cuenta:
     no hay revocación ni rotación con lista negra.
 - `get_current_user` / `get_optional_current_user` (`accounts/wiring.py`) decodifican, cargan el usuario y
   rechazan inexistentes o inactivos. Rellenan el contexto de logging y `request.state.authenticated_user`.
-- `require_admin` / `require_super_admin` = `require_role_at_least(role)`.
+- `require_admin` / `require_super_admin` = `require_role_at_least(role)`. Las usan `accounts` y `admin`.
+- Identidad para el resto de módulos (paso 0.6):
+  - `Actor(id, role)` y `Role` viven en `app/shared/domain/actor.py`. `UserRole` es otro nombre de `Role`.
+  - Las rutas de `videos`, `media`, `catalog` e `interactions` usan `get_current_actor`, `get_optional_current_actor`,
+    `require_admin_actor` y `require_super_admin_actor` de `app/shared/wiring.py`.
+  - `shared` solo declara esas dependencias (el puerto). `accounts` las implementa (`get_current_actor_from_user`, a partir
+    de `get_current_user`) y `app.bootstrap` las conecta con `app.dependency_overrides` al crear la app.
+  - Los tests que simulan `get_current_user` siguen valiendo, porque la implementación pasa por ahí.
 - Roles con rango: `user`(1) < `admin`(2) < `super_admin`(3).
   - `can_create_user_with_role`: super_admin crea admin/user, admin crea user; nadie crea super_admin.
   - `can_manage_user`: solo se gestiona a rangos estrictamente inferiores (más uno mismo, con límites).
@@ -154,6 +164,33 @@ $VIDEO_STORAGE_PATH/
 ```
 
 Avatares de usuario e imágenes de categorías se guardan como BLOB en MySQL.
+
+### Transacciones (unidad de trabajo, paso 0.7)
+
+- Puerto `UnitOfWork` (`app/shared/domain/unit_of_work.py`) con `commit()` y `rollback()`; adaptador `SqlAlchemyUnitOfWork`
+  y `get_unit_of_work` en `app/shared/wiring.py`. Comparte la sesión de la petición con los repositorios.
+- Los repositorios no hacen `commit`: usan `flush_changes` (flush + expirar), que mantiene los valores que pone la base
+  (`updated_at`, valores por defecto) y deja los errores de integridad dentro del repositorio.
+- Guarda quien orquesta: el caso de uso o, si no hay, la ruta (categorías, tags, usuarios, reintento). Lo irreversible va después:
+
+```mermaid
+sequenceDiagram
+    participant R as Ruta
+    participant UC as Caso de uso
+    participant Repo as Repositorio
+    participant UoW as UnitOfWork
+    participant Ext as Ficheros / cola
+    R->>UC: execute()
+    UC->>Repo: create / update (flush)
+    UC->>UoW: commit()
+    UC-->>R: resultado
+    R->>Ext: encolar, borrar ficheros
+    Note over UC,UoW: si algo falla antes del commit, no se guarda nada
+```
+
+- Procesado en el worker: tres `commit` (procesando, listo o fallido), para que el estado «procesando» se vea mientras FFmpeg trabaja.
+- Excepciones que guardan por su cuenta: idempotencia (reserva la clave al momento), auditoría de `admin` (debe quedar aunque la
+  operación falle) y `seed_super_admin`.
 
 ## Modelo de datos
 
@@ -618,9 +655,9 @@ Se cambia la organización del código, pero no el comportamiento ni las URLs.
 4. **0.4** ✅ (2026-11-24) Sacar `catalog` (categorías y tags) e `interactions` (favoritos y reacciones) de `videos`.
    - Las tablas no cambian de nombre.
    - Los joins entre tablas de módulos distintos se apuntan como hallazgos y se corrigen poco a poco.
-5. **0.5** Crear `media`, con el almacenamiento y FFmpeg (que salen de `shared`), las rutas de ficheros y el procesado. `shared` deja de depender de `videos`.
-6. **0.6** `Actor` y `get_current_actor` en `shared`, implementados por `accounts` detrás de un puerto. Las respuestas 401 y 403 no cambian.
-7. **0.7** Unidad de trabajo: los repositorios dejan de hacer `commit`.
+5. **0.5** ✅ (2026-11-24) Crear `media`, con el almacenamiento y FFmpeg (que salen de `shared`), las rutas de ficheros y el procesado. `shared` deja de depender de `videos`.
+6. **0.6** ✅ (2026-11-24) `Actor` y `get_current_actor` en `shared`, implementados por `accounts` detrás de un puerto. Las respuestas 401 y 403 no cambian.
+7. **0.7** ✅ (2026-11-24) Unidad de trabajo: los repositorios dejan de hacer `commit`.
    - Se hace módulo a módulo.
    - Incluye tests de que un fallo a mitad no deja nada guardado.
 8. **0.8** Actualizar la documentación: `architecture.md`, `api.md`, `AGENTS.md` y `session-notes.md`.

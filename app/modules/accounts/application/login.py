@@ -6,6 +6,7 @@ from app.modules.accounts.application.password_hasher import PasswordHasher
 from app.modules.accounts.application.register import PublicUser, user_to_public
 from app.modules.accounts.domain.ports import UserRepository
 from app.modules.accounts.domain.user import AuthProvider, User
+from app.shared.domain.unit_of_work import UnitOfWork
 
 
 class InvalidCredentialsError(Exception):
@@ -44,10 +45,12 @@ class LoginUser:
         user_repository: UserRepository,
         password_hasher: PasswordHasher,
         access_token_service: AccessTokenService,
+        unit_of_work: UnitOfWork,
     ) -> None:
         self.user_repository = user_repository
         self.password_hasher = password_hasher
         self.access_token_service = access_token_service
+        self.unit_of_work = unit_of_work
 
     def execute(self, command: LoginUserCommand) -> LoginResult:
         user = self.user_repository.get_by_username(command.username)
@@ -68,6 +71,7 @@ class LoginUser:
             user.id,
             last_login_at=datetime.now(timezone.utc),
         )
+        self.unit_of_work.commit()
         if updated_user is not None:
             user = updated_user
 

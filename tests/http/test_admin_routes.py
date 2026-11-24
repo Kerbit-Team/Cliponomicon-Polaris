@@ -19,12 +19,9 @@ from app.modules.admin.wiring import (
     get_admin_read_model,
 )
 from app.modules.accounts.wiring import get_current_user, require_admin, require_super_admin
-from app.modules.videos.domain.video import VideoProcessingStatus
-from app.modules.videos.wiring import (
-    get_video_processing_queue,
-    get_video_repository,
-    get_video_storage,
-)
+from app.modules.media.domain.media import VideoProcessingStatus
+from app.modules.media.wiring import get_video_processing_queue, get_video_storage
+from app.modules.videos.wiring import get_video_repository
 from tests.fakes import FakeVideoProcessingQueue, FakeVideoRepository, FakeVideoStorage
 
 

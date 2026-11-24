@@ -48,13 +48,13 @@ Ajustar `DATABASE_URL`, `REDIS_URL=redis://localhost:6379/0` y `VIDEO_STORAGE_PA
 ## Tests
 
 ```bash
-DATABASE_URL="sqlite+pysqlite:///:memory:" SECRET_KEY=test python -m pytest -m "unit or http"
+DATABASE_URL="sqlite+pysqlite:///:memory:" SECRET_KEY=test python -m pytest -m "unit or http or db"
 python -m pytest tests/http/test_video_routes.py -k idempotency   # subconjunto
 ```
 
-- `unit`: lógica pura con fakes. `http`: `TestClient` con `dependency_overrides`. `integration`: servicios reales.
+- `unit`: lógica pura con fakes. `http`: `TestClient` con `dependency_overrides`. `db`: repositorios y transacciones contra un fichero SQLite temporal (`tests/db/`). `integration`: servicios reales.
 - Test de integración de cola: `REDIS_INTEGRATION_URL=redis://localhost:6379/0 pytest -m integration`.
-- El `DATABASE_URL` de SQLite solo sirve para que `settings` cargue; los tests no tocan la base de datos.
+- El `DATABASE_URL` de SQLite solo sirve para que `settings` cargue; los tests `db` crean su propia base en un fichero temporal.
 - Las dependencias directas de `requirements/*.txt` están fijadas con `==` (paso 0.1, 2026-11-24). Las transitivas no; el fichero de bloqueo está en B-097.
 - `httpx2` lo usa el `TestClient` de Starlette; `httpx` se mantiene como respaldo.
 
@@ -100,7 +100,7 @@ del backoffice en `CORS_ALLOWED_ORIGINS` cuando están en orígenes distintos.
 - `main`: estable. `develop`: integración y rama de trabajo por defecto.
 - El remoto `origin` es el repositorio GitLab del proyecto (antes GitHub).
 - CI/CD: la gestiona el equipo de devops con Jenkins. El backend solo mantiene en el repo los comandos que debe ejecutar
-  (tests `unit or http` y `lint-imports`). El workflow antiguo de GitHub Actions se ha eliminado.
+  (tests `unit or http or db` y `lint-imports`; el marcador `db` se añadió en el paso 0.7 y hay que avisar a devops). El workflow antiguo de GitHub Actions se ha eliminado.
 
 ## Versionado
 

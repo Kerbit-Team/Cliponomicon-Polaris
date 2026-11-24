@@ -2,8 +2,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
-from app.modules.accounts.wiring import get_current_user, get_optional_current_user
-from app.modules.accounts.domain.user import User
+from app.shared.wiring import get_current_actor, get_optional_current_actor
+from app.shared.domain.actor import Actor
 from app.modules.interactions.domain.ports import InteractionRepository
 from app.modules.videos.application.errors import VideoNotFoundError, VideoPermissionError
 from app.modules.interactions.application.errors import VideoReactionLimitError
@@ -40,7 +40,7 @@ def _map_video_error(error: Exception) -> HTTPException:
 
 
 @router.post("/videos/{video_id}/favorite", status_code=status.HTTP_204_NO_CONTENT)
-def favorite_video(video_id: UUID, current_user: User = Depends(get_current_user), favorite_video_use_case: FavoriteVideo = Depends(get_favorite_video)) -> Response:
+def favorite_video(video_id: UUID, current_user: Actor = Depends(get_current_actor), favorite_video_use_case: FavoriteVideo = Depends(get_favorite_video)) -> Response:
     try:
         favorite_video_use_case.add(video_id, current_user)
     except (VideoNotFoundError, VideoPermissionError) as error:
@@ -49,7 +49,7 @@ def favorite_video(video_id: UUID, current_user: User = Depends(get_current_user
 
 
 @router.delete("/videos/{video_id}/favorite", status_code=status.HTTP_204_NO_CONTENT)
-def unfavorite_video(video_id: UUID, current_user: User = Depends(get_current_user), favorite_video_use_case: FavoriteVideo = Depends(get_favorite_video)) -> Response:
+def unfavorite_video(video_id: UUID, current_user: Actor = Depends(get_current_actor), favorite_video_use_case: FavoriteVideo = Depends(get_favorite_video)) -> Response:
     try:
         favorite_video_use_case.remove(video_id, current_user)
     except (VideoNotFoundError, VideoPermissionError) as error:
@@ -61,7 +61,7 @@ def unfavorite_video(video_id: UUID, current_user: User = Depends(get_current_us
 def list_my_video_favorites(
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
-    current_user: User = Depends(get_current_user),
+    current_user: Actor = Depends(get_current_actor),
     favorite_video_use_case: FavoriteVideo = Depends(get_favorite_video),
     react_to_video: ReactToVideo = Depends(get_react_to_video),
     interaction_repository: InteractionRepository = Depends(get_interaction_repository),
@@ -86,7 +86,7 @@ def list_my_video_favorites(
 
 
 @router.get("/videos/{video_id}/reactions", response_model=list[VideoReactionCountResponse])
-def get_video_reactions(video_id: UUID, current_user: User | None = Depends(get_optional_current_user), react_to_video: ReactToVideo = Depends(get_react_to_video)) -> list[VideoReactionCountResponse]:
+def get_video_reactions(video_id: UUID, current_user: Actor | None = Depends(get_optional_current_actor), react_to_video: ReactToVideo = Depends(get_react_to_video)) -> list[VideoReactionCountResponse]:
     try:
         reaction_counts = react_to_video.get_counts(video_id, current_user)
     except (VideoNotFoundError, VideoPermissionError) as error:
@@ -95,7 +95,7 @@ def get_video_reactions(video_id: UUID, current_user: User | None = Depends(get_
 
 
 @router.post("/videos/{video_id}/reactions", response_model=VideoReactionResponse)
-def react_to_video_route(video_id: UUID, request: VideoReactionRequest, current_user: User = Depends(get_current_user), react_to_video: ReactToVideo = Depends(get_react_to_video)) -> VideoReactionResponse:
+def react_to_video_route(video_id: UUID, request: VideoReactionRequest, current_user: Actor = Depends(get_current_actor), react_to_video: ReactToVideo = Depends(get_react_to_video)) -> VideoReactionResponse:
     try:
         reaction = react_to_video.set(video_id, request.reaction_type, current_user)
     except (VideoNotFoundError, VideoPermissionError, VideoReactionLimitError) as error:
@@ -104,7 +104,7 @@ def react_to_video_route(video_id: UUID, request: VideoReactionRequest, current_
 
 
 @router.delete("/videos/{video_id}/reactions", status_code=status.HTTP_204_NO_CONTENT)
-def delete_video_reaction(video_id: UUID, current_user: User = Depends(get_current_user), react_to_video: ReactToVideo = Depends(get_react_to_video)) -> Response:
+def delete_video_reaction(video_id: UUID, current_user: Actor = Depends(get_current_actor), react_to_video: ReactToVideo = Depends(get_react_to_video)) -> Response:
     try:
         react_to_video.remove(video_id, current_user)
     except (VideoNotFoundError, VideoPermissionError) as error:

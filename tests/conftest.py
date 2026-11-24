@@ -3,17 +3,20 @@ from fastapi.testclient import TestClient
 
 from app.bootstrap.app_factory import create_app
 from app.modules.interactions.wiring import get_interaction_repository
-from app.modules.videos.wiring import get_video_processing_queue, get_video_repository
-from app.shared.wiring import get_idempotency_repository
+from app.modules.media.wiring import get_media_processing_repository, get_video_processing_queue
+from app.modules.videos.wiring import get_video_repository
+from app.shared.wiring import get_idempotency_repository, get_unit_of_work
 from tests.factories import make_steam_game, make_user, make_video
 from tests.fakes import (
     FakeAccessTokenService,
     FakeIdempotencyRepository,
     FakeInteractionRepository,
+    FakeMediaProcessingRepository,
     FakePasswordHasher,
     FakeSteamClient,
     FakeSteamGridDbClient,
     FakeSteamGameRepository,
+    FakeUnitOfWork,
     FakeVideoCategoryRepository,
     FakeVideoProcessingQueue,
     FakeUserRepository,
@@ -85,6 +88,11 @@ def idempotency_repository():
 
 
 @pytest.fixture
+def unit_of_work():
+    return FakeUnitOfWork()
+
+
+@pytest.fixture
 def password_hasher():
     return FakePasswordHasher()
 
@@ -105,18 +113,23 @@ def steamgriddb_client():
 
 
 @pytest.fixture
-def app(video_processing_queue, idempotency_repository):
+def app(video_processing_queue, idempotency_repository, unit_of_work):
     app = create_app()
     app.dependency_overrides[get_video_processing_queue] = lambda: video_processing_queue
     app.dependency_overrides[get_idempotency_repository] = lambda: idempotency_repository
+    app.dependency_overrides[get_unit_of_work] = lambda: unit_of_work
 
-    def interaction_repository_for_current_video_fake():
-        # Interactions share state with whichever video fake the test installed (B-086, 0.4).
+    def current_video_fake():
+        # Interactions and media share state with the video fake the test installed (B-086, 0.4 and 0.5).
         video_override = app.dependency_overrides.get(get_video_repository)
-        video_repository = video_override() if video_override else FakeVideoRepository()
-        return FakeInteractionRepository(video_repository)
+        return video_override() if video_override else FakeVideoRepository()
 
-    app.dependency_overrides[get_interaction_repository] = interaction_repository_for_current_video_fake
+    app.dependency_overrides[get_interaction_repository] = lambda: FakeInteractionRepository(
+        current_video_fake()
+    )
+    app.dependency_overrides[get_media_processing_repository] = lambda: FakeMediaProcessingRepository(
+        current_video_fake()
+    )
     try:
         yield app
     finally:

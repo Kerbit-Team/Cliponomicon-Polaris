@@ -1,12 +1,13 @@
 from uuid import UUID
 
-from app.modules.accounts.domain.user import User
+from app.shared.domain.actor import Actor
 from app.modules.videos.application.errors import VideoNotFoundError, VideoPermissionError
 from app.modules.interactions.application.errors import VideoReactionLimitError
 from app.modules.interactions.domain.ports import InteractionRepository
 from app.modules.videos.domain.ports import VideoRepository
 from app.modules.interactions.domain.interaction import VideoReaction
 from app.modules.videos.domain.video import can_favorite_or_react_to_video
+from app.shared.domain.unit_of_work import UnitOfWork
 from config.settings import settings
 
 
@@ -15,11 +16,13 @@ class ReactToVideo:
         self,
         video_repository: VideoRepository,
         interaction_repository: InteractionRepository,
+        unit_of_work: UnitOfWork,
     ) -> None:
         self.video_repository = video_repository
         self.interaction_repository = interaction_repository
+        self.unit_of_work = unit_of_work
 
-    def get_counts(self, video_id: UUID, current_user: User | None) -> dict[str, int]:
+    def get_counts(self, video_id: UUID, current_user: Actor | None) -> dict[str, int]:
         video = self.video_repository.get_by_id(video_id)
 
         if video is None:
@@ -36,7 +39,7 @@ class ReactToVideo:
         self,
         video_id: UUID,
         reaction_type: str,
-        current_user: User,
+        current_user: Actor,
     ) -> VideoReaction:
         video = self.video_repository.get_by_id(video_id)
 
@@ -59,19 +62,23 @@ class ReactToVideo:
             raise VideoReactionLimitError
 
         if has_reaction:
-            return self.interaction_repository.set_reaction(
+            reaction = self.interaction_repository.set_reaction(
                 video_id,
                 current_user.id,
                 reaction_type,
             )
+            self.unit_of_work.commit()
+            return reaction
 
-        return self.interaction_repository.set_reaction(
+        reaction = self.interaction_repository.set_reaction(
             video_id,
             current_user.id,
             reaction_type,
         )
+        self.unit_of_work.commit()
+        return reaction
 
-    def remove(self, video_id: UUID, current_user: User) -> None:
+    def remove(self, video_id: UUID, current_user: Actor) -> None:
         video = self.video_repository.get_by_id(video_id)
 
         if video is None:
@@ -81,3 +88,4 @@ class ReactToVideo:
             raise VideoPermissionError
 
         self.interaction_repository.remove_reaction(video_id, current_user.id)
+        self.unit_of_work.commit()

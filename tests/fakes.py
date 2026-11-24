@@ -9,9 +9,8 @@ from uuid import uuid4
 from app.modules.steam.domain.steam_game import SteamGame, SteamGameCreate
 from app.modules.accounts.domain.user import User, UserCreate, UserRole
 from app.modules.videos.domain.ports import VideoListFilters, VideoListResult
-from app.modules.videos.domain.video import (
-    Video,
-    VideoCreate,
+from app.modules.videos.domain.video import Video, VideoCreate, VideoOwner
+from app.modules.media.domain.media import (
     VideoProcessingError,
     VideoProcessingResult,
     VideoProcessingStatus,
@@ -197,6 +196,8 @@ class FakeVideoRepository:
         self.favorites: set[tuple[UUID, UUID]] = set()
         self.reactions: dict[tuple[UUID, UUID, str], VideoReaction] = {}
         self.tags: dict[UUID, VideoTag] = {}
+        # Owners the real repository would load from the users table.
+        self.owners: dict[UUID, VideoOwner] = {}
 
         for video in videos or []:
             self.add(video)
@@ -268,20 +269,9 @@ class FakeVideoRepository:
 
         return VideoListResult(items=videos[offset : offset + limit], total=len(videos))
 
-    def list_by_processing_status(
-        self,
-        statuses: list[str],
-    ) -> list[Video]:
-        status_values = set(statuses)
-        return [
-            video
-            for video in self.videos.values()
-            if video.processing_status.value in status_values
-        ]
-
     def create(self, video: VideoCreate) -> Video:
         self.created.append(video)
-        return self.add(
+        created = self.add(
             make_video(
                 id=video.id,
                 owner_id=video.owner_id,
@@ -295,6 +285,139 @@ class FakeVideoRepository:
                 tags=self._tags_for_ids(video.tag_ids),
             )
         )
+        owner = self.owners.get(video.owner_id)
+        if owner is None:
+            return created
+
+        return self.add(replace(created, owner=owner))
+
+    def update_metadata(
+        self,
+        video_id: UUID,
+        *,
+        title: str | None = None,
+        description: str | None = None,
+        is_registered_only: bool | None = None,
+        edited: bool | None = None,
+        category_ids: list[UUID] | None = None,
+        tag_ids: list[UUID] | None = None,
+        source_created_at: datetime | None = None,
+        source_created_at_set: bool = False,
+    ) -> Video | None:
+        video = self.videos.get(video_id)
+        if video is None:
+            return None
+
+        changes = {
+            "title": title,
+            "description": description,
+            "is_registered_only": is_registered_only,
+            "edited": edited,
+            "category_ids": category_ids,
+            "tag_ids": tag_ids,
+            "source_created_at": source_created_at,
+            "source_created_at_set": source_created_at_set,
+        }
+        self.updated.append((video_id, changes))
+
+        now = utc_now()
+        updated_video = replace(
+            video,
+            title=title if title is not None else video.title,
+            description=description if description is not None else video.description,
+            is_registered_only=(
+                is_registered_only
+                if is_registered_only is not None
+                else video.is_registered_only
+            ),
+            edited=edited if edited is not None else video.edited,
+            tags=self._tags_for_ids(tag_ids) if tag_ids is not None else video.tags,
+            source_created_at=(
+                source_created_at if source_created_at_set else video.source_created_at
+            ),
+            updated_at=now,
+        )
+        self.videos[video_id] = updated_video
+
+        return updated_video
+
+    def _tags_for_ids(self, tag_ids: list[UUID]) -> list[VideoTag]:
+        tags = []
+        for tag_id in dict.fromkeys(tag_ids):
+            tag = self.tags.get(tag_id)
+            if tag is None:
+                tag = make_video_tag(id=tag_id, name=str(tag_id))
+                self.tags[tag_id] = tag
+            tags.append(tag)
+        return tags
+
+    def _sort_videos(
+        self,
+        videos: list[Video],
+        filters: VideoListFilters,
+    ) -> list[Video]:
+        sortable_values = [
+            (video, getattr(video, filters.sort_by, None))
+            for video in videos
+        ]
+        non_null_values = [
+            (video, value)
+            for video, value in sortable_values
+            if value is not None
+        ]
+        null_values = [video for video, value in sortable_values if value is None]
+        non_null_values = sorted(non_null_values, key=lambda item: item[0].id)
+        ordered_videos = [
+            video
+            for video, _value in sorted(
+                non_null_values,
+                key=lambda item: item[1],
+                reverse=filters.sort_direction == "desc",
+            )
+        ]
+
+        return ordered_videos + sorted(null_values, key=lambda video: video.id)
+
+    def delete(self, video_id: UUID) -> bool:
+        self.deleted.append(video_id)
+        return self.videos.pop(video_id, None) is not None
+
+
+class FakeMediaProcessingRepository:
+    """In-memory processing double that shares state with a FakeVideoRepository.
+
+    Why it exists: the processing columns still live on the video row (B-086,
+    step 0.5), so the fake reads and writes the videos kept by the video fake.
+    """
+
+    def __init__(self, video_repository: FakeVideoRepository) -> None:
+        self.video_repository = video_repository
+
+    def get_by_id(self, video_id: UUID) -> Video | None:
+        return self.video_repository.get_by_id(video_id)
+
+    @property
+    def processing_errors(self):
+        return self.video_repository.processing_errors
+
+    @property
+    def reset(self):
+        return self.video_repository.reset
+
+    @property
+    def videos(self):
+        return self.video_repository.videos
+
+    def list_by_processing_status(
+        self,
+        statuses: list[str],
+    ) -> list[Video]:
+        status_values = set(statuses)
+        return [
+            video
+            for video in self.videos.values()
+            if video.processing_status.value in status_values
+        ]
 
     def mark_processing(self, video_id: UUID) -> Video | None:
         video = self.videos.get(video_id)
@@ -399,106 +522,6 @@ class FakeVideoRepository:
         )
         self.videos[video_id] = updated_video
         return updated_video
-
-    def update_metadata(
-        self,
-        video_id: UUID,
-        *,
-        title: str | None = None,
-        description: str | None = None,
-        is_registered_only: bool | None = None,
-        edited: bool | None = None,
-        category_ids: list[UUID] | None = None,
-        tag_ids: list[UUID] | None = None,
-        source_created_at: datetime | None = None,
-        source_created_at_set: bool = False,
-    ) -> Video | None:
-        video = self.videos.get(video_id)
-        if video is None:
-            return None
-
-        changes = {
-            "title": title,
-            "description": description,
-            "is_registered_only": is_registered_only,
-            "edited": edited,
-            "category_ids": category_ids,
-            "tag_ids": tag_ids,
-            "source_created_at": source_created_at,
-            "source_created_at_set": source_created_at_set,
-        }
-        self.updated.append((video_id, changes))
-
-        now = utc_now()
-        updated_video = replace(
-            video,
-            title=title if title is not None else video.title,
-            description=description if description is not None else video.description,
-            is_registered_only=(
-                is_registered_only
-                if is_registered_only is not None
-                else video.is_registered_only
-            ),
-            edited=edited if edited is not None else video.edited,
-            tags=self._tags_for_ids(tag_ids) if tag_ids is not None else video.tags,
-            source_created_at=(
-                source_created_at if source_created_at_set else video.source_created_at
-            ),
-            updated_at=now,
-        )
-        self.videos[video_id] = updated_video
-
-        return updated_video
-
-    def _tags_for_ids(self, tag_ids: list[UUID]) -> list[VideoTag]:
-        tags = []
-        for tag_id in dict.fromkeys(tag_ids):
-            tag = self.tags.get(tag_id)
-            if tag is None:
-                tag = make_video_tag(id=tag_id, name=str(tag_id))
-                self.tags[tag_id] = tag
-            tags.append(tag)
-        return tags
-
-    def _sort_videos(
-        self,
-        videos: list[Video],
-        filters: VideoListFilters,
-    ) -> list[Video]:
-        sortable_values = [
-            (video, getattr(video, filters.sort_by, None))
-            for video in videos
-        ]
-        non_null_values = [
-            (video, value)
-            for video, value in sortable_values
-            if value is not None
-        ]
-        null_values = [video for video, value in sortable_values if value is None]
-        non_null_values = sorted(non_null_values, key=lambda item: item[0].id)
-        ordered_videos = [
-            video
-            for video, _value in sorted(
-                non_null_values,
-                key=lambda item: item[1],
-                reverse=filters.sort_direction == "desc",
-            )
-        ]
-
-        return ordered_videos + sorted(null_values, key=lambda video: video.id)
-
-    def delete(self, video_id: UUID) -> bool:
-        self.deleted.append(video_id)
-        return self.videos.pop(video_id, None) is not None
-
-
-
-
-
-
-
-
-
 
 
 class FakeInteractionRepository:
@@ -856,7 +879,7 @@ class FakeVideoTranscoder:
         if self.result is not None:
             return self.result
 
-        from app.modules.videos.domain.video import (
+        from app.modules.media.domain.media import (
             VideoAspectRatio,
             VideoVariantCreate,
             VideoVariantType,
@@ -1093,3 +1116,15 @@ class FakeSteamGridDbClient:
             raise self.error
         self.grid_requests.append((game_id, dimensions, limit, page))
         return self.grids_by_game_dimensions.get((game_id, dimensions), [])
+
+
+class FakeUnitOfWork:
+    def __init__(self) -> None:
+        self.commits = 0
+        self.rollbacks = 0
+
+    def commit(self) -> None:
+        self.commits += 1
+
+    def rollback(self) -> None:
+        self.rollbacks += 1

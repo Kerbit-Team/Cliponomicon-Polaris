@@ -54,6 +54,7 @@ class VideoCategoryModel(Base):
         server_onupdate=func.current_timestamp(),
     )
 
+
 class VideoTagModel(Base):
     __tablename__ = "video_tags"
     __table_args__ = (UniqueConstraint("name", name="uq_video_tags_name"),)

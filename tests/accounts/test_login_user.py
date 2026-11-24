@@ -7,6 +7,7 @@ from app.modules.accounts.application.login import (
     LoginUserCommand,
 )
 from app.modules.accounts.domain.user import AuthProvider
+from tests.fakes import FakeUnitOfWork
 
 
 @pytest.mark.unit
@@ -18,7 +19,7 @@ def test_login_user_returns_token_for_valid_credentials(
 ) -> None:
     user = user_factory(username="alice", password_hash="hashed:secret")
     user_repository.add(user)
-    login_user = LoginUser(user_repository, password_hasher, access_token_service)
+    login_user = LoginUser(user_repository, password_hasher, access_token_service, FakeUnitOfWork())
 
     result = login_user.execute(LoginUserCommand(username="alice", password="secret"))
 
@@ -39,7 +40,7 @@ def test_login_user_raises_invalid_credentials_when_username_does_not_exist(
     password_hasher,
     access_token_service,
 ) -> None:
-    login_user = LoginUser(user_repository, password_hasher, access_token_service)
+    login_user = LoginUser(user_repository, password_hasher, access_token_service, FakeUnitOfWork())
 
     with pytest.raises(InvalidCredentialsError):
         login_user.execute(LoginUserCommand(username="missing", password="secret"))
@@ -56,7 +57,7 @@ def test_login_user_raises_invalid_credentials_when_password_is_wrong(
     access_token_service,
 ) -> None:
     user_repository.add(user_factory(username="alice", password_hash="hashed:secret"))
-    login_user = LoginUser(user_repository, password_hasher, access_token_service)
+    login_user = LoginUser(user_repository, password_hasher, access_token_service, FakeUnitOfWork())
 
     with pytest.raises(InvalidCredentialsError):
         login_user.execute(LoginUserCommand(username="alice", password="wrong"))
@@ -81,7 +82,7 @@ def test_login_user_rejects_oidc_users_even_with_matching_password(
             oidc_subject="keycloak-user-id",
         )
     )
-    login_user = LoginUser(user_repository, password_hasher, access_token_service)
+    login_user = LoginUser(user_repository, password_hasher, access_token_service, FakeUnitOfWork())
 
     with pytest.raises(InvalidCredentialsError):
         login_user.execute(LoginUserCommand(username="alice", password="secret"))
@@ -104,7 +105,7 @@ def test_login_user_raises_inactive_user_when_user_is_not_active(
             is_active=False,
         )
     )
-    login_user = LoginUser(user_repository, password_hasher, access_token_service)
+    login_user = LoginUser(user_repository, password_hasher, access_token_service, FakeUnitOfWork())
 
     with pytest.raises(InactiveUserError):
         login_user.execute(LoginUserCommand(username="alice", password="secret"))

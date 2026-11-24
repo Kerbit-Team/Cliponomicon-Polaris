@@ -17,6 +17,7 @@ from app.modules.videos.infrastructure.models import (
     VideoModel,
     VideoTagAssignmentModel,
 )
+from app.shared.infrastructure.db.unit_of_work import flush_changes
 
 
 class SqlAlchemyInteractionRepository(InteractionRepository):
@@ -39,7 +40,7 @@ class SqlAlchemyInteractionRepository(InteractionRepository):
             return
 
         video_model.favorite_count += 1
-        self.session.commit()
+        flush_changes(self.session)
 
     def remove_favorite(self, video_id: UUID, user_id: UUID) -> None:
         model = self.session.scalar(
@@ -57,7 +58,7 @@ class SqlAlchemyInteractionRepository(InteractionRepository):
         self.session.delete(model)
         if video_model is not None:
             video_model.favorite_count = max(video_model.favorite_count - 1, 0)
-        self.session.commit()
+        flush_changes(self.session)
 
     def list_favorites(
         self,
@@ -126,7 +127,7 @@ class SqlAlchemyInteractionRepository(InteractionRepository):
             self.session.add(model)
 
         try:
-            self.session.commit()
+            flush_changes(self.session)
         except IntegrityError:
             self.session.rollback()
             model = self.session.scalar(
@@ -154,7 +155,7 @@ class SqlAlchemyInteractionRepository(InteractionRepository):
 
         for model in models:
             self.session.delete(model)
-        self.session.commit()
+        flush_changes(self.session)
 
     def count_user_reactions(self, video_id: UUID, user_id: UUID) -> int:
         statement = select(func.count(VideoReactionModel.id)).where(

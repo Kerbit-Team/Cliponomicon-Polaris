@@ -4,17 +4,15 @@ import pytest
 from uuid import uuid4
 
 from app.modules.accounts.wiring import get_current_user, get_optional_current_user
-from app.modules.videos.application.errors import VideoFileTooLargeError
+from app.modules.media.application.errors import VideoFileTooLargeError
 from app.modules.catalog.wiring import get_video_category_repository, get_video_tag_repository
-from app.modules.videos.wiring import (
-    get_video_processing_queue,
-    get_video_repository,
-    get_video_storage,
-)
+from app.modules.media.wiring import get_video_processing_queue, get_video_storage
+from app.modules.videos.wiring import get_video_repository
 from app.modules.steam.wiring import get_steamgriddb_client
-from app.modules.videos.domain.video import VideoProcessingStatus, VideoVariantType
+from app.modules.media.domain.media import VideoProcessingStatus, VideoVariantType
 from tests.factories import make_video_category, make_video_tag, make_video_variant
 from tests.fakes import FakeSteamGridDbClient
+from app.modules.videos.domain.video import VideoOwner
 from tests.fakes import FakeInteractionRepository
 from tests.fakes import FakeVideoStorage
 
@@ -267,6 +265,11 @@ def test_upload_video_creates_video_and_stores_original(
     video_processing_queue,
 ) -> None:
     user = user_factory(username="alice", display_name="Alice")
+    video_repository.owners[user.id] = VideoOwner(
+        id=user.id,
+        username="alice",
+        display_name="Alice",
+    )
     app.dependency_overrides[get_video_repository] = lambda: video_repository
     app.dependency_overrides[get_video_storage] = lambda: video_storage
     app.dependency_overrides[get_current_user] = lambda: user

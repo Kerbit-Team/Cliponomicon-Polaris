@@ -1,30 +1,15 @@
 from dataclasses import dataclass, field
 from datetime import datetime
-from enum import Enum
 from uuid import UUID
 
-from app.modules.accounts.domain.user import User, UserRole
+from app.shared.domain.actor import Actor, Role
 from app.modules.catalog.domain.catalog import VideoCategory, VideoTag
-
-
-class VideoAspectRatio(str, Enum):
-    RATIO_4_3 = "4:3"
-    RATIO_16_9 = "16:9"
-    RATIO_21_9 = "21:9"
-
-
-class VideoProcessingStatus(str, Enum):
-    PENDING = "pending"
-    PROCESSING = "processing"
-    READY = "ready"
-    FAILED = "failed"
-
-
-class VideoVariantType(str, Enum):
-    ORIGINAL = "original"
-    ORIGINAL_AV1 = "original_av1"
-    ORIGINAL_H264 = "original_h264"
-    LOW_H264 = "low_h264"
+from app.modules.media.domain.media import (
+    VideoAspectRatio,
+    VideoProcessingError,
+    VideoProcessingStatus,
+    VideoVariant,
+)
 
 
 @dataclass
@@ -32,56 +17,6 @@ class VideoOwner:
     id: UUID
     username: str
     display_name: str | None
-
-
-@dataclass
-class VideoVariant:
-    id: UUID
-    video_id: UUID
-    variant_type: VideoVariantType
-    codec: str
-    container: str
-    width: int
-    height: int
-    bitrate_kbps: int | None
-    size_bytes: int
-    path: str
-    created_at: datetime
-
-
-@dataclass
-class VideoProcessingError:
-    id: UUID
-    video_id: UUID
-    attempt: int
-    error_type: str
-    error_message: str
-    job_id: str | None
-    duration_ms: float | None
-    created_at: datetime
-
-
-@dataclass(frozen=True)
-class VideoVariantCreate:
-    variant_type: VideoVariantType
-    codec: str
-    container: str
-    width: int
-    height: int
-    bitrate_kbps: int | None
-    size_bytes: int
-    path: str
-
-
-@dataclass(frozen=True)
-class VideoProcessingResult:
-    width: int
-    height: int
-    aspect_ratio: VideoAspectRatio
-    duration_seconds: float
-    source_created_at: datetime | None
-    thumbnail_path: str
-    variants: list[VideoVariantCreate]
 
 
 @dataclass
@@ -125,31 +60,31 @@ class Video:
     updated_at: datetime
 
 
-def can_view_video(video: Video, current_user: User | None) -> bool:
+def can_view_video(video: Video, current_user: Actor | None) -> bool:
     if not video.is_registered_only:
         return True
 
     return current_user is not None
 
 
-def can_edit_video(video: Video, current_user: User | None) -> bool:
+def can_edit_video(video: Video, current_user: Actor | None) -> bool:
     if current_user is None:
         return False
 
     return current_user.id == video.owner_id or current_user.role in {
-        UserRole.ADMIN,
-        UserRole.SUPER_ADMIN,
+        Role.ADMIN,
+        Role.SUPER_ADMIN,
     }
 
 
-def can_delete_video(video: Video, current_user: User | None) -> bool:
+def can_delete_video(video: Video, current_user: Actor | None) -> bool:
     if current_user is None:
         return False
 
-    return current_user.id == video.owner_id or current_user.role == UserRole.SUPER_ADMIN
+    return current_user.id == video.owner_id or current_user.role == Role.SUPER_ADMIN
 
 
-def can_favorite_or_react_to_video(video: Video, current_user: User | None) -> bool:
+def can_favorite_or_react_to_video(video: Video, current_user: Actor | None) -> bool:
     return current_user is not None and can_view_video(video, current_user)
 
 

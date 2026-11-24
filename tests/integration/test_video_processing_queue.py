@@ -4,10 +4,7 @@ from uuid import uuid4
 import pytest
 from redis import Redis
 
-from app.modules.videos.infrastructure.queue import (
-    RqVideoProcessingQueue,
-    video_processing_job_id,
-)
+from app.modules.media.infrastructure.queue import RqVideoProcessingQueue, video_processing_job_id
 
 
 @pytest.mark.integration

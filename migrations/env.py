@@ -15,8 +15,8 @@ from app.modules.videos.infrastructure.models import (
     VideoCategoryAssignmentModel,
     VideoModel,
     VideoTagAssignmentModel,
-    VideoVariantModel,
 )
+from app.modules.media.infrastructure.models import VideoVariantModel
 from app.modules.catalog.infrastructure.models import VideoCategoryModel, VideoTagModel
 from app.modules.interactions.infrastructure.models import VideoFavoriteModel, VideoReactionModel
 

@@ -2,13 +2,14 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
-from app.modules.accounts.wiring import get_current_user, require_admin
-from app.modules.accounts.domain.user import User
+from app.shared.wiring import get_current_actor, get_unit_of_work, require_admin_actor
+from app.shared.domain.actor import Actor
 from app.modules.catalog.domain.ports import VideoTagRepository
 from app.modules.catalog.domain.catalog import VideoTagCreate
 from app.modules.catalog.entrypoints.schemas import VideoTagCreateRequest, VideoTagResponse
 from app.modules.catalog.wiring import get_video_tag_repository
 from app.shared.infrastructure.logging import get_logger
+from app.shared.domain.unit_of_work import UnitOfWork
 
 
 router = APIRouter(prefix="/tags", tags=["tags"])
@@ -54,10 +55,12 @@ def get_video_tag(
 @router.post("", response_model=VideoTagResponse, status_code=status.HTTP_201_CREATED)
 def create_video_tag(
     request: VideoTagCreateRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: Actor = Depends(get_current_actor),
     repository: VideoTagRepository = Depends(get_video_tag_repository),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
 ) -> VideoTagResponse:
     tag = repository.create(VideoTagCreate(name=request.name))
+    unit_of_work.commit()
     logger.info("Video tag created tag_id=%s requested_by=%s", tag.id, current_user.id)
     return VideoTagResponse.from_domain(tag)
 
@@ -66,10 +69,12 @@ def create_video_tag(
 def update_video_tag(
     tag_id: UUID,
     request: VideoTagCreateRequest,
-    current_user: User = Depends(get_current_user),
+    current_user: Actor = Depends(get_current_actor),
     repository: VideoTagRepository = Depends(get_video_tag_repository),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
 ) -> VideoTagResponse:
     tag = repository.update(tag_id, VideoTagCreate(name=request.name))
+    unit_of_work.commit()
     if tag is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -83,10 +88,12 @@ def update_video_tag(
 @router.delete("/{tag_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_video_tag(
     tag_id: UUID,
-    current_user: User = Depends(require_admin),
+    current_user: Actor = Depends(require_admin_actor),
     repository: VideoTagRepository = Depends(get_video_tag_repository),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
 ) -> Response:
     deleted = repository.delete(tag_id)
+    unit_of_work.commit()
     if not deleted:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

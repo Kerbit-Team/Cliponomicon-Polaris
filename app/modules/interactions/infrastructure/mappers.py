@@ -12,6 +12,7 @@ def video_favorite_model_to_domain(model: VideoFavoriteModel) -> VideoFavorite:
         created_at=model.created_at,
     )
 
+
 def video_reaction_model_to_domain(model: VideoReactionModel) -> VideoReaction:
     return VideoReaction(
         id=UUID(model.id),

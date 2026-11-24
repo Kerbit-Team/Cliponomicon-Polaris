@@ -5,11 +5,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.requests import Request
 
 from app.modules.admin.entrypoints.routes import router as admin_router
+from app.shared.wiring import get_current_actor, get_optional_current_actor
 from app.modules.accounts.entrypoints.auth_routes import router as auth_router
 from app.modules.steam.entrypoints.routes import router as steam_router
 from app.modules.accounts.entrypoints.user_routes import router as users_router
+from app.modules.accounts.wiring import (
+    get_current_actor_from_user,
+    get_optional_current_actor_from_user,
+)
 from app.modules.catalog.entrypoints.catalog_routes import router as catalog_router
 from app.modules.interactions.entrypoints.interactions_routes import router as interactions_router
+from app.modules.media.entrypoints.routes import router as media_router
 from app.modules.videos.entrypoints.routes import router as videos_router
 from app.modules.catalog.entrypoints.tag_routes import router as tags_router
 from app.shared.infrastructure.logging import (
@@ -86,6 +92,10 @@ def create_app() -> FastAPI:
             "url": "https://github.com/SrSpooderman",
         },
     )
+
+    # Identity port (B-086, step 0.6): routes depend on shared.wiring and accounts implements it.
+    app.dependency_overrides[get_current_actor] = get_current_actor_from_user
+    app.dependency_overrides[get_optional_current_actor] = get_optional_current_actor_from_user
 
     if settings.cors_allowed_origins:
         app.add_middleware(
@@ -176,6 +186,7 @@ def create_app() -> FastAPI:
     app.include_router(users_router)
     app.include_router(steam_router)
     app.include_router(videos_router)
+    app.include_router(media_router)
     app.include_router(catalog_router)
     app.include_router(tags_router)
     app.include_router(interactions_router)

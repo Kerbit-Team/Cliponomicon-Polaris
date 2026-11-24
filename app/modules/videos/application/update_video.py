@@ -2,10 +2,11 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
-from app.modules.accounts.domain.user import User
+from app.shared.domain.actor import Actor
 from app.modules.videos.application.errors import VideoNotFoundError, VideoPermissionError
 from app.modules.videos.domain.ports import VideoRepository
 from app.modules.videos.domain.video import Video, can_edit_video
+from app.shared.domain.unit_of_work import UnitOfWork
 
 
 @dataclass(frozen=True)
@@ -22,10 +23,15 @@ class UpdateVideoCommand:
 
 
 class UpdateVideo:
-    def __init__(self, video_repository: VideoRepository) -> None:
+    def __init__(
+        self,
+        video_repository: VideoRepository,
+        unit_of_work: UnitOfWork,
+    ) -> None:
         self.video_repository = video_repository
+        self.unit_of_work = unit_of_work
 
-    def execute(self, command: UpdateVideoCommand, current_user: User) -> Video:
+    def execute(self, command: UpdateVideoCommand, current_user: Actor) -> Video:
         video = self.video_repository.get_by_id(command.video_id)
 
         if video is None:
@@ -45,6 +51,7 @@ class UpdateVideo:
             source_created_at=command.source_created_at,
             source_created_at_set=command.source_created_at_set,
         )
+        self.unit_of_work.commit()
 
         if updated_video is None:
             raise VideoNotFoundError

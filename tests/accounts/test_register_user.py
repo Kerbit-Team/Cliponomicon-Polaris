@@ -6,6 +6,7 @@ from app.modules.accounts.application.register import (
     UsernameAlreadyExistsError,
 )
 from app.modules.accounts.domain.user import UserRole
+from tests.fakes import FakeUnitOfWork
 
 
 @pytest.mark.unit
@@ -13,7 +14,7 @@ def test_register_user_creates_user_when_username_is_available(
     user_repository,
     password_hasher,
 ) -> None:
-    register_user = RegisterUser(user_repository, password_hasher)
+    register_user = RegisterUser(user_repository, password_hasher, FakeUnitOfWork())
 
     result = register_user.execute(
         RegisterUserCommand(username="alice", password="secret")
@@ -32,7 +33,7 @@ def test_register_user_uses_user_role_by_default(
     user_repository,
     password_hasher,
 ) -> None:
-    register_user = RegisterUser(user_repository, password_hasher)
+    register_user = RegisterUser(user_repository, password_hasher, FakeUnitOfWork())
 
     result = register_user.execute(
         RegisterUserCommand(username="alice", password="secret")
@@ -47,7 +48,7 @@ def test_register_user_respects_explicit_role(
     user_repository,
     password_hasher,
 ) -> None:
-    register_user = RegisterUser(user_repository, password_hasher)
+    register_user = RegisterUser(user_repository, password_hasher, FakeUnitOfWork())
 
     result = register_user.execute(
         RegisterUserCommand(
@@ -68,7 +69,7 @@ def test_register_user_raises_when_username_already_exists(
     password_hasher,
 ) -> None:
     user_repository.add(user_factory(username="alice"))
-    register_user = RegisterUser(user_repository, password_hasher)
+    register_user = RegisterUser(user_repository, password_hasher, FakeUnitOfWork())
 
     with pytest.raises(UsernameAlreadyExistsError):
         register_user.execute(RegisterUserCommand(username="alice", password="secret"))

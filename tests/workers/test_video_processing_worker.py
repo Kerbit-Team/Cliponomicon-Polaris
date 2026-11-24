@@ -1,7 +1,11 @@
 from app.workers.video_processing import _enqueue_pending_videos
-from app.modules.videos.domain.video import VideoProcessingStatus
+from app.modules.media.domain.media import VideoProcessingStatus
 from tests.factories import make_video
-from tests.fakes import FakeVideoProcessingQueue, FakeVideoRepository
+from tests.fakes import (
+    FakeMediaProcessingRepository,
+    FakeVideoProcessingQueue,
+    FakeVideoRepository,
+)
 
 
 def test_enqueue_pending_videos_enqueues_only_pending_videos() -> None:
@@ -11,7 +15,7 @@ def test_enqueue_pending_videos_enqueues_only_pending_videos() -> None:
     queue = FakeVideoProcessingQueue()
     repository = FakeVideoRepository([pending_video, ready_video, failed_video])
 
-    count = _enqueue_pending_videos(repository, queue)
+    count = _enqueue_pending_videos(FakeMediaProcessingRepository(repository), queue)
 
     assert count == 1
     assert queue.enqueued == [pending_video.id]

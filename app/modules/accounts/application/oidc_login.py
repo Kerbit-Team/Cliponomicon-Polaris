@@ -7,6 +7,7 @@ from app.modules.accounts.application.login import AccessTokenService, InactiveU
 from app.modules.accounts.application.register import user_to_public
 from app.modules.accounts.domain.ports import UserPersistenceConflictError, UserRepository
 from app.modules.accounts.domain.user import AuthProvider, User, UserCreate, UserRole
+from app.shared.domain.unit_of_work import UnitOfWork
 
 
 class OidcAuthenticationError(Exception):
@@ -41,6 +42,7 @@ class OidcLogin:
         user_repository: UserRepository,
         access_token_service: AccessTokenService,
         oidc_provider: OidcProvider,
+        unit_of_work: UnitOfWork,
         *,
         default_role: UserRole = UserRole.USER,
         admin_group: str | None = None,
@@ -50,6 +52,7 @@ class OidcLogin:
         self.oidc_provider = oidc_provider
         self.default_role = default_role
         self.admin_group = admin_group.strip() if admin_group and admin_group.strip() else None
+        self.unit_of_work = unit_of_work
 
     def authorization_url(self, *, state: str, redirect_uri: str) -> str:
         return self.oidc_provider.authorization_url(state=state, redirect_uri=redirect_uri)
@@ -65,6 +68,9 @@ class OidcLogin:
             user = self._create_user(identity)
         else:
             user = self._refresh_user_claims(user, identity)
+        # Saved before the active check, as before step 0.7: claims stay updated
+        # even when an inactive user is rejected.
+        self.unit_of_work.commit()
 
         if not user.is_active:
             raise InactiveUserError
@@ -76,6 +82,7 @@ class OidcLogin:
             oidc_groups=identity.groups,
             last_login_at=datetime.now(timezone.utc),
         )
+        self.unit_of_work.commit()
         if updated_user is not None:
             user = updated_user
 

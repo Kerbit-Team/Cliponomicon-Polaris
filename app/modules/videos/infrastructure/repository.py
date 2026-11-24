@@ -12,20 +12,14 @@ from app.modules.videos.domain.ports import (
     VideoListResult,
     VideoRepository,
 )
-from app.modules.videos.domain.video import (
-    Video,
-    VideoCreate,
-    VideoProcessingResult,
-    VideoProcessingStatus,
-)
+from app.modules.videos.domain.video import Video, VideoCreate
 from app.modules.videos.infrastructure.mappers import video_create_to_model, video_model_to_domain
 from app.modules.videos.infrastructure.models import (
     VideoCategoryAssignmentModel,
     VideoModel,
-    VideoProcessingErrorModel,
     VideoTagAssignmentModel,
-    VideoVariantModel,
 )
+from app.shared.infrastructure.db.unit_of_work import flush_changes
 
 VIDEO_LIST_SORT_COLUMNS = {
     "created_at": VideoModel.created_at,
@@ -85,33 +79,6 @@ class SqlAlchemyVideoRepository(VideoRepository):
             total=total,
         )
 
-    def list_by_processing_status(
-        self,
-        statuses: list[str],
-    ) -> list[Video]:
-        if not statuses:
-            return []
-
-        statement = (
-            select(VideoModel)
-            .where(VideoModel.processing_status.in_(statuses))
-            .options(
-                selectinload(VideoModel.category_assignments).selectinload(
-                    VideoCategoryAssignmentModel.category,
-                ),
-                selectinload(VideoModel.tag_assignments).selectinload(
-                    VideoTagAssignmentModel.tag,
-                ),
-                selectinload(VideoModel.variants),
-                selectinload(VideoModel.processing_errors),
-                selectinload(VideoModel.owner),
-            )
-            .order_by(VideoModel.created_at.asc(), VideoModel.id.asc())
-        )
-        models = self.session.scalars(statement).all()
-
-        return [video_model_to_domain(model) for model in models]
-
     def create(self, video: VideoCreate) -> Video:
         model = video_create_to_model(video)
         self.session.add(model)
@@ -121,104 +88,7 @@ class SqlAlchemyVideoRepository(VideoRepository):
         self._replace_tag_assignments(model, video.tag_ids)
 
         video_id = UUID(model.id)
-        self.session.commit()
-        model = self._get_model(video_id)
-
-        return video_model_to_domain(model)
-
-    def mark_processing(self, video_id: UUID) -> Video | None:
-        model = self._get_model(video_id)
-        if model is None:
-            return None
-
-        model.processing_status = VideoProcessingStatus.PROCESSING.value
-        self.session.commit()
-        model = self._get_model(video_id)
-
-        return video_model_to_domain(model)
-
-    def mark_processed(
-        self,
-        video_id: UUID,
-        result: VideoProcessingResult,
-    ) -> Video | None:
-        model = self._get_model(video_id)
-        if model is None:
-            return None
-
-        model.processing_status = VideoProcessingStatus.READY.value
-        model.width = result.width
-        model.height = result.height
-        model.aspect_ratio = result.aspect_ratio.value
-        model.duration_seconds = result.duration_seconds
-        model.source_created_at = result.source_created_at or model.source_created_at
-        model.thumbnail_path = result.thumbnail_path
-        model.variants.clear()
-        self.session.flush()
-        model.variants.extend(
-            [
-                VideoVariantModel(
-                    video_id=model.id,
-                    variant_type=variant.variant_type.value,
-                    codec=variant.codec,
-                    container=variant.container,
-                    width=variant.width,
-                    height=variant.height,
-                    bitrate_kbps=variant.bitrate_kbps,
-                    size_bytes=variant.size_bytes,
-                    path=variant.path,
-                )
-                for variant in result.variants
-            ]
-        )
-        self.session.commit()
-        model = self._get_model(video_id)
-
-        return video_model_to_domain(model)
-
-    def mark_failed(
-        self,
-        video_id: UUID,
-        *,
-        error_type: str,
-        error_message: str,
-        job_id: str | None,
-        duration_ms: float | None,
-    ) -> Video | None:
-        model = self._get_model(video_id)
-        if model is None:
-            return None
-
-        model.processing_status = VideoProcessingStatus.FAILED.value
-        model.processing_errors.append(
-            VideoProcessingErrorModel(
-                video_id=model.id,
-                attempt=len(model.processing_errors) + 1,
-                error_type=error_type,
-                error_message=error_message,
-                job_id=job_id,
-                duration_ms=duration_ms,
-            )
-        )
-        self.session.commit()
-        model = self._get_model(video_id)
-
-        return video_model_to_domain(model)
-
-    def reset_processing(self, video_id: UUID) -> Video | None:
-        model = self._get_model(video_id)
-        if model is None:
-            return None
-
-        model.processing_status = VideoProcessingStatus.PENDING.value
-        model.width = None
-        model.height = None
-        model.aspect_ratio = None
-        model.duration_seconds = None
-        model.source_created_at = None
-        model.thumbnail_path = None
-        model.variants.clear()
-        self.session.commit()
+        flush_changes(self.session)
         model = self._get_model(video_id)
 
         return video_model_to_domain(model)
@@ -256,7 +126,7 @@ class SqlAlchemyVideoRepository(VideoRepository):
         if source_created_at_set:
             model.source_created_at = source_created_at
 
-        self.session.commit()
+        flush_changes(self.session)
         model = self._get_model(video_id)
 
         return video_model_to_domain(model)
@@ -268,28 +138,12 @@ class SqlAlchemyVideoRepository(VideoRepository):
             return False
 
         self.session.delete(model)
-        self.session.commit()
+        flush_changes(self.session)
 
         return True
 
     def _get_model(self, video_id: UUID) -> VideoModel | None:
-        statement = (
-            select(VideoModel)
-            .where(VideoModel.id == str(video_id))
-            .options(
-                selectinload(VideoModel.category_assignments).selectinload(
-                    VideoCategoryAssignmentModel.category,
-                ),
-                selectinload(VideoModel.tag_assignments).selectinload(
-                    VideoTagAssignmentModel.tag,
-                ),
-                selectinload(VideoModel.variants),
-                selectinload(VideoModel.processing_errors),
-                selectinload(VideoModel.owner),
-            )
-        )
-
-        return self.session.scalar(statement)
+        return get_video_model(self.session, video_id)
 
     def _list_conditions(
         self,
@@ -380,3 +234,28 @@ class SqlAlchemyVideoRepository(VideoRepository):
                 for tag_id in dict.fromkeys(tag_ids)
             ]
         )
+
+
+def get_video_model(session: Session, video_id: UUID) -> VideoModel | None:
+    """Load a video row with every relationship the domain mapper needs.
+
+    Why it exists: ``media`` writes the processing columns of the same row
+    (B-086, step 0.5) and must load it exactly like ``videos`` does.
+    """
+    statement = (
+        select(VideoModel)
+        .where(VideoModel.id == str(video_id))
+        .options(
+            selectinload(VideoModel.category_assignments).selectinload(
+                VideoCategoryAssignmentModel.category,
+            ),
+            selectinload(VideoModel.tag_assignments).selectinload(
+                VideoTagAssignmentModel.tag,
+            ),
+            selectinload(VideoModel.variants),
+            selectinload(VideoModel.processing_errors),
+            selectinload(VideoModel.owner),
+        )
+    )
+
+    return session.scalar(statement)

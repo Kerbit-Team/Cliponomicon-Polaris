@@ -8,6 +8,7 @@ from app.modules.steam.infrastructure.mappers import (
     steam_game_model_to_domain,
 )
 from app.modules.steam.infrastructure.models import SteamGameModel
+from app.shared.infrastructure.db.unit_of_work import flush_changes
 
 
 class SqlAlchemySteamGameRepository(SteamGameRepository):
@@ -27,7 +28,7 @@ class SqlAlchemySteamGameRepository(SteamGameRepository):
         model = steam_game_create_to_model(steam_game)
 
         self.session.add(model)
-        self.session.commit()
+        flush_changes(self.session)
         self.session.refresh(model)
 
         return steam_game_model_to_domain(model)
@@ -40,7 +41,7 @@ class SqlAlchemySteamGameRepository(SteamGameRepository):
             return self.create(SteamGameCreate(appid=appid, name=name))
 
         model.name = name
-        self.session.commit()
+        flush_changes(self.session)
         self.session.refresh(model)
 
         return steam_game_model_to_domain(model)

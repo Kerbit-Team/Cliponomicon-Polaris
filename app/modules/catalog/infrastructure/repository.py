@@ -17,6 +17,7 @@ from app.modules.catalog.infrastructure.mappers import (
     video_tag_model_to_domain,
 )
 from app.modules.catalog.infrastructure.models import VideoCategoryModel, VideoTagModel
+from app.shared.infrastructure.db.unit_of_work import flush_changes
 
 
 class SqlAlchemyVideoCategoryRepository(VideoCategoryRepository):
@@ -60,7 +61,7 @@ class SqlAlchemyVideoCategoryRepository(VideoCategoryRepository):
             thumbnail_horizontal_content_type=category.thumbnail_horizontal_content_type,
         )
         self.session.add(model)
-        self.session.commit()
+        flush_changes(self.session)
         self.session.refresh(model)
 
         return video_category_model_to_domain(model)
@@ -76,7 +77,7 @@ class SqlAlchemyVideoCategoryRepository(VideoCategoryRepository):
         model.thumbnail_vertical_content_type = category.thumbnail_vertical_content_type
         model.thumbnail_horizontal_image = category.thumbnail_horizontal_image
         model.thumbnail_horizontal_content_type = category.thumbnail_horizontal_content_type
-        self.session.commit()
+        flush_changes(self.session)
         self.session.refresh(model)
         return video_category_model_to_domain(model)
 
@@ -85,7 +86,7 @@ class SqlAlchemyVideoCategoryRepository(VideoCategoryRepository):
         if model is None:
             return False
         self.session.delete(model)
-        self.session.commit()
+        flush_changes(self.session)
         return True
 
     def upsert_steam_category(self, category: VideoCategoryCreate) -> VideoCategory:
@@ -117,10 +118,11 @@ class SqlAlchemyVideoCategoryRepository(VideoCategoryRepository):
         model.steamgriddb_game_id = category.steamgriddb_game_id
         model.thumbnail_vertical_url = category.thumbnail_vertical_url
         model.thumbnail_horizontal_url = category.thumbnail_horizontal_url
-        self.session.commit()
+        flush_changes(self.session)
         self.session.refresh(model)
 
         return video_category_model_to_domain(model)
+
 
 class SqlAlchemyVideoTagRepository(VideoTagRepository):
     def __init__(self, session: Session) -> None:
@@ -167,7 +169,7 @@ class SqlAlchemyVideoTagRepository(VideoTagRepository):
         if model is None:
             model = VideoTagModel(name=tag.name)
             self.session.add(model)
-            self.session.commit()
+            flush_changes(self.session)
             self.session.refresh(model)
 
         return video_tag_model_to_domain(model)
@@ -178,7 +180,7 @@ class SqlAlchemyVideoTagRepository(VideoTagRepository):
             return None
 
         model.name = tag.name
-        self.session.commit()
+        flush_changes(self.session)
         self.session.refresh(model)
 
         return video_tag_model_to_domain(model)
@@ -189,6 +191,6 @@ class SqlAlchemyVideoTagRepository(VideoTagRepository):
             return False
 
         self.session.delete(model)
-        self.session.commit()
+        flush_changes(self.session)
 
         return True

@@ -3,7 +3,8 @@ from dataclasses import dataclass
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
-from app.modules.videos.domain.video import Video, VideoProcessingStatus
+from app.modules.videos.domain.video import Video
+from app.modules.media.domain.media import VideoProcessingStatus
 from config.settings import settings
 
 

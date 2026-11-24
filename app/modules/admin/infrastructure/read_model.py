@@ -25,13 +25,13 @@ from app.modules.admin.infrastructure.models import (
 )
 from app.modules.accounts.infrastructure.models import UserModel
 from app.modules.videos.domain.ports import VIDEO_LIST_DEFAULT_SORT_BY
-from app.modules.videos.domain.video import VideoProcessingStatus
+from app.modules.media.domain.media import VideoProcessingStatus
 from app.modules.videos.infrastructure.models import (
     VideoCategoryAssignmentModel,
     VideoModel,
-    VideoProcessingErrorModel,
     VideoTagAssignmentModel,
 )
+from app.modules.media.infrastructure.models import VideoProcessingErrorModel
 
 ADMIN_VIDEO_SORT_COLUMNS = {
     "created_at": VideoModel.created_at,

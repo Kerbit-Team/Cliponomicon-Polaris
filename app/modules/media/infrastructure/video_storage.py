@@ -4,14 +4,14 @@ from pathlib import Path
 from typing import BinaryIO
 from uuid import UUID
 
-from app.modules.videos.application.errors import (
+from app.modules.media.application.errors import (
     VideoDurationTooLongError,
     VideoFileEmptyError,
     VideoFileTooLargeError,
     VideoUnsupportedMimeTypeError,
 )
-from app.modules.videos.domain.ports import VideoStorage
-from app.modules.videos.domain.video import VideoVariantType
+from app.modules.media.domain.ports import VideoStorage
+from app.modules.media.domain.media import VideoVariantType
 from config.settings import settings
 
 

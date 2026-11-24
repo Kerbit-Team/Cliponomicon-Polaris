@@ -40,6 +40,7 @@ class VideoCategoryRepository(ABC):
     def upsert_steam_category(self, category: VideoCategoryCreate) -> VideoCategory:
         pass
 
+
 class VideoTagRepository(ABC):
     @abstractmethod
     def list(self) -> list[VideoTag]:

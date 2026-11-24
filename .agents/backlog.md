@@ -14,7 +14,7 @@ Lista única de mejoras, deudas y bugs conocidos del backend. Sustituye al antig
   los sustituidos por V2, `[-] … Sustituido por B-NNN`.
 - Las ideas nuevas se añaden al final de su prioridad con el siguiente id libre.
 
-Siguiente id libre: **B-101**
+Siguiente id libre: **B-108**
 
 Requisitos de V2 sin trabajo de backend o sin definir, que no se apuntan aquí: RF-01 (SSO, ya hecho),
 RF-07 (server meshing, de momento solo una idea), RF-10 (página del clip, solo frontend), RNF-05 (OmniPOV, sin definir),
@@ -98,7 +98,16 @@ el proyecto también sirve para aprender y enseñar arquitectura):
       - se separan `catalog` (categorías y tags) e `interactions` (favoritos y reacciones) de `videos`;
       - las tablas de asignación clip↔categoría/tag se quedan en `videos`;
       - excepciones de 58 a 79, por las 21 dependencias destapadas, marcadas `B-086 0.4`.
-    - Queda ir reduciendo excepciones en los pasos 0.5–0.7.
+    - ✅ 0.5 (2026-11-24):
+      - nuevo módulo `media`: almacenamiento, FFmpeg, cola, procesado, aviso a Discord y rutas de ficheros;
+      - `shared` ya no depende de ningún módulo (sus 6 excepciones desaparecen);
+      - excepciones de 79 a 96, por las 34 dependencias destapadas, marcadas `B-086 0.5`.
+    - ✅ 0.6 (2026-11-24):
+      - `Actor` y `Role` en `shared`; puerto de identidad en `shared/wiring.py`, implementado por `accounts` y conectado en `app.bootstrap`;
+      - `videos`, `media`, `catalog` e `interactions` dejan de importar `accounts`;
+      - excepciones de 96 a 78 (las 18 que ya no se cumplían, borradas).
+    - ✅ 0.7 (2026-11-24): unidad de trabajo; no cambia los límites entre módulos (siguen 78 excepciones).
+    - Siguiente reducción: fase 1, con los `public.py` y los eventos.
   - Pasos para activar el linter (aprobados para hacerse de los primeros):
     1. Añadir `import-linter` a `requirements/dev.txt`.
     2. Crear `.importlinter` con estas reglas:
@@ -191,6 +200,13 @@ V2, interacciones y funcionalidades con pocas dependencias:
 - [ ] B-098 [ARQ] Hallazgo de 0.4: el contador `favorite_count` vive en la tabla `videos`, pero lo escribe `interactions` al añadir o quitar un favorito (`SqlAlchemyInteractionRepository`). Corregir cuando exista el bus (B-087): `interactions` emite un evento de favorito y `videos` actualiza su contador.
 - [ ] B-099 [ARQ] Hallazgo de 0.4: «Mis favoritos» (`GET /interactions/me/video-favorites`) cruza `video_favorites` con `videos` en una sola consulta desde `interactions`. Corregir: `interactions` devuelve los ids y `videos` carga los clips por su `public.py`.
 - [ ] B-100 [ARQ] Hallazgo de 0.4: los listados y el detalle de `videos` consultan favoritos y reacciones de `interactions` por cada clip (N+1). Revisar al definir los `public.py`, con consultas por lote.
+- [ ] B-101 [ARQ] Hallazgo de 0.5: el estado de procesado (estado, ancho, alto, relación de aspecto, duración, miniatura) vive en columnas de `videos`, pero lo escribe `media` con `SqlAlchemyMediaProcessingRepository`, que reutiliza `get_video_model` de `videos`. Corregir en la fase 1: tabla propia de `media` y evento `media.processed` para que `videos` actualice su estado.
+- [ ] B-102 [ARQ] Hallazgo de 0.5: el aviso a Discord vive provisionalmente en `media/infrastructure/discord_webhook.py`. Pasarlo al módulo `notifications` cuando exista, reaccionando al evento de clip listo.
+- [ ] B-103 [ARQ] Hallazgo de 0.6: `UserRole` es otro nombre de `Role` (`accounts/domain/user.py`). Renombrar a `Role` en `accounts`, `admin` y tests, y quitar el alias. En el OpenAPI el enum ya se llama `Role`.
+- [ ] B-104 [ARQ] Hallazgo de 0.6: `videos` carga el nombre del dueño con una relación a `UserModel` (tabla `users` de `accounts`), y el worker importa `UserModel` solo para registrar las tablas. Corregir con la proyección del dueño en `videos` (evento `accounts.user.updated`) o pidiéndolo a `accounts.public`.
+- [ ] B-105 [ARQ] Hallazgo de 0.7: ante un error de integridad, los repositorios de `accounts` e `interactions` hacen `session.rollback()`, que descarta toda la unidad de trabajo, no solo su escritura. Hoy no importa (cada caso de uso hace una sola escritura), pero al combinar escrituras usar `session.begin_nested()` (SAVEPOINT).
+- [ ] B-106 [ERROR] Hallazgo de 0.7 (ya existía): subir o editar un clip con un id de tag o categoría que no existe devuelve 500. Validar los ids y responder 400 (o 404) con un mensaje claro.
+- [ ] B-107 [ARQ] Hallazgo de 0.7: la idempotencia y la auditoría de `admin` hacen `commit` sobre la misma sesión de la petición, así que también guardan lo que el caso de uso tenga pendiente. Darles su propia sesión cuando se rehagan (la auditoría desaparece con `admin`, 1.10).
 - [ ] B-070 [API][V2 RF-02/RNF-02] Vistos y no vistos:
   - Tabla usuario-clip con estado y metadatos de visualización: fecha, dispositivo y origen (carrusel, elección directa, búsqueda, enlace externo/Discord, marcado manual…).
   - Se crea en la primera visualización autenticada y se actualiza en las siguientes; las visitas anónimas no la generan.

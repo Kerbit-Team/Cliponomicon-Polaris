@@ -26,6 +26,7 @@ class VideoCategoryResponse(BaseModel):
             thumbnail_horizontal_url=category.thumbnail_horizontal_url,
         )
 
+
 class VideoTagResponse(BaseModel):
     id: UUID
     name: str
@@ -33,6 +34,7 @@ class VideoTagResponse(BaseModel):
     @classmethod
     def from_domain(cls, tag: VideoTag) -> "VideoTagResponse":
         return cls(id=tag.id, name=tag.name)
+
 
 class VideoTagCreateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=100)
@@ -44,6 +46,7 @@ class VideoTagCreateRequest(BaseModel):
         if not name:
             raise ValueError("name cannot be blank")
         return name
+
 
 class VideoCategoryCreateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=100)
@@ -58,11 +61,13 @@ class VideoCategoryCreateRequest(BaseModel):
             raise ValueError("name cannot be blank")
         return name
 
+
 class SteamGridDbGameResponse(BaseModel):
     id: int
     name: str
     types: list[str] = Field(default_factory=list)
     verified: bool | None = None
+
 
 class SteamGridDbGridResponse(BaseModel):
     id: int | None
@@ -75,12 +80,14 @@ class SteamGridDbGridResponse(BaseModel):
     humor: bool | None
     epilepsy: bool | None
 
+
 class SteamGridDbGridListResponse(BaseModel):
     items: list[SteamGridDbGridResponse]
     limit: int
     offset: int
     has_more: bool
     next_offset: int | None
+
 
 class SteamVideoCategoryImportRequest(BaseModel):
     steam_appid: int | None = Field(default=None, gt=0)

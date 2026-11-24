@@ -10,6 +10,7 @@ class VideoFavorite:
     user_id: UUID
     created_at: datetime
 
+
 @dataclass
 class VideoReaction:
     id: UUID

@@ -1,7 +1,6 @@
 from uuid import UUID
 
 from fastapi import Depends, HTTPException, Request, status
-from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError
 from sqlalchemy.orm import Session
 
@@ -14,6 +13,7 @@ from app.modules.accounts.infrastructure.oidc_provider import KeycloakOidcProvid
 from app.modules.accounts.domain.ports import UserRepository
 from app.modules.accounts.domain.user import User, UserRole, has_role_at_least
 from app.modules.accounts.infrastructure.repository import SqlAlchemyUserRepository
+from app.shared.domain.actor import Actor
 from app.shared.infrastructure.db.session import get_db
 from app.shared.infrastructure.logging import (
     set_auth_status,
@@ -21,15 +21,13 @@ from app.shared.infrastructure.logging import (
     set_user_role,
     set_username,
 )
+from app.shared.wiring import get_unit_of_work, oauth2_scheme, optional_oauth2_scheme
+from app.shared.domain.unit_of_work import UnitOfWork
 from config.settings import settings
 
 
 def get_user_repository(db: Session = Depends(get_db)) -> UserRepository:
     return SqlAlchemyUserRepository(db)
-
-
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
-optional_oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login", auto_error=False)
 
 
 def _set_authenticated_user_context(user: User) -> None:
@@ -54,16 +52,18 @@ def get_password_hasher() -> PasswordHasher:
 def get_register_user(
     user_repository: UserRepository = Depends(get_user_repository),
     password_hasher: PasswordHasher = Depends(get_password_hasher),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
 ) -> RegisterUser:
-    return RegisterUser(user_repository, password_hasher)
+    return RegisterUser(user_repository, password_hasher, unit_of_work)
 
 
 def get_login_user(
     user_repository: UserRepository = Depends(get_user_repository),
     password_hasher: PasswordHasher = Depends(get_password_hasher),
     jwt_service: JwtService = Depends(get_jwt_service),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
 ) -> LoginUser:
-    return LoginUser(user_repository, password_hasher, jwt_service)
+    return LoginUser(user_repository, password_hasher, jwt_service, unit_of_work)
 
 
 def get_oidc_provider() -> OidcProvider:
@@ -74,11 +74,13 @@ def get_oidc_login(
     user_repository: UserRepository = Depends(get_user_repository),
     jwt_service: JwtService = Depends(get_jwt_service),
     oidc_provider: OidcProvider = Depends(get_oidc_provider),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
 ) -> OidcLogin:
     return OidcLogin(
         user_repository,
         jwt_service,
         oidc_provider,
+        unit_of_work,
         default_role=UserRole(settings.oidc_default_role),
         admin_group=settings.oidc_admin_group,
     )
@@ -166,3 +168,27 @@ def require_role_at_least(required_role: UserRole):
 
 require_admin = require_role_at_least(UserRole.ADMIN)
 require_super_admin = require_role_at_least(UserRole.SUPER_ADMIN)
+
+
+def get_current_actor_from_user(current_user: User = Depends(get_current_user)) -> Actor:
+    """Implementation of ``shared.wiring.get_current_actor`` based on the local JWT.
+
+    Why it exists: ``accounts`` is the module that knows how to validate the
+    token and load the user; ``app.bootstrap`` binds this function to the shared
+    port, so other modules only see the ``Actor``.
+    """
+    return Actor(id=current_user.id, role=current_user.role)
+
+
+def get_optional_current_actor_from_user(
+    current_user: User | None = Depends(get_optional_current_user),
+) -> Actor | None:
+    """Implementation of ``shared.wiring.get_optional_current_actor``.
+
+    Why it exists: same as ``get_current_actor_from_user`` for routes that also
+    accept anonymous requests.
+    """
+    if current_user is None:
+        return None
+
+    return Actor(id=current_user.id, role=current_user.role)

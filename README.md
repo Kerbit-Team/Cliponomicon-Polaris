@@ -783,14 +783,16 @@ Suites:
 ```bash
 pytest -m unit
 pytest -m http
-pytest -m "unit or http"
+pytest -m db
+pytest -m "unit or http or db"
 ```
 
 Marcas:
 
 - `unit`: tests puros sin DB, red ni `TestClient`.
 - `http`: rutas FastAPI con overrides de dependencias.
-- `integration`: reservado para DB, Docker o servicios externos reales.
+- `db`: repositorios y transacciones contra un fichero SQLite temporal, sin red ni servicios.
+- `integration`: reservado para Docker o servicios externos reales.
 
 Los tests actuales usan fakes para repositorios, storage, transcoder, cola y cliente Steam cuando corresponde.
 
@@ -815,7 +817,7 @@ PORTAINER_API_TOKEN
 Antes de desplegar:
 
 ```bash
-pytest -m "unit or http"
+pytest -m "unit or http or db"
 docker compose -f docker-compose.dev.yml up --build
 ```
 

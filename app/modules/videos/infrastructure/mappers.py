@@ -4,21 +4,16 @@ from app.modules.catalog.infrastructure.mappers import (
     video_category_model_to_domain,
     video_tag_model_to_domain,
 )
-from app.modules.videos.domain.video import (
-    Video,
+from app.modules.media.infrastructure.mappers import (
+    video_processing_error_model_to_domain,
+    video_variant_model_to_domain,
+)
+from app.modules.videos.domain.video import Video, VideoCreate, VideoOwner
+from app.modules.media.domain.media import (
     VideoAspectRatio,
-    VideoCreate,
-    VideoOwner,
-    VideoProcessingError,
     VideoProcessingStatus,
-    VideoVariant,
-    VideoVariantType,
 )
-from app.modules.videos.infrastructure.models import (
-    VideoModel,
-    VideoProcessingErrorModel,
-    VideoVariantModel,
-)
+from app.modules.videos.infrastructure.models import VideoModel
 
 
 def video_model_to_domain(model: VideoModel) -> Video:
@@ -89,32 +84,3 @@ def video_create_to_model(video: VideoCreate) -> VideoModel:
     return model
 
 
-def video_variant_model_to_domain(model: VideoVariantModel) -> VideoVariant:
-    return VideoVariant(
-        id=UUID(model.id),
-        video_id=UUID(model.video_id),
-        variant_type=VideoVariantType(model.variant_type),
-        codec=model.codec,
-        container=model.container,
-        width=model.width,
-        height=model.height,
-        bitrate_kbps=model.bitrate_kbps,
-        size_bytes=model.size_bytes,
-        path=model.path,
-        created_at=model.created_at,
-    )
-
-
-def video_processing_error_model_to_domain(
-    model: VideoProcessingErrorModel,
-) -> VideoProcessingError:
-    return VideoProcessingError(
-        id=UUID(model.id),
-        video_id=UUID(model.video_id),
-        attempt=model.attempt,
-        error_type=model.error_type,
-        error_message=model.error_message,
-        job_id=model.job_id,
-        duration_ms=model.duration_ms,
-        created_at=model.created_at,
-    )

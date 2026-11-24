@@ -8,7 +8,7 @@ Niveles de acceso:
 - **Público**: sin token.
 - **Opcional**: sin token funciona; con token válido amplía la visibilidad (vídeos `is_registered_only`).
 - **Auth**: cualquier usuario autenticado y activo.
-- **Admin** / **Super admin**: `require_admin` / `require_super_admin` (rango mínimo).
+- **Admin** / **Super admin**: `require_admin` / `require_super_admin` (rango mínimo). Fuera de `accounts` y `admin`, sus equivalentes de `app/shared/wiring.py`: `require_admin_actor` / `require_super_admin_actor`.
 
 Si la API se sirve con `APP_ROOT_PATH` (p. ej. `/api` detrás de Nginx), todas las rutas cuelgan de ese prefijo.
 

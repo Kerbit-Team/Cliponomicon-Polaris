@@ -14,6 +14,7 @@ def get_video_category_repository(
 ) -> VideoCategoryRepository:
     return SqlAlchemyVideoCategoryRepository(db)
 
+
 def get_video_tag_repository(
     db: Session = Depends(get_db),
 ) -> VideoTagRepository:

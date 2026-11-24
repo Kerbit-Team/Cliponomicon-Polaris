@@ -8,6 +8,7 @@ from app.modules.steam.wiring import (
 )
 from app.shared.infrastructure.providers.steam.steam_client import SteamApiError
 from tests.fakes import FakeSteamClient
+from tests.fakes import FakeUnitOfWork
 
 
 @pytest.mark.http
@@ -34,7 +35,7 @@ def test_get_public_steam_user_games_returns_games_and_stores_valid_ones(
     app.dependency_overrides[get_current_user] = lambda: current_user
     app.dependency_overrides[get_steam_client] = lambda: steam_client
     app.dependency_overrides[get_store_steam_game] = lambda: StoreSteamGame(
-        steam_game_repository
+        steam_game_repository, FakeUnitOfWork()
     )
 
     response = client.get("/steam/users/alice/games?language=spanish")
@@ -59,7 +60,7 @@ def test_get_public_steam_user_games_maps_steam_api_error_status(
     app.dependency_overrides[get_current_user] = lambda: current_user
     app.dependency_overrides[get_steam_client] = lambda: steam_client
     app.dependency_overrides[get_store_steam_game] = lambda: StoreSteamGame(
-        steam_game_repository=None
+        steam_game_repository=None, unit_of_work=FakeUnitOfWork()
     )
 
     response = client.get("/steam/users/alice/games")

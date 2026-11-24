@@ -7,13 +7,13 @@ reintentos y eventos operativos.
 
 ## Cuándo usarla
 
-Cambios en `app/workers/`, `videos/infrastructure/queue.py`, `ProcessVideo`, `LocalVideoStorage`,
-`FfmpegVideoTranscoder`, notificaciones Discord o entrega de ficheros (`/stream`, `/clip`, `/download`).
+Cambios en `app/workers/`, el módulo `app/modules/media/` (cola, `ProcessVideo`, `LocalVideoStorage`,
+`FfmpegVideoTranscoder`, notificaciones Discord) o entrega de ficheros (`/stream`, `/clip`, `/download`).
 
 ## Contexto a leer
 
 `.agents/architecture.md` (secciones Vídeos y Almacenamiento), `app/workers/video_processing.py`,
-`app/shared/infrastructure/providers/storage/`, `tests/videos/test_video_transcoder.py`,
+`app/modules/media/`, `tests/videos/test_video_transcoder.py`,
 `tests/workers/`.
 
 ## Responsabilidades

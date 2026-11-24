@@ -2,11 +2,8 @@ from uuid import uuid4
 
 import pytest
 
-from app.modules.videos.domain.video import (
-    VideoAspectRatio,
-    VideoCreate,
-    VideoProcessingStatus,
-)
+from app.modules.media.domain.media import VideoAspectRatio, VideoProcessingStatus
+from app.modules.videos.domain.video import VideoCreate
 from app.modules.videos.infrastructure.mappers import video_create_to_model, video_model_to_domain
 from app.modules.interactions.infrastructure.mappers import (
     video_favorite_model_to_domain,

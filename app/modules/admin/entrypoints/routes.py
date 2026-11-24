@@ -35,17 +35,17 @@ from app.modules.videos.domain.ports import (
     VIDEO_LIST_DEFAULT_SORT_DIRECTION,
     VIDEO_LIST_SORT_DIRECTIONS,
     VIDEO_LIST_SORT_FIELDS,
-    VideoProcessingQueue,
-    VideoRepository,
-    VideoStorage,
 )
-from app.modules.videos.domain.video import VideoProcessingStatus
-from app.modules.videos.wiring import (
-    get_delete_video,
+from app.modules.media.domain.ports import MediaProcessingRepository, VideoProcessingQueue, VideoStorage
+from app.modules.media.domain.media import VideoProcessingStatus
+from app.modules.videos.wiring import get_delete_video
+from app.modules.media.wiring import (
+    get_media_processing_repository,
     get_video_processing_queue,
-    get_video_repository,
     get_video_storage,
 )
+from app.shared.domain.unit_of_work import UnitOfWork
+from app.shared.wiring import get_unit_of_work
 from config.settings import settings
 
 
@@ -190,11 +190,12 @@ def admin_retry_video_processing(
     current_user: User = Depends(require_super_admin),
     read_model: AdminReadModel = Depends(get_admin_read_model),
     event_recorder: AdminEventRecorder = Depends(get_admin_event_recorder),
-    video_repository: VideoRepository = Depends(get_video_repository),
+    media_repository: MediaProcessingRepository = Depends(get_media_processing_repository),
     video_storage: VideoStorage = Depends(get_video_storage),
     video_processing_queue: VideoProcessingQueue = Depends(get_video_processing_queue),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
 ) -> AdminVideoDetailResponse:
-    video = video_repository.get_by_id(video_id)
+    video = media_repository.get_by_id(video_id)
     if video is None:
         event_recorder.audit(
             actor=current_user,
@@ -224,7 +225,9 @@ def admin_retry_video_processing(
 
     try:
         video_storage.delete_processing_outputs(video_id)
-        if video_repository.reset_processing(video_id) is None:
+        reset_video = media_repository.reset_processing(video_id)
+        unit_of_work.commit()
+        if reset_video is None:
             event_recorder.audit(
                 actor=current_user,
                 action="processing.retry.requested",
@@ -487,6 +490,7 @@ def admin_update_user(
     event_recorder: AdminEventRecorder = Depends(get_admin_event_recorder),
     read_model: AdminReadModel = Depends(get_admin_read_model),
     user_repository: UserRepository = Depends(get_user_repository),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
 ) -> AdminUserDetailResponse:
     target_user = user_repository.get_by_id(user_id)
     if target_user is None:
@@ -565,6 +569,7 @@ def admin_update_user(
         role=request.role.value if request.role is not None else None,
         is_active=request.is_active if "is_active" in fields_set else None,
     )
+    unit_of_work.commit()
     if updated_user is None:
         event_recorder.audit(
             actor=current_user,

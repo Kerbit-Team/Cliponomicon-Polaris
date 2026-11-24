@@ -3,7 +3,7 @@ from uuid import UUID
 from redis import Redis
 from rq import Queue, Retry
 
-from app.modules.videos.domain.ports import VideoProcessingQueue
+from app.modules.media.domain.ports import VideoProcessingQueue
 from config.settings import settings
 
 

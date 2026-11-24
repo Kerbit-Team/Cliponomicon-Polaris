@@ -4,7 +4,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.modules.accounts.domain.user import AuthProvider, UserRole
-from app.modules.videos.domain.video import VideoProcessingStatus
+from app.modules.media.domain.media import VideoProcessingStatus
 
 
 class CamelModel(BaseModel):

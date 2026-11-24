@@ -8,6 +8,8 @@ from app.modules.interactions.infrastructure.repository import SqlAlchemyInterac
 from app.modules.videos.domain.ports import VideoRepository
 from app.modules.videos.wiring import get_video_repository
 from app.shared.infrastructure.db.session import get_db
+from app.shared.domain.unit_of_work import UnitOfWork
+from app.shared.wiring import get_unit_of_work
 
 
 def get_interaction_repository(db: Session = Depends(get_db)) -> InteractionRepository:
@@ -17,12 +19,14 @@ def get_interaction_repository(db: Session = Depends(get_db)) -> InteractionRepo
 def get_favorite_video(
     video_repository: VideoRepository = Depends(get_video_repository),
     interaction_repository: InteractionRepository = Depends(get_interaction_repository),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
 ) -> FavoriteVideo:
-    return FavoriteVideo(video_repository, interaction_repository)
+    return FavoriteVideo(video_repository, interaction_repository, unit_of_work)
 
 
 def get_react_to_video(
     video_repository: VideoRepository = Depends(get_video_repository),
     interaction_repository: InteractionRepository = Depends(get_interaction_repository),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
 ) -> ReactToVideo:
-    return ReactToVideo(video_repository, interaction_repository)
+    return ReactToVideo(video_repository, interaction_repository, unit_of_work)

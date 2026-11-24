@@ -5,13 +5,14 @@ from redis import Redis
 from rq import Queue, Worker, get_current_job
 
 from app.modules.admin.infrastructure.events import SqlAlchemyAdminEventRecorder
-from app.modules.videos.application.process_video import ProcessVideo
-from app.modules.videos.domain.ports import VideoProcessingQueue, VideoRepository
-from app.modules.videos.domain.video import VideoProcessingStatus
-from app.modules.videos.infrastructure.queue import RqVideoProcessingQueue
-from app.modules.videos.infrastructure.repository import SqlAlchemyVideoRepository
+from app.modules.media.application.process_video import ProcessVideo
+from app.modules.media.domain.ports import MediaProcessingRepository, VideoProcessingQueue
+from app.modules.media.domain.media import VideoProcessingStatus
+from app.modules.media.infrastructure.queue import RqVideoProcessingQueue
+from app.modules.media.infrastructure.repository import SqlAlchemyMediaProcessingRepository
 from app.modules.accounts.infrastructure.models import UserModel
 from app.shared.infrastructure.db.session import SessionLocal
+from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
 from app.shared.infrastructure.jaimito_logging import JaimitoWorkerLogger
 from app.shared.infrastructure.logging import (
     configure_logging,
@@ -23,11 +24,11 @@ from app.shared.infrastructure.logging import (
     set_video_id,
     set_worker_name,
 )
-from app.shared.infrastructure.providers.discord_webhook import (
+from app.modules.media.infrastructure.discord_webhook import (
     DiscordWebhookError,
     DiscordWebhookNotifier,
 )
-from app.shared.infrastructure.providers.storage.video_transcoder import FfmpegVideoTranscoder
+from app.modules.media.infrastructure.video_transcoder import FfmpegVideoTranscoder
 from config.settings import settings
 
 logger = get_logger(__name__)
@@ -35,10 +36,10 @@ jaimito_logger = JaimitoWorkerLogger(logger)
 
 
 def _enqueue_pending_videos(
-    video_repository: VideoRepository,
+    media_repository: MediaProcessingRepository,
     video_processing_queue: VideoProcessingQueue,
 ) -> int:
-    pending_videos = video_repository.list_by_processing_status(
+    pending_videos = media_repository.list_by_processing_status(
         [VideoProcessingStatus.PENDING.value]
     )
     for video in pending_videos:
@@ -136,9 +137,13 @@ def process_video_job(video_id: str) -> None:
     )
     try:
         with SessionLocal() as db:
-            video_repository = SqlAlchemyVideoRepository(db)
+            media_repository = SqlAlchemyMediaProcessingRepository(db)
             video_transcoder = FfmpegVideoTranscoder()
-            processed_video = ProcessVideo(video_repository, video_transcoder).execute(
+            processed_video = ProcessVideo(
+                media_repository,
+                video_transcoder,
+                SqlAlchemyUnitOfWork(db),
+            ).execute(
                 parsed_video_id,
                 raise_on_error=True,
                 job_id=current_job_id,
@@ -206,7 +211,7 @@ def main() -> None:
     )
     with SessionLocal() as db:
         pending_count = _enqueue_pending_videos(
-            SqlAlchemyVideoRepository(db),
+            SqlAlchemyMediaProcessingRepository(db),
             RqVideoProcessingQueue(
                 redis_url=settings.redis_url,
                 queue_name=settings.video_processing_queue_name,

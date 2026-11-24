@@ -7,12 +7,12 @@ from app.modules.accounts.domain.user import UserRole
 from app.modules.videos.domain.video import (
     Video,
     VideoOwner,
-    VideoProcessingStatus,
     can_delete_video,
     can_edit_video,
     can_favorite_or_react_to_video,
     can_view_video,
 )
+from app.modules.media.domain.media import VideoProcessingStatus
 from tests.factories import utc_now
 
 

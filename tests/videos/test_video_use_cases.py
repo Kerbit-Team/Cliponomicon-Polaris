@@ -10,12 +10,17 @@ from app.modules.videos.application.errors import VideoPermissionError
 from app.modules.interactions.application.errors import VideoReactionLimitError
 from app.modules.interactions.application.favorite_video import FavoriteVideo
 from app.modules.videos.application.list_videos import ListVideos, ListVideosQuery
-from app.modules.videos.application.process_video import ProcessVideo
+from app.modules.media.application.process_video import ProcessVideo
 from app.modules.interactions.application.react_to_video import ReactToVideo
 from app.modules.videos.application.upload_video import UploadVideo, UploadVideoCommand
 from app.modules.videos.application.update_video import UpdateVideo, UpdateVideoCommand
-from app.modules.videos.domain.video import VideoProcessingResult
-from tests.fakes import FakeInteractionRepository, FakeVideoRepository
+from app.modules.media.domain.media import VideoProcessingResult
+from tests.fakes import (
+    FakeInteractionRepository,
+    FakeMediaProcessingRepository,
+    FakeVideoRepository,
+)
+from tests.fakes import FakeUnitOfWork
 
 
 @pytest.mark.unit
@@ -110,7 +115,7 @@ def test_update_video_only_sets_edited_when_requested_by_owner(
 ) -> None:
     owner = user_factory()
     video = video_repository.add(video_factory(owner_id=owner.id, edited=False))
-    update_video = UpdateVideo(video_repository)
+    update_video = UpdateVideo(video_repository, FakeUnitOfWork())
 
     updated = update_video.execute(
         UpdateVideoCommand(video_id=video.id, title="New title"),
@@ -143,7 +148,7 @@ def test_delete_video_allows_owner_and_super_admin_but_blocks_admin(
     admin_blocked_video = video_repository.add(video_factory(owner_id=owner.id))
     owner_video = video_repository.add(video_factory(owner_id=owner.id))
     super_admin_video = video_repository.add(video_factory(owner_id=owner.id))
-    delete_video = DeleteVideo(video_repository, video_storage)
+    delete_video = DeleteVideo(video_repository, video_storage, FakeUnitOfWork())
 
     with pytest.raises(VideoPermissionError):
         delete_video.execute(admin_blocked_video.id, admin)
@@ -171,6 +176,7 @@ def test_delete_video_logs_physical_delete_errors_but_keeps_record_deleted(
     delete_video = DeleteVideo(
         video_repository,
         FakeVideoStorage(delete_error=OSError("disk failed")),
+        FakeUnitOfWork(),
     )
 
     delete_video.execute(video.id, owner)
@@ -187,7 +193,7 @@ def test_favorite_video_adds_and_removes_favorite(
 ) -> None:
     user = user_factory()
     video = video_repository.add(video_factory())
-    favorite_video = FavoriteVideo(video_repository, FakeInteractionRepository(video_repository))
+    favorite_video = FavoriteVideo(video_repository, FakeInteractionRepository(video_repository), FakeUnitOfWork())
 
     favorite_video.add(video.id, user)
     assert FakeInteractionRepository(video_repository).is_favorite(video.id, user.id) is True
@@ -207,7 +213,7 @@ def test_react_to_video_sets_changes_counts_and_removes_reaction(
     user = user_factory()
     other_user = user_factory()
     video = video_repository.add(video_factory())
-    react_to_video = ReactToVideo(video_repository, FakeInteractionRepository(video_repository))
+    react_to_video = ReactToVideo(video_repository, FakeInteractionRepository(video_repository), FakeUnitOfWork())
 
     react_to_video.set(video.id, "like", user)
     react_to_video.set(video.id, "like", other_user)
@@ -227,7 +233,7 @@ def test_react_to_video_allows_two_user_reactions_but_blocks_third(
 ) -> None:
     user = user_factory()
     video = video_repository.add(video_factory())
-    react_to_video = ReactToVideo(video_repository, FakeInteractionRepository(video_repository))
+    react_to_video = ReactToVideo(video_repository, FakeInteractionRepository(video_repository), FakeUnitOfWork())
 
     react_to_video.set(video.id, "🔥", user)
     react_to_video.set(video.id, "😂", user)
@@ -243,7 +249,7 @@ def test_react_to_video_allows_two_user_reactions_but_blocks_third(
 def test_upload_video_saves_file_and_creates_video(user_factory, video_storage) -> None:
     user = user_factory()
     video_repository = FakeVideoRepository()
-    upload_video = UploadVideo(video_repository, video_storage)
+    upload_video = UploadVideo(video_repository, video_storage, FakeUnitOfWork())
     source_created_at = datetime(2026, 7, 7, 18, 22, 10, tzinfo=timezone.utc)
 
     video = upload_video.execute(
@@ -277,7 +283,7 @@ def test_process_video_marks_video_ready_with_low_variant(
 ) -> None:
     video_repository = FakeVideoRepository()
     video = video_repository.add(video_factory())
-    process_video = ProcessVideo(video_repository, video_transcoder)
+    process_video = ProcessVideo(FakeMediaProcessingRepository(video_repository), video_transcoder, FakeUnitOfWork())
 
     processed = process_video.execute(video.id)
 
@@ -302,7 +308,7 @@ def test_process_video_preserves_existing_source_created_at(
             source_created_at=source_created_at,
         )
     )
-    process_video = ProcessVideo(video_repository, video_transcoder)
+    process_video = ProcessVideo(FakeMediaProcessingRepository(video_repository), video_transcoder, FakeUnitOfWork())
 
     processed = process_video.execute(video.id)
 
@@ -333,7 +339,7 @@ def test_process_video_prefers_metadata_source_created_at(
         thumbnail_path=default_result.thumbnail_path,
         variants=default_result.variants,
     )
-    process_video = ProcessVideo(video_repository, video_transcoder)
+    process_video = ProcessVideo(FakeMediaProcessingRepository(video_repository), video_transcoder, FakeUnitOfWork())
 
     processed = process_video.execute(video.id)
 
@@ -347,8 +353,9 @@ def test_process_video_marks_video_failed_when_transcoding_errors(video_factory)
     video_repository = FakeVideoRepository()
     video = video_repository.add(video_factory())
     process_video = ProcessVideo(
-        video_repository,
+        FakeMediaProcessingRepository(video_repository),
         FakeVideoTranscoder(error=RuntimeError("boom")),
+        FakeUnitOfWork(),
     )
 
     processed = process_video.execute(video.id, job_id="job-1")

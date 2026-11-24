@@ -5,6 +5,7 @@ from uuid import UUID
 from app.modules.accounts.application.password_hasher import PasswordHasher
 from app.modules.accounts.domain.ports import UserPersistenceConflictError, UserRepository
 from app.modules.accounts.domain.user import AuthProvider, User, UserCreate, UserRole
+from app.shared.domain.unit_of_work import UnitOfWork
 
 
 class UsernameAlreadyExistsError(Exception):
@@ -43,9 +44,11 @@ class RegisterUser:
         self,
         user_repository: UserRepository,
         password_hasher: PasswordHasher,
+        unit_of_work: UnitOfWork,
     ) -> None:
         self.user_repository = user_repository
         self.password_hasher = password_hasher
+        self.unit_of_work = unit_of_work
 
     def execute(self, command: RegisterUserCommand) -> PublicUser:
         existing_user = self.user_repository.get_by_username(command.username)
@@ -65,6 +68,7 @@ class RegisterUser:
 
         try:
             created_user = self.user_repository.create(user)
+            self.unit_of_work.commit()
         except UserPersistenceConflictError:
             raise UsernameAlreadyExistsError
 

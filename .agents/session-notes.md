@@ -49,6 +49,47 @@ No incluir datos privados (IPs, hostnames, dominios internos, credenciales).
   - Comprobado: OpenAPI idéntico al del commit anterior, 187 tests en verde y `lint-imports` con 79 excepciones (58 de antes + 21 destapadas, marcadas `B-086 0.4`).
   - Hallazgos apuntados: B-098, B-099 y B-100.
   - Pendiente de commit.
+- Fase 0, paso 0.5 hecho:
+  - nuevo módulo `media`: puertos de almacenamiento, FFmpeg y cola; `ProcessVideo`; tablas de variantes y errores de procesado; rutas de ficheros y reintento; aviso a Discord (provisional);
+  - `shared/infrastructure/providers/storage/` y `discord_webhook.py` salen de `shared`; `shared` ya no depende de ningún módulo;
+  - opción A acordada: las columnas de procesado siguen en `videos` y las escribe `MediaProcessingRepository` (hallazgo B-101);
+  - `app/workers/video_processing.py` se queda en su sitio (el comando de los compose y el nombre del trabajo RQ no cambian) y usa `media`;
+  - en los tests, `FakeMediaProcessingRepository` comparte estado con `FakeVideoRepository`, conectado en `conftest.py`;
+  - también se corrigió el espaciado entre funciones en los ficheros movidos en 0.4 y 0.5.
+  - Comprobado: OpenAPI idéntico, mismas 14 tablas, el worker carga solo sus mappers, 187 tests en verde y `lint-imports` con 11 contratos y 96 excepciones (34 nuevas marcadas `B-086 0.5`).
+  - El diagrama de dependencias de `architecture.md` se rehace en el 0.8.
+  - Hallazgos apuntados: B-101 y B-102.
+  - Pendiente de commit.
+  - Corrección hecha en el 0.6: al sacar `get_video_model` en el 0.5 quedó en mitad de `videos/infrastructure/repository.py` y los métodos privados de detrás (`_list_conditions`, `_replace_*_assignments`…) quedaron anidados dentro. Los tests no lo vieron porque usan dobles; lo detectó una prueba con SQLite. Movida al final del fichero y revisado con un script que no queda ningún método con `self` anidado ni se ha perdido ningún método respecto al commit anterior.
+- Fase 0, paso 0.6 hecho:
+  - `Actor(id, role)`, `Role` y la regla de rangos en `app/shared/domain/actor.py`; `UserRole` queda como alias (B-103);
+  - puerto de identidad en `app/shared/wiring.py`: `get_current_actor`, `get_optional_current_actor`, `require_admin_actor`, `require_super_admin_actor`, y los esquemas OAuth2 (también los usa `accounts`);
+  - `accounts` lo implementa con `get_current_actor_from_user`, y `app.bootstrap` lo conecta con `app.dependency_overrides`;
+  - `videos`, `media`, `catalog` e `interactions` usan `Actor` en rutas, casos de uso y reglas de permisos; `accounts` y `admin` siguen con `User`;
+  - las variables siguen llamándose `current_user` aunque ahora sean un `Actor`; renombrarlas a `current_actor` es cosmético y puede ir en el 0.8;
+  - al subir un clip el dueño sale del clip guardado (el repositorio real ya lo carga); `FakeVideoRepository.owners` lo simula;
+  - tests nuevos en `tests/shared/test_actor.py`.
+  - Comprobado:
+    - 194 tests en verde (187 + 7);
+    - con la app real y SQLite, 16 peticiones de 401/403/200 dan lo mismo que el commit anterior (código, texto y `WWW-Authenticate`);
+    - `lint-imports` con 11 contratos y 78 excepciones.
+  - Única diferencia en el OpenAPI: el esquema del enum de roles se llama `Role` en vez de `UserRole`; los valores y los JSON no cambian, y el backoffice no lo usa (sus tipos son manuales).
+  - Hallazgos apuntados: B-103 y B-104.
+  - Pendiente de commit.
+- Fase 0, paso 0.7 hecho (unidad de trabajo):
+  - puerto `UnitOfWork` y `SqlAlchemyUnitOfWork` en `shared`; `get_unit_of_work` en `shared/wiring.py`; `flush_changes` sustituye a los `commit` de los repositorios;
+  - guardan los casos de uso (`StoreSteamGame`, `FavoriteVideo`, `ReactToVideo`, `RegisterUser`, `LoginUser`, `OidcLogin`, `UploadVideo`, `UpdateVideo`, `DeleteVideo`, `ProcessVideo`) y, sin caso de uso, las rutas de categorías, tags, usuarios, reintento y la compensación de la subida; `admin` con el cambio mínimo;
+  - `OidcLogin` mantiene dos `commit` (tras crear o refrescar, y tras el último acceso) para no cambiar el comportamiento con usuarios inactivos;
+  - `UploadVideo` hace `rollback` antes de borrar el fichero si falla;
+  - marcador nuevo `db` y `tests/db/` (SQLite en fichero temporal, claves foráneas activadas); `FakeUnitOfWork` en `tests/fakes.py` y en `conftest.py`.
+  - **Aviso para devops:** el comando de la CI pasa a `pytest -m "unit or http or db"`.
+  - Comprobado:
+    - 204 tests en verde (194 + 8 `db` + 2 HTTP); los `db` detectan un `commit` dentro de un repositorio y un caso de uso sin `commit` (probado metiendo esos errores a propósito);
+    - un script confirma que toda escritura de repositorio fuera de los repositorios va seguida de un `commit` (encontró la compensación de la subida, ya corregida);
+    - con la app real y SQLite, 23 peticiones de escritura (registro, login, tags, categorías, subida, subida fallida, cola caída, edición, favoritos, reacción, reintento, borrados) dan las mismas respuestas y el mismo estado final de tablas que el commit anterior;
+    - OpenAPI igual que tras el 0.6; `lint-imports` con 11 contratos y 78 excepciones.
+  - Hallazgos apuntados: B-105, B-106 y B-107.
+  - Pendiente de commit.
 
 ### Siguientes pasos sugeridos
 

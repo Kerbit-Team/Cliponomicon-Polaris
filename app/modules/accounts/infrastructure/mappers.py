@@ -42,6 +42,7 @@ def user_model_to_domain(model: UserModel) -> User:
         updated_at=model.updated_at,
     )
 
+
 def user_create_to_model(user: UserCreate) -> UserModel:
     return UserModel(
         username=user.username,

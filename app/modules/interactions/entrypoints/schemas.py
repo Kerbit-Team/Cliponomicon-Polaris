@@ -10,6 +10,7 @@ class VideoReactionCountResponse(BaseModel):
     type: str
     count: int
 
+
 class VideoReactionResponse(BaseModel):
     id: UUID
     video_id: UUID
@@ -28,6 +29,7 @@ class VideoReactionResponse(BaseModel):
             created_at=reaction.created_at,
             updated_at=reaction.updated_at,
         )
+
 
 class VideoReactionRequest(BaseModel):
     reaction_type: str = Field(min_length=1, max_length=32)

@@ -3,16 +3,9 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from datetime import date, datetime
-from pathlib import Path
-from typing import BinaryIO
 from uuid import UUID
 
-from app.modules.videos.domain.video import (
-    Video,
-    VideoCreate,
-    VideoProcessingResult,
-    VideoVariantType,
-)
+from app.modules.videos.domain.video import Video, VideoCreate
 
 VIDEO_LIST_DEFAULT_SORT_BY = "created_at"
 VIDEO_LIST_DEFAULT_SORT_DIRECTION = "desc"
@@ -63,42 +56,7 @@ class VideoRepository(ABC):
         pass
 
     @abstractmethod
-    def list_by_processing_status(
-        self,
-        statuses: list[str],
-    ) -> list[Video]:
-        pass
-
-    @abstractmethod
     def create(self, video: VideoCreate) -> Video:
-        pass
-
-    @abstractmethod
-    def mark_processing(self, video_id: UUID) -> Video | None:
-        pass
-
-    @abstractmethod
-    def mark_processed(
-        self,
-        video_id: UUID,
-        result: VideoProcessingResult,
-    ) -> Video | None:
-        pass
-
-    @abstractmethod
-    def mark_failed(
-        self,
-        video_id: UUID,
-        *,
-        error_type: str,
-        error_message: str,
-        job_id: str | None,
-        duration_ms: float | None,
-    ) -> Video | None:
-        pass
-
-    @abstractmethod
-    def reset_processing(self, video_id: UUID) -> Video | None:
         pass
 
     @abstractmethod
@@ -122,59 +80,3 @@ class VideoRepository(ABC):
         pass
 
 
-
-
-
-
-
-
-
-
-
-class VideoStorage(ABC):
-    @abstractmethod
-    def save_original(
-        self,
-        *,
-        video_id: UUID,
-        original_filename: str,
-        content_type: str | None,
-        file: BinaryIO,
-    ) -> None:
-        pass
-
-    @abstractmethod
-    def delete_original(self, video_id: UUID) -> None:
-        pass
-
-    @abstractmethod
-    def delete_video_files(self, video_id: UUID) -> None:
-        pass
-
-    @abstractmethod
-    def delete_processing_outputs(self, video_id: UUID) -> None:
-        pass
-
-    @abstractmethod
-    def get_original_path(self, video_id: UUID) -> Path | None:
-        pass
-
-    @abstractmethod
-    def get_variant_path(self, video_id: UUID, variant_type: VideoVariantType) -> Path | None:
-        pass
-
-    @abstractmethod
-    def get_thumbnail_path(self, video_id: UUID) -> Path | None:
-        pass
-
-
-class VideoTranscoder(ABC):
-    @abstractmethod
-    def transcode(self, video_id: UUID) -> VideoProcessingResult:
-        pass
-
-
-class VideoProcessingQueue(ABC):
-    @abstractmethod
-    def enqueue(self, video_id: UUID, *, force: bool = False) -> None:
-        pass

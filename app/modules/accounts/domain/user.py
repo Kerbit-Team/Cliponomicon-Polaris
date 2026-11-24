@@ -3,27 +3,17 @@ from datetime import datetime
 from enum import Enum
 from uuid import UUID
 
+from app.shared.domain.actor import ROLE_RANKS, Role, has_role_at_least  # noqa: F401
+
 
 class AuthProvider(str, Enum):
     LOCAL = "local"
     OIDC = "oidc"
 
 
-class UserRole(str, Enum):
-    USER = "user"
-    ADMIN = "admin"
-    SUPER_ADMIN = "super_admin"
-
-
-ROLE_RANKS: dict[UserRole, int] = {
-    UserRole.USER: 1,
-    UserRole.ADMIN: 2,
-    UserRole.SUPER_ADMIN: 3,
-}
-
-
-def has_role_at_least(actual_role: UserRole, required_role: UserRole) -> bool:
-    return ROLE_RANKS[actual_role] >= ROLE_RANKS[required_role]
+# The role list lives in shared so that Actor can carry it (B-086, step 0.6).
+# UserRole stays as another name for Role until it is renamed everywhere.
+UserRole = Role
 
 
 def can_create_user_with_role(creator_role: UserRole, target_role: UserRole) -> bool:
@@ -63,6 +53,7 @@ class User:
     last_login_at: datetime | None
     created_at: datetime
     updated_at: datetime
+
 
 @dataclass
 class UserCreate:

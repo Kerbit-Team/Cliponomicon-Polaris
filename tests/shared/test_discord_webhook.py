@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-from app.modules.videos.domain.video import VideoProcessingStatus
-from app.shared.infrastructure.providers.discord_webhook import DiscordWebhookNotifier
+from app.modules.media.domain.media import VideoProcessingStatus
+from app.modules.media.infrastructure.discord_webhook import DiscordWebhookNotifier
 
 
 class FakeDiscordResponse:
@@ -60,7 +60,7 @@ def test_discord_webhook_posts_public_clip_url(monkeypatch, video_factory) -> No
         return FakeDiscordResponse()
 
     monkeypatch.setattr(
-        "app.shared.infrastructure.providers.discord_webhook.urlopen",
+        "app.modules.media.infrastructure.discord_webhook.urlopen",
         fake_urlopen,
     )
     video = video_factory(
@@ -97,15 +97,15 @@ def test_discord_webhook_uses_backoffice_api_base_url_by_default(
         return FakeDiscordResponse()
 
     monkeypatch.setattr(
-        "app.shared.infrastructure.providers.discord_webhook.urlopen",
+        "app.modules.media.infrastructure.discord_webhook.urlopen",
         fake_urlopen,
     )
     monkeypatch.setattr(
-        "app.shared.infrastructure.providers.discord_webhook.settings.public_clip_base_url",
+        "app.modules.media.infrastructure.discord_webhook.settings.public_clip_base_url",
         None,
     )
     monkeypatch.setattr(
-        "app.shared.infrastructure.providers.discord_webhook.settings.backoffice_api_base_url",
+        "app.modules.media.infrastructure.discord_webhook.settings.backoffice_api_base_url",
         "https://api.example.com",
     )
     video = video_factory(processing_status=VideoProcessingStatus.READY)

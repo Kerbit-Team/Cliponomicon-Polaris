@@ -42,6 +42,7 @@ class VideoFavoriteModel(Base):
         server_default=func.current_timestamp(),
     )
 
+
 class VideoReactionModel(Base):
     __tablename__ = "video_reactions"
     __table_args__ = (

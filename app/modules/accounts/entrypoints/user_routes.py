@@ -19,6 +19,8 @@ from app.modules.accounts.entrypoints.user_schemas import (
     UserUpdateRequest,
 )
 from app.modules.accounts.wiring import get_user_repository
+from app.shared.domain.unit_of_work import UnitOfWork
+from app.shared.wiring import get_unit_of_work
 
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -126,6 +128,7 @@ def update_user(
     request: UserUpdateRequest,
     current_user: User = Depends(get_current_user),
     user_repository: UserRepository = Depends(get_user_repository),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
 ) -> UserResponse:
     target_user = _get_target_user(user_id, user_repository)
     is_self = _ensure_can_access_target(current_user, target_user)
@@ -168,6 +171,7 @@ def update_user(
             ),
             clear_bio="bio" in fields_set and request.bio is None,
         )
+        unit_of_work.commit()
     except UserPersistenceConflictError:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -189,6 +193,7 @@ async def update_avatar(
     avatar: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
     user_repository: UserRepository = Depends(get_user_repository),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
 ) -> UserResponse:
     target_user = _get_target_user(user_id, user_repository)
     _ensure_can_access_target(current_user, target_user)
@@ -217,6 +222,7 @@ async def update_avatar(
         )
 
     updated_user = user_repository.update(user_id, avatar_image=avatar_image)
+    unit_of_work.commit()
     if updated_user is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -231,11 +237,13 @@ def delete_avatar(
     user_id: UUID,
     current_user: User = Depends(get_current_user),
     user_repository: UserRepository = Depends(get_user_repository),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
 ) -> UserResponse:
     target_user = _get_target_user(user_id, user_repository)
     _ensure_can_access_target(current_user, target_user)
 
     updated_user = user_repository.update(user_id, clear_avatar_image=True)
+    unit_of_work.commit()
     if updated_user is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -273,6 +281,7 @@ def change_password(
     current_user: User = Depends(get_current_user),
     password_hasher: PasswordHasher = Depends(get_password_hasher),
     user_repository: UserRepository = Depends(get_user_repository),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
 ) -> Response:
     target_user = _get_target_user(user_id, user_repository)
     is_self = _ensure_can_access_target(current_user, target_user)
@@ -302,6 +311,7 @@ def change_password(
         user_id,
         password_hash=password_hasher.hash_password(request.new_password),
     )
+    unit_of_work.commit()
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -311,6 +321,7 @@ def delete_user(
     user_id: UUID,
     current_user: User = Depends(get_current_user),
     user_repository: UserRepository = Depends(get_user_repository),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
 ) -> Response:
     target_user = _get_target_user(user_id, user_repository)
     _ensure_can_access_target(current_user, target_user)
@@ -322,5 +333,6 @@ def delete_user(
         )
 
     user_repository.delete(user_id)
+    unit_of_work.commit()
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
