@@ -7,21 +7,18 @@ from app.modules.videos.domain.video import (
     VideoCreate,
     VideoProcessingStatus,
 )
-from app.modules.videos.infrastructure.mappers import (
-    video_create_to_model,
+from app.modules.videos.infrastructure.mappers import video_create_to_model, video_model_to_domain
+from app.modules.interactions.infrastructure.mappers import (
     video_favorite_model_to_domain,
-    video_model_to_domain,
     video_reaction_model_to_domain,
 )
 from app.modules.videos.infrastructure.models import (
     VideoCategoryAssignmentModel,
-    VideoCategoryModel,
-    VideoFavoriteModel,
     VideoModel,
-    VideoReactionModel,
     VideoTagAssignmentModel,
-    VideoTagModel,
 )
+from app.modules.catalog.infrastructure.models import VideoCategoryModel, VideoTagModel
+from app.modules.interactions.infrastructure.models import VideoFavoriteModel, VideoReactionModel
 from tests.factories import utc_now
 
 

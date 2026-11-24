@@ -100,7 +100,7 @@ Detalle y excepciones (p. ej. `admin` no tiene `domain/` ni `application/`) en `
   - las rutas no usan `infrastructure` directamente;
   - `domain` no usa FastAPI ni SQLAlchemy.
 - Excepciones:
-  - Los imports que hoy incumplen están en `ignore_imports`, marcados B-086. **La lista solo puede reducirse**: al arreglar uno se borra su línea, y no se añaden excepciones nuevas sin acordarlo con el usuario.
+  - Los imports que hoy incumplen están en `ignore_imports`, marcados B-086. **La lista solo puede reducirse**: al arreglar uno se borra su línea, y no se añaden excepciones nuevas sin acordarlo con el usuario. Única salvedad: las dependencias que ya existían y salen a la luz al separar un módulo en un paso aprobado de la reorganización; se marcan con el paso que las destapó (p. ej. `B-086 0.4`).
   - `app.bootstrap` y los `wiring.py` pueden importar cualquier módulo, porque montan las piezas.
 - Cada carpeta de `app/` debe tener `__init__.py`; sin él, import-linter no la ve.
 

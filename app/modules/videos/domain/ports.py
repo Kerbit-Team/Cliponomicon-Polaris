@@ -9,13 +9,8 @@ from uuid import UUID
 
 from app.modules.videos.domain.video import (
     Video,
-    VideoCategory,
-    VideoCategoryCreate,
     VideoCreate,
     VideoProcessingResult,
-    VideoReaction,
-    VideoTag,
-    VideoTagCreate,
     VideoVariantType,
 )
 
@@ -126,118 +121,14 @@ class VideoRepository(ABC):
     def delete(self, video_id: UUID) -> bool:
         pass
 
-    @abstractmethod
-    def add_favorite(self, video_id: UUID, user_id: UUID) -> None:
-        pass
-
-    @abstractmethod
-    def remove_favorite(self, video_id: UUID, user_id: UUID) -> None:
-        pass
-
-    @abstractmethod
-    def list_favorites(
-        self,
-        *,
-        user_id: UUID,
-        limit: int,
-        offset: int,
-    ) -> VideoListResult:
-        pass
-
-    @abstractmethod
-    def is_favorite(self, video_id: UUID, user_id: UUID) -> bool:
-        pass
-
-    @abstractmethod
-    def set_reaction(
-        self,
-        video_id: UUID,
-        user_id: UUID,
-        reaction_type: str,
-    ) -> VideoReaction:
-        pass
-
-    @abstractmethod
-    def remove_reaction(self, video_id: UUID, user_id: UUID) -> None:
-        pass
-
-    @abstractmethod
-    def count_user_reactions(self, video_id: UUID, user_id: UUID) -> int:
-        pass
-
-    @abstractmethod
-    def has_user_reaction(
-        self,
-        video_id: UUID,
-        user_id: UUID,
-        reaction_type: str,
-    ) -> bool:
-        pass
-
-    @abstractmethod
-    def get_reaction_counts(self, video_id: UUID) -> dict[str, int]:
-        pass
 
 
-class VideoCategoryRepository(ABC):
-    @abstractmethod
-    def list(self) -> list[VideoCategory]:
-        pass
-
-    @abstractmethod
-    def search(self, *, name: str | None = None) -> list[VideoCategory]:
-        pass
-
-    @abstractmethod
-    def get_by_id(self, category_id: UUID) -> VideoCategory | None:
-        pass
-
-    @abstractmethod
-    def create(self, category: VideoCategoryCreate) -> VideoCategory:
-        pass
-
-    @abstractmethod
-    def update(self, category_id: UUID, category: VideoCategoryCreate) -> VideoCategory | None:
-        pass
-
-    @abstractmethod
-    def delete(self, category_id: UUID) -> bool:
-        pass
-
-    @abstractmethod
-    def upsert_steam_category(self, category: VideoCategoryCreate) -> VideoCategory:
-        pass
 
 
-class VideoTagRepository(ABC):
-    @abstractmethod
-    def list(self) -> list[VideoTag]:
-        pass
 
-    @abstractmethod
-    def get_by_id(self, tag_id: UUID) -> VideoTag | None:
-        pass
 
-    @abstractmethod
-    def search(
-        self,
-        *,
-        id: str | None = None,
-        name: str | None = None,
-    ) -> list[VideoTag]:
-        pass
 
-    @abstractmethod
-    def create(self, tag: VideoTagCreate) -> VideoTag:
-        pass
 
-    @abstractmethod
-    def update(self, tag_id: UUID, tag: VideoTagCreate) -> VideoTag | None:
-        pass
-
-    @abstractmethod
-    def delete(self, tag_id: UUID) -> bool:
-        pass
 
 
 class VideoStorage(ABC):

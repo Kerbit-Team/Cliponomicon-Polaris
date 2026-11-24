@@ -27,7 +27,12 @@ app/
     accounts/  (antes auth + users) domain (User, roles, permisos), application (login, register,
                oidc_login, password_hasher), entrypoints (auth_routes: /auth/*, user_routes: /users/*),
                infrastructure (jwt, keycloak, modelo, mapper, repositorio)
-    videos/    domain, application (casos de uso), entrypoints (videos, category, tags, interactions)
+    catalog/   domain (VideoCategory, VideoTag, puertos), infrastructure (tablas video_categories y
+               video_tags), entrypoints (catalog_routes: /category/*, tag_routes: /tags/*)
+    interactions/ domain (VideoFavorite, VideoReaction, InteractionRepository), application (FavoriteVideo,
+               ReactToVideo), infrastructure (tablas video_favorites y video_reactions), entrypoints (/interactions/*)
+    videos/    domain, application (casos de uso), entrypoints (/videos/*, /clip/*); conserva las tablas de
+               asignación clip↔categoría y clip↔tag
     steam/     domain (SteamGame), application (upsert), entrypoints (juegos públicos de un perfil)
     admin/     entrypoints + infrastructure (read model, eventos/auditoría, inspector de cola RQ)
   shared/
@@ -63,7 +68,7 @@ Desviaciones a tener en cuenta:
   casos de uso/puertos de `videos` y `users`.
 - Algunas rutas resuelven lógica que podría ser caso de uso (idempotencia y rollback de subida en
   `videos/entrypoints/routes.py`, refresh token en `accounts/entrypoints/auth_routes.py`).
-- `steam` es usado desde `videos/entrypoints/catalog_routes.py` (SteamGridDB) vía `steam/wiring.py`.
+- `steam` es usado desde `catalog/entrypoints/catalog_routes.py` (SteamGridDB) vía `steam/wiring.py`.
 - `ReactToVideo` y otros leen `config.settings` directamente en lugar de recibir la configuración.
 
 ## Autenticación y autorización
@@ -610,7 +615,7 @@ Se cambia la organización del código, pero no el comportamiento ni las URLs.
 1. **0.1** ✅ (2026-11-24) Fijar las versiones de `requirements/*.txt` con las que funcionan hoy. Se comprueba instalando desde cero y pasando los tests.
 2. **0.2** ✅ (2026-11-24) Activar import-linter (B-086), con los pasos aprobados en el backlog. No cambia código de la aplicación.
 3. **0.3** ✅ (2026-11-24) Crear `accounts` uniendo `auth` y `users`, lo que elimina el ciclo. Las rutas `/auth/*` y `/users/*` no cambian.
-4. **0.4** Sacar `catalog` (categorías y tags) e `interactions` (favoritos y reacciones) de `videos`.
+4. **0.4** ✅ (2026-11-24) Sacar `catalog` (categorías y tags) e `interactions` (favoritos y reacciones) de `videos`.
    - Las tablas no cambian de nombre.
    - Los joins entre tablas de módulos distintos se apuntan como hallazgos y se corrigen poco a poco.
 5. **0.5** Crear `media`, con el almacenamiento y FFmpeg (que salen de `shared`), las rutas de ficheros y el procesado. `shared` deja de depender de `videos`.

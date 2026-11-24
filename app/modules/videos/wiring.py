@@ -2,27 +2,19 @@ from fastapi import Depends
 from sqlalchemy.orm import Session
 
 from app.modules.videos.application.delete_video import DeleteVideo
-from app.modules.videos.application.favorite_video import FavoriteVideo
 from app.modules.videos.application.get_video import GetVideo
 from app.modules.videos.application.list_videos import ListVideos
 from app.modules.videos.application.process_video import ProcessVideo
-from app.modules.videos.application.react_to_video import ReactToVideo
 from app.modules.videos.application.upload_video import UploadVideo
 from app.modules.videos.application.update_video import UpdateVideo
 from app.modules.videos.domain.ports import (
-    VideoCategoryRepository,
     VideoProcessingQueue,
     VideoRepository,
     VideoStorage,
-    VideoTagRepository,
     VideoTranscoder,
 )
 from app.modules.videos.infrastructure.queue import RqVideoProcessingQueue
-from app.modules.videos.infrastructure.repository import (
-    SqlAlchemyVideoCategoryRepository,
-    SqlAlchemyVideoRepository,
-    SqlAlchemyVideoTagRepository,
-)
+from app.modules.videos.infrastructure.repository import SqlAlchemyVideoRepository
 from app.shared.infrastructure.db.session import get_db
 from app.shared.infrastructure.providers.storage.video_storage import LocalVideoStorage
 from app.shared.infrastructure.providers.storage.video_transcoder import FfmpegVideoTranscoder
@@ -30,18 +22,6 @@ from app.shared.infrastructure.providers.storage.video_transcoder import FfmpegV
 
 def get_video_repository(db: Session = Depends(get_db)) -> VideoRepository:
     return SqlAlchemyVideoRepository(db)
-
-
-def get_video_category_repository(
-    db: Session = Depends(get_db),
-) -> VideoCategoryRepository:
-    return SqlAlchemyVideoCategoryRepository(db)
-
-
-def get_video_tag_repository(
-    db: Session = Depends(get_db),
-) -> VideoTagRepository:
-    return SqlAlchemyVideoTagRepository(db)
 
 
 def get_video_storage() -> VideoStorage:
@@ -95,13 +75,3 @@ def get_delete_video(
     return DeleteVideo(video_repository, video_storage)
 
 
-def get_favorite_video(
-    video_repository: VideoRepository = Depends(get_video_repository),
-) -> FavoriteVideo:
-    return FavoriteVideo(video_repository)
-
-
-def get_react_to_video(
-    video_repository: VideoRepository = Depends(get_video_repository),
-) -> ReactToVideo:
-    return ReactToVideo(video_repository)

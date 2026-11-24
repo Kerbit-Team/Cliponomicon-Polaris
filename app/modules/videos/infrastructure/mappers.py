@@ -1,27 +1,22 @@
 from uuid import UUID
 
+from app.modules.catalog.infrastructure.mappers import (
+    video_category_model_to_domain,
+    video_tag_model_to_domain,
+)
 from app.modules.videos.domain.video import (
     Video,
     VideoAspectRatio,
-    VideoCategory,
-    VideoCategorySource,
     VideoCreate,
-    VideoFavorite,
     VideoOwner,
     VideoProcessingError,
     VideoProcessingStatus,
-    VideoReaction,
-    VideoTag,
     VideoVariant,
     VideoVariantType,
 )
 from app.modules.videos.infrastructure.models import (
-    VideoCategoryModel,
-    VideoFavoriteModel,
     VideoModel,
-    VideoReactionModel,
     VideoProcessingErrorModel,
-    VideoTagModel,
     VideoVariantModel,
 )
 
@@ -92,53 +87,6 @@ def video_create_to_model(video: VideoCreate) -> VideoModel:
         model.id = str(video.id)
 
     return model
-
-
-def video_category_model_to_domain(model: VideoCategoryModel) -> VideoCategory:
-    return VideoCategory(
-        id=UUID(model.id),
-        name=model.name,
-        source=VideoCategorySource(model.source or VideoCategorySource.CUSTOM.value),
-        steam_appid=model.steam_appid,
-        steamgriddb_game_id=model.steamgriddb_game_id,
-        thumbnail_vertical_url=model.thumbnail_vertical_url,
-        thumbnail_horizontal_url=model.thumbnail_horizontal_url,
-        thumbnail_vertical_image=model.thumbnail_vertical_image,
-        thumbnail_vertical_content_type=model.thumbnail_vertical_content_type,
-        thumbnail_horizontal_image=model.thumbnail_horizontal_image,
-        thumbnail_horizontal_content_type=model.thumbnail_horizontal_content_type,
-        created_at=model.created_at,
-        updated_at=model.updated_at,
-    )
-
-
-def video_tag_model_to_domain(model: VideoTagModel) -> VideoTag:
-    return VideoTag(
-        id=UUID(model.id),
-        name=model.name,
-        created_at=model.created_at,
-        updated_at=model.updated_at,
-    )
-
-
-def video_favorite_model_to_domain(model: VideoFavoriteModel) -> VideoFavorite:
-    return VideoFavorite(
-        id=UUID(model.id),
-        video_id=UUID(model.video_id),
-        user_id=UUID(model.user_id),
-        created_at=model.created_at,
-    )
-
-
-def video_reaction_model_to_domain(model: VideoReactionModel) -> VideoReaction:
-    return VideoReaction(
-        id=UUID(model.id),
-        video_id=UUID(model.video_id),
-        user_id=UUID(model.user_id),
-        reaction_type=model.reaction_type,
-        created_at=model.created_at,
-        updated_at=model.updated_at,
-    )
 
 
 def video_variant_model_to_domain(model: VideoVariantModel) -> VideoVariant:

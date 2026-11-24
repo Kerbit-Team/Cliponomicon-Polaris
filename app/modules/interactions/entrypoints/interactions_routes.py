@@ -4,25 +4,22 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from app.modules.accounts.wiring import get_current_user, get_optional_current_user
 from app.modules.accounts.domain.user import User
-from app.modules.videos.application.errors import (
-    VideoNotFoundError,
-    VideoPermissionError,
-    VideoReactionLimitError,
-)
-from app.modules.videos.application.favorite_video import FavoriteVideo
-from app.modules.videos.application.react_to_video import ReactToVideo
-from app.modules.videos.entrypoints.schemas import (
-    VideoListResponse,
+from app.modules.interactions.domain.ports import InteractionRepository
+from app.modules.videos.application.errors import VideoNotFoundError, VideoPermissionError
+from app.modules.interactions.application.errors import VideoReactionLimitError
+from app.modules.interactions.application.favorite_video import FavoriteVideo
+from app.modules.interactions.application.react_to_video import ReactToVideo
+from app.modules.videos.entrypoints.schemas import VideoListResponse
+from app.modules.interactions.entrypoints.schemas import (
     VideoReactionCountResponse,
     VideoReactionRequest,
     VideoReactionResponse,
 )
-from app.modules.videos.wiring import (
+from app.modules.interactions.wiring import (
     get_favorite_video,
+    get_interaction_repository,
     get_react_to_video,
-    get_video_repository,
 )
-from app.modules.videos.domain.ports import VideoRepository
 from config.settings import settings
 
 
@@ -67,11 +64,11 @@ def list_my_video_favorites(
     current_user: User = Depends(get_current_user),
     favorite_video_use_case: FavoriteVideo = Depends(get_favorite_video),
     react_to_video: ReactToVideo = Depends(get_react_to_video),
-    video_repository: VideoRepository = Depends(get_video_repository),
+    interaction_repository: InteractionRepository = Depends(get_interaction_repository),
 ) -> VideoListResponse:
     result = favorite_video_use_case.list_user_favorites(current_user, limit=limit, offset=offset)
     favorites_by_video_id = {
-        video.id: video_repository.is_favorite(video.id, current_user.id)
+        video.id: interaction_repository.is_favorite(video.id, current_user.id)
         for video in result.items
     }
     reaction_counts_by_video_id = {

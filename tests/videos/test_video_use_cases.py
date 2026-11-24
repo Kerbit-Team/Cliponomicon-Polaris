@@ -6,18 +6,16 @@ import pytest
 
 from app.modules.accounts.domain.user import UserRole
 from app.modules.videos.application.delete_video import DeleteVideo
-from app.modules.videos.application.errors import (
-    VideoPermissionError,
-    VideoReactionLimitError,
-)
-from app.modules.videos.application.favorite_video import FavoriteVideo
+from app.modules.videos.application.errors import VideoPermissionError
+from app.modules.interactions.application.errors import VideoReactionLimitError
+from app.modules.interactions.application.favorite_video import FavoriteVideo
 from app.modules.videos.application.list_videos import ListVideos, ListVideosQuery
 from app.modules.videos.application.process_video import ProcessVideo
-from app.modules.videos.application.react_to_video import ReactToVideo
+from app.modules.interactions.application.react_to_video import ReactToVideo
 from app.modules.videos.application.upload_video import UploadVideo, UploadVideoCommand
 from app.modules.videos.application.update_video import UpdateVideo, UpdateVideoCommand
 from app.modules.videos.domain.video import VideoProcessingResult
-from tests.fakes import FakeVideoRepository
+from tests.fakes import FakeInteractionRepository, FakeVideoRepository
 
 
 @pytest.mark.unit
@@ -189,14 +187,14 @@ def test_favorite_video_adds_and_removes_favorite(
 ) -> None:
     user = user_factory()
     video = video_repository.add(video_factory())
-    favorite_video = FavoriteVideo(video_repository)
+    favorite_video = FavoriteVideo(video_repository, FakeInteractionRepository(video_repository))
 
     favorite_video.add(video.id, user)
-    assert video_repository.is_favorite(video.id, user.id) is True
+    assert FakeInteractionRepository(video_repository).is_favorite(video.id, user.id) is True
     assert video_repository.get_by_id(video.id).favorite_count == 1
 
     favorite_video.remove(video.id, user)
-    assert video_repository.is_favorite(video.id, user.id) is False
+    assert FakeInteractionRepository(video_repository).is_favorite(video.id, user.id) is False
     assert video_repository.get_by_id(video.id).favorite_count == 0
 
 
@@ -209,7 +207,7 @@ def test_react_to_video_sets_changes_counts_and_removes_reaction(
     user = user_factory()
     other_user = user_factory()
     video = video_repository.add(video_factory())
-    react_to_video = ReactToVideo(video_repository)
+    react_to_video = ReactToVideo(video_repository, FakeInteractionRepository(video_repository))
 
     react_to_video.set(video.id, "like", user)
     react_to_video.set(video.id, "like", other_user)
@@ -229,7 +227,7 @@ def test_react_to_video_allows_two_user_reactions_but_blocks_third(
 ) -> None:
     user = user_factory()
     video = video_repository.add(video_factory())
-    react_to_video = ReactToVideo(video_repository)
+    react_to_video = ReactToVideo(video_repository, FakeInteractionRepository(video_repository))
 
     react_to_video.set(video.id, "🔥", user)
     react_to_video.set(video.id, "😂", user)

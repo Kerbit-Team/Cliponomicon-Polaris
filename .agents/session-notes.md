@@ -41,6 +41,14 @@ No incluir datos privados (IPs, hostnames, dominios internos, credenciales).
   - Comprobado: 63 rutas idénticas a las de antes, 187 tests en verde y `lint-imports` con 58 excepciones, ninguna nueva.
   - La documentación de fondo (diagramas, `api.md`) se pone al día en el 0.8.
   - Pendiente de commit.
+- Fase 0, paso 0.4 hecho:
+  - nuevos módulos `catalog` e `interactions`, sacados de `videos`;
+  - puerto nuevo `InteractionRepository` con los métodos de favoritos y reacciones que estaban en `VideoRepository`;
+  - en los tests, `FakeInteractionRepository` comparte estado con `FakeVideoRepository`, y `conftest.py` lo conecta solo en los tests HTTP;
+  - los tests siguen en `tests/videos/` y `tests/http/`; separarlos por módulo se puede hacer en el 0.8.
+  - Comprobado: OpenAPI idéntico al del commit anterior, 187 tests en verde y `lint-imports` con 79 excepciones (58 de antes + 21 destapadas, marcadas `B-086 0.4`).
+  - Hallazgos apuntados: B-098, B-099 y B-100.
+  - Pendiente de commit.
 
 ### Siguientes pasos sugeridos
 

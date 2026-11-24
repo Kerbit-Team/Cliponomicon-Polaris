@@ -5,17 +5,17 @@ from uuid import uuid4
 
 from app.modules.accounts.wiring import get_current_user, get_optional_current_user
 from app.modules.videos.application.errors import VideoFileTooLargeError
+from app.modules.catalog.wiring import get_video_category_repository, get_video_tag_repository
 from app.modules.videos.wiring import (
-    get_video_category_repository,
     get_video_processing_queue,
     get_video_repository,
     get_video_storage,
-    get_video_tag_repository,
 )
 from app.modules.steam.wiring import get_steamgriddb_client
 from app.modules.videos.domain.video import VideoProcessingStatus, VideoVariantType
 from tests.factories import make_video_category, make_video_tag, make_video_variant
 from tests.fakes import FakeSteamGridDbClient
+from tests.fakes import FakeInteractionRepository
 from tests.fakes import FakeVideoStorage
 
 
@@ -925,8 +925,8 @@ def test_get_video_detail_includes_permissions_favorite_and_reactions(
             owner_display_name=owner.display_name,
         )
     )
-    video_repository.add_favorite(video.id, owner.id)
-    video_repository.set_reaction(video.id, other_user.id, "like")
+    FakeInteractionRepository(video_repository).add_favorite(video.id, owner.id)
+    FakeInteractionRepository(video_repository).set_reaction(video.id, other_user.id, "like")
     app.dependency_overrides[get_video_repository] = lambda: video_repository
     app.dependency_overrides[get_optional_current_user] = lambda: owner
 
@@ -1330,7 +1330,7 @@ def test_favorite_routes_and_my_favorites(
     response = client.post(f"/interactions/videos/{video.id}/favorite")
 
     assert response.status_code == 204
-    assert video_repository.is_favorite(video.id, user.id) is True
+    assert FakeInteractionRepository(video_repository).is_favorite(video.id, user.id) is True
 
     response = client.get("/interactions/me/video-favorites")
 
@@ -1343,7 +1343,7 @@ def test_favorite_routes_and_my_favorites(
     response = client.delete(f"/interactions/videos/{video.id}/favorite")
 
     assert response.status_code == 204
-    assert video_repository.is_favorite(video.id, user.id) is False
+    assert FakeInteractionRepository(video_repository).is_favorite(video.id, user.id) is False
 
 
 @pytest.mark.http
@@ -1393,4 +1393,4 @@ def test_reaction_routes_set_list_and_delete_reaction(
     response = client.delete(f"/interactions/videos/{video.id}/reactions")
 
     assert response.status_code == 204
-    assert video_repository.get_reaction_counts(video.id) == {}
+    assert FakeInteractionRepository(video_repository).get_reaction_counts(video.id) == {}

@@ -4,13 +4,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from app.modules.accounts.wiring import get_current_user, require_admin
 from app.modules.accounts.domain.user import User
-from app.modules.videos.domain.ports import VideoTagRepository
-from app.modules.videos.domain.video import VideoTagCreate
-from app.modules.videos.entrypoints.schemas import (
-    VideoTagCreateRequest,
-    VideoTagResponse,
-)
-from app.modules.videos.wiring import get_video_tag_repository
+from app.modules.catalog.domain.ports import VideoTagRepository
+from app.modules.catalog.domain.catalog import VideoTagCreate
+from app.modules.catalog.entrypoints.schemas import VideoTagCreateRequest, VideoTagResponse
+from app.modules.catalog.wiring import get_video_tag_repository
 from app.shared.infrastructure.logging import get_logger
 
 

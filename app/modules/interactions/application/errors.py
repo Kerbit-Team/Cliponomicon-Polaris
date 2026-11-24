@@ -1,0 +1,2 @@
+class VideoReactionLimitError(Exception):
+    pass

@@ -9,7 +9,6 @@ from sqlalchemy import (
     Float,
     String,
     Text,
-    LargeBinary,
     UniqueConstraint,
     func,
 )
@@ -17,6 +16,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.shared.infrastructure.db.base import Base
 from app.modules.accounts.infrastructure.models import UserModel
+from app.modules.catalog.infrastructure.models import VideoCategoryModel, VideoTagModel
 
 
 class VideoModel(Base):
@@ -161,47 +161,6 @@ class VideoVariantModel(Base):
     video: Mapped[VideoModel] = relationship(back_populates="variants")
 
 
-class VideoCategoryModel(Base):
-    __tablename__ = "video_categories"
-    __table_args__ = (UniqueConstraint("name", name="uq_video_categories_name"),)
-
-    id: Mapped[str] = mapped_column(
-        String(36),
-        primary_key=True,
-        default=lambda: str(uuid4()),
-    )
-    name: Mapped[str] = mapped_column(String(100), nullable=False)
-    source: Mapped[str] = mapped_column(
-        String(32),
-        nullable=False,
-        default="custom",
-        server_default="custom",
-    )
-    steam_appid: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
-    steamgriddb_game_id: Mapped[int | None] = mapped_column(
-        Integer,
-        nullable=True,
-        index=True,
-    )
-    thumbnail_vertical_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
-    thumbnail_horizontal_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
-    thumbnail_vertical_image: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
-    thumbnail_vertical_content_type: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    thumbnail_horizontal_image: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
-    thumbnail_horizontal_content_type: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime,
-        nullable=False,
-        server_default=func.current_timestamp(),
-    )
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime,
-        nullable=False,
-        server_default=func.current_timestamp(),
-        server_onupdate=func.current_timestamp(),
-    )
-
-
 class VideoCategoryAssignmentModel(Base):
     __tablename__ = "video_category_assignments"
     __table_args__ = (
@@ -225,29 +184,6 @@ class VideoCategoryAssignmentModel(Base):
 
     video: Mapped[VideoModel] = relationship(back_populates="category_assignments")
     category: Mapped[VideoCategoryModel] = relationship()
-
-
-class VideoTagModel(Base):
-    __tablename__ = "video_tags"
-    __table_args__ = (UniqueConstraint("name", name="uq_video_tags_name"),)
-
-    id: Mapped[str] = mapped_column(
-        String(36),
-        primary_key=True,
-        default=lambda: str(uuid4()),
-    )
-    name: Mapped[str] = mapped_column(String(100), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime,
-        nullable=False,
-        server_default=func.current_timestamp(),
-    )
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime,
-        nullable=False,
-        server_default=func.current_timestamp(),
-        server_onupdate=func.current_timestamp(),
-    )
 
 
 class VideoTagAssignmentModel(Base):
@@ -275,73 +211,3 @@ class VideoTagAssignmentModel(Base):
     tag: Mapped[VideoTagModel] = relationship()
 
 
-class VideoFavoriteModel(Base):
-    __tablename__ = "video_favorites"
-    __table_args__ = (
-        UniqueConstraint("video_id", "user_id", name="uq_video_favorites_video_user"),
-    )
-
-    id: Mapped[str] = mapped_column(
-        String(36),
-        primary_key=True,
-        default=lambda: str(uuid4()),
-    )
-    video_id: Mapped[str] = mapped_column(
-        String(36),
-        ForeignKey("videos.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    user_id: Mapped[str] = mapped_column(
-        String(36),
-        ForeignKey("users.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime,
-        nullable=False,
-        server_default=func.current_timestamp(),
-    )
-
-
-class VideoReactionModel(Base):
-    __tablename__ = "video_reactions"
-    __table_args__ = (
-        UniqueConstraint(
-            "video_id",
-            "user_id",
-            "reaction_type",
-            name="uq_video_reactions_video_user_type",
-        ),
-    )
-
-    id: Mapped[str] = mapped_column(
-        String(36),
-        primary_key=True,
-        default=lambda: str(uuid4()),
-    )
-    video_id: Mapped[str] = mapped_column(
-        String(36),
-        ForeignKey("videos.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    user_id: Mapped[str] = mapped_column(
-        String(36),
-        ForeignKey("users.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    reaction_type: Mapped[str] = mapped_column(String(32), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime,
-        nullable=False,
-        server_default=func.current_timestamp(),
-    )
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime,
-        nullable=False,
-        server_default=func.current_timestamp(),
-        server_onupdate=func.current_timestamp(),
-    )

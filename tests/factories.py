@@ -5,15 +5,13 @@ from app.modules.steam.domain.steam_game import SteamGame
 from app.modules.accounts.domain.user import AuthProvider, User, UserRole
 from app.modules.videos.domain.video import (
     Video,
-    VideoCategory,
-    VideoCategorySource,
     VideoOwner,
     VideoProcessingError,
     VideoProcessingStatus,
     VideoVariant,
     VideoVariantType,
-    VideoTag,
 )
+from app.modules.catalog.domain.catalog import VideoCategory, VideoCategorySource, VideoTag
 
 
 def utc_now() -> datetime:

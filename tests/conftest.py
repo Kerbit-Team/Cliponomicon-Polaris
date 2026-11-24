@@ -2,12 +2,14 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.bootstrap.app_factory import create_app
-from app.modules.videos.wiring import get_video_processing_queue
+from app.modules.interactions.wiring import get_interaction_repository
+from app.modules.videos.wiring import get_video_processing_queue, get_video_repository
 from app.shared.wiring import get_idempotency_repository
 from tests.factories import make_steam_game, make_user, make_video
 from tests.fakes import (
     FakeAccessTokenService,
     FakeIdempotencyRepository,
+    FakeInteractionRepository,
     FakePasswordHasher,
     FakeSteamClient,
     FakeSteamGridDbClient,
@@ -107,6 +109,14 @@ def app(video_processing_queue, idempotency_repository):
     app = create_app()
     app.dependency_overrides[get_video_processing_queue] = lambda: video_processing_queue
     app.dependency_overrides[get_idempotency_repository] = lambda: idempotency_repository
+
+    def interaction_repository_for_current_video_fake():
+        # Interactions share state with whichever video fake the test installed (B-086, 0.4).
+        video_override = app.dependency_overrides.get(get_video_repository)
+        video_repository = video_override() if video_override else FakeVideoRepository()
+        return FakeInteractionRepository(video_repository)
+
+    app.dependency_overrides[get_interaction_repository] = interaction_repository_for_current_video_fake
     try:
         yield app
     finally:

@@ -1,7 +1,8 @@
 # Normas de dependencias entre módulos y capas (B-086).
 # Se comprueban con `lint-imports` desde la raíz del repositorio.
 # Las líneas de `ignore_imports` son imports que hoy incumplen una norma. La lista solo puede reducirse:
-# al arreglar uno, se borra su línea. Nunca se añaden excepciones nuevas sin acordarlo.
+# al arreglar uno, se borra su línea. Nunca se añaden excepciones nuevas sin acordarlo, salvo las que
+# aparecen al separar un módulo en un paso aprobado de la reorganización; esas van marcadas con el paso (p. ej. B-086 0.4).
 # `app.bootstrap` y los `wiring.py` pueden importar cualquier módulo porque montan las piezas.
 
 [importlinter]
@@ -46,22 +47,22 @@ ignore_imports =
     app.modules.admin.entrypoints.schemas -> app.modules.accounts.domain.user
     app.modules.admin.infrastructure.events -> app.modules.accounts.domain.user
     app.modules.admin.infrastructure.read_model -> app.modules.accounts.infrastructure.models
+    app.modules.catalog.entrypoints.catalog_routes -> app.modules.accounts.domain.user
+    app.modules.catalog.entrypoints.catalog_routes -> app.modules.accounts.wiring
+    app.modules.catalog.entrypoints.tag_routes -> app.modules.accounts.domain.user
+    app.modules.catalog.entrypoints.tag_routes -> app.modules.accounts.wiring
+    app.modules.interactions.application.favorite_video -> app.modules.accounts.domain.user
+    app.modules.interactions.application.react_to_video -> app.modules.accounts.domain.user
+    app.modules.interactions.entrypoints.interactions_routes -> app.modules.accounts.domain.user
+    app.modules.interactions.entrypoints.interactions_routes -> app.modules.accounts.wiring
     app.modules.videos.application.delete_video -> app.modules.accounts.domain.user
-    app.modules.videos.application.favorite_video -> app.modules.accounts.domain.user
     app.modules.videos.application.get_video -> app.modules.accounts.domain.user
     app.modules.videos.application.list_videos -> app.modules.accounts.domain.user
-    app.modules.videos.application.react_to_video -> app.modules.accounts.domain.user
     app.modules.videos.application.update_video -> app.modules.accounts.domain.user
     app.modules.videos.domain.video -> app.modules.accounts.domain.user
-    app.modules.videos.entrypoints.catalog_routes -> app.modules.accounts.domain.user
-    app.modules.videos.entrypoints.catalog_routes -> app.modules.accounts.wiring
-    app.modules.videos.entrypoints.interactions_routes -> app.modules.accounts.domain.user
-    app.modules.videos.entrypoints.interactions_routes -> app.modules.accounts.wiring
     app.modules.videos.entrypoints.routes -> app.modules.accounts.domain.user
     app.modules.videos.entrypoints.routes -> app.modules.accounts.wiring
     app.modules.videos.entrypoints.schemas -> app.modules.accounts.domain.user
-    app.modules.videos.entrypoints.tag_routes -> app.modules.accounts.domain.user
-    app.modules.videos.entrypoints.tag_routes -> app.modules.accounts.wiring
     app.modules.videos.infrastructure.models -> app.modules.accounts.infrastructure.models
     app.workers.video_processing -> app.modules.accounts.infrastructure.models
 
@@ -80,6 +81,48 @@ allowed_importers =
 ignore_imports =
     app.workers.video_processing -> app.modules.admin.infrastructure.events
 
+[importlinter:contract:boundary-catalog]
+name = catalog: desde fuera solo se usa su public.py
+type = protected
+protected_modules =
+    app.modules.catalog.domain
+    app.modules.catalog.entrypoints
+    app.modules.catalog.infrastructure
+    app.modules.catalog.wiring
+allowed_importers =
+    app.modules.catalog
+    app.modules.*.wiring
+    app.bootstrap
+# Excepciones actuales (B-086). Esta lista solo puede reducirse.
+ignore_imports =
+    # B-086 0.4: dependencias que ya existían dentro de videos y salen a la luz al separar catalog e interactions.
+    app.modules.videos.domain.video -> app.modules.catalog.domain.catalog
+    app.modules.videos.entrypoints.schemas -> app.modules.catalog.entrypoints.schemas
+    app.modules.videos.infrastructure.mappers -> app.modules.catalog.infrastructure.mappers
+    app.modules.videos.infrastructure.models -> app.modules.catalog.infrastructure.models
+
+[importlinter:contract:boundary-interactions]
+name = interactions: desde fuera solo se usa su public.py
+type = protected
+protected_modules =
+    app.modules.interactions.domain
+    app.modules.interactions.application
+    app.modules.interactions.entrypoints
+    app.modules.interactions.infrastructure
+    app.modules.interactions.wiring
+allowed_importers =
+    app.modules.interactions
+    app.modules.*.wiring
+    app.bootstrap
+# Excepciones actuales (B-086). Esta lista solo puede reducirse.
+ignore_imports =
+    # B-086 0.4: dependencias que ya existían dentro de videos y salen a la luz al separar catalog e interactions.
+    app.modules.videos.entrypoints.routes -> app.modules.interactions.application.errors
+    app.modules.videos.entrypoints.routes -> app.modules.interactions.application.react_to_video
+    app.modules.videos.entrypoints.routes -> app.modules.interactions.domain.ports
+    app.modules.videos.entrypoints.routes -> app.modules.interactions.wiring
+    app.modules.videos.entrypoints.schemas -> app.modules.interactions.entrypoints.schemas
+
 [importlinter:contract:boundary-steam]
 name = steam: desde fuera solo se usa su public.py
 type = protected
@@ -95,7 +138,7 @@ allowed_importers =
     app.bootstrap
 # Excepciones actuales (B-086). Esta lista solo puede reducirse.
 ignore_imports =
-    app.modules.videos.entrypoints.catalog_routes -> app.modules.steam.wiring
+    app.modules.catalog.entrypoints.catalog_routes -> app.modules.steam.wiring
 
 [importlinter:contract:boundary-videos]
 name = videos: desde fuera solo se usa su public.py
@@ -132,6 +175,19 @@ ignore_imports =
     app.workers.video_processing -> app.modules.videos.domain.video
     app.workers.video_processing -> app.modules.videos.infrastructure.queue
     app.workers.video_processing -> app.modules.videos.infrastructure.repository
+    # B-086 0.4: dependencias que ya existían dentro de videos y salen a la luz al separar catalog e interactions.
+    app.modules.interactions.application.favorite_video -> app.modules.videos.application.errors
+    app.modules.interactions.application.favorite_video -> app.modules.videos.domain.ports
+    app.modules.interactions.application.favorite_video -> app.modules.videos.domain.video
+    app.modules.interactions.application.react_to_video -> app.modules.videos.application.errors
+    app.modules.interactions.application.react_to_video -> app.modules.videos.domain.ports
+    app.modules.interactions.application.react_to_video -> app.modules.videos.domain.video
+    app.modules.interactions.domain.ports -> app.modules.videos.domain.ports
+    app.modules.interactions.entrypoints.interactions_routes -> app.modules.videos.application.errors
+    app.modules.interactions.entrypoints.interactions_routes -> app.modules.videos.entrypoints.schemas
+    app.modules.interactions.infrastructure.repository -> app.modules.videos.domain.ports
+    app.modules.interactions.infrastructure.repository -> app.modules.videos.infrastructure.mappers
+    app.modules.interactions.infrastructure.repository -> app.modules.videos.infrastructure.models
 
 [importlinter:contract:layers]
 name = capas de cada módulo
@@ -139,6 +195,8 @@ type = layers
 containers =
     app.modules.accounts
     app.modules.admin
+    app.modules.catalog
+    app.modules.interactions
     app.modules.steam
     app.modules.videos
 layers =

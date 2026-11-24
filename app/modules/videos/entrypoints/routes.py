@@ -24,6 +24,7 @@ from app.modules.accounts.wiring import (
     require_super_admin,
 )
 from app.modules.accounts.domain.user import User
+from app.modules.interactions.domain.ports import InteractionRepository
 from app.modules.videos.application.delete_video import DeleteVideo
 from app.modules.videos.application.errors import (
     VideoDurationTooLongError,
@@ -31,13 +32,13 @@ from app.modules.videos.application.errors import (
     VideoFileTooLargeError,
     VideoNotFoundError,
     VideoPermissionError,
-    VideoReactionLimitError,
     VideoUnsupportedMimeTypeError,
     VideoUploadError,
 )
+from app.modules.interactions.application.errors import VideoReactionLimitError
 from app.modules.videos.application.get_video import GetVideo
 from app.modules.videos.application.list_videos import ListVideos, ListVideosQuery
-from app.modules.videos.application.react_to_video import ReactToVideo
+from app.modules.interactions.application.react_to_video import ReactToVideo
 from app.modules.videos.application.upload_video import UploadVideo, UploadVideoCommand
 from app.modules.videos.application.update_video import UpdateVideo, UpdateVideoCommand
 from app.modules.videos.domain.ports import (
@@ -63,13 +64,13 @@ from app.modules.videos.wiring import (
     get_delete_video,
     get_get_video,
     get_list_videos,
-    get_react_to_video,
     get_upload_video,
     get_update_video,
     get_video_processing_queue,
     get_video_repository,
     get_video_storage,
 )
+from app.modules.interactions.wiring import get_interaction_repository, get_react_to_video
 from app.shared.infrastructure.idempotency import IdempotencyRepository
 from app.shared.infrastructure.logging import get_logger
 from app.shared.wiring import get_idempotency_repository
@@ -541,7 +542,7 @@ def list_videos(
     current_user: User | None = Depends(get_optional_current_user),
     list_videos_use_case: ListVideos = Depends(get_list_videos),
     react_to_video: ReactToVideo = Depends(get_react_to_video),
-    video_repository: VideoRepository = Depends(get_video_repository),
+    interaction_repository: InteractionRepository = Depends(get_interaction_repository),
 ) -> VideoListResponse:
     resolved_created_from, resolved_created_to = _resolve_video_date_filters(
         created_date=created_date,
@@ -572,7 +573,7 @@ def list_videos(
     favorites_by_video_id = {
         video.id: (
             current_user is not None
-            and video_repository.is_favorite(video.id, current_user.id)
+            and interaction_repository.is_favorite(video.id, current_user.id)
         )
         for video in result.items
     }
@@ -597,7 +598,7 @@ def get_video(
     current_user: User | None = Depends(get_optional_current_user),
     get_video_use_case: GetVideo = Depends(get_get_video),
     react_to_video: ReactToVideo = Depends(get_react_to_video),
-    video_repository: VideoRepository = Depends(get_video_repository),
+    interaction_repository: InteractionRepository = Depends(get_interaction_repository),
 ) -> VideoDetailResponse:
     try:
         video = get_video_use_case.execute(video_id, current_user)
@@ -607,7 +608,7 @@ def get_video(
 
     is_favorite = (
         current_user is not None
-        and video_repository.is_favorite(video_id, current_user.id)
+        and interaction_repository.is_favorite(video_id, current_user.id)
     )
 
     return VideoDetailResponse.from_domain(
@@ -762,7 +763,7 @@ def update_video(
     current_user: User = Depends(get_current_user),
     update_video_use_case: UpdateVideo = Depends(get_update_video),
     react_to_video: ReactToVideo = Depends(get_react_to_video),
-    video_repository: VideoRepository = Depends(get_video_repository),
+    interaction_repository: InteractionRepository = Depends(get_interaction_repository),
 ) -> VideoDetailResponse:
     fields_set = _fields_set(request)
 
@@ -800,7 +801,7 @@ def update_video(
     return VideoDetailResponse.from_domain(
         video,
         current_user=current_user,
-        is_favorite=video_repository.is_favorite(video_id, current_user.id),
+        is_favorite=interaction_repository.is_favorite(video_id, current_user.id),
         reaction_counts=reaction_counts,
     )
 

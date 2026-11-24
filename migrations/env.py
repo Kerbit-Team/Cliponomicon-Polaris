@@ -13,14 +13,12 @@ from app.modules.steam.infrastructure.models import SteamGameModel
 from app.modules.accounts.infrastructure.models import UserModel
 from app.modules.videos.infrastructure.models import (
     VideoCategoryAssignmentModel,
-    VideoCategoryModel,
-    VideoFavoriteModel,
     VideoModel,
-    VideoReactionModel,
     VideoTagAssignmentModel,
-    VideoTagModel,
     VideoVariantModel,
 )
+from app.modules.catalog.infrastructure.models import VideoCategoryModel, VideoTagModel
+from app.modules.interactions.infrastructure.models import VideoFavoriteModel, VideoReactionModel
 
 
 config = context.config

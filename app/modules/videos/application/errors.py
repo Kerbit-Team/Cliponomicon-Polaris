@@ -9,10 +9,6 @@ class VideoPermissionError(Exception):
     pass
 
 
-class VideoReactionLimitError(Exception):
-    pass
-
-
 class VideoUploadError(Exception):
     pass
 

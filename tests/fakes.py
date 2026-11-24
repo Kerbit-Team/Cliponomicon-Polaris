@@ -11,16 +11,18 @@ from app.modules.accounts.domain.user import User, UserCreate, UserRole
 from app.modules.videos.domain.ports import VideoListFilters, VideoListResult
 from app.modules.videos.domain.video import (
     Video,
-    VideoCategory,
-    VideoCategoryCreate,
     VideoCreate,
     VideoProcessingError,
     VideoProcessingResult,
     VideoProcessingStatus,
-    VideoReaction,
+)
+from app.modules.catalog.domain.catalog import (
+    VideoCategory,
+    VideoCategoryCreate,
     VideoTag,
     VideoTagCreate,
 )
+from app.modules.interactions.domain.interaction import VideoReaction
 from app.shared.infrastructure.providers.steam.steam_client import SteamApiError
 from tests.factories import (
     make_steam_game,
@@ -488,6 +490,39 @@ class FakeVideoRepository:
     def delete(self, video_id: UUID) -> bool:
         self.deleted.append(video_id)
         return self.videos.pop(video_id, None) is not None
+
+
+
+
+
+
+
+
+
+
+
+class FakeInteractionRepository:
+    """In-memory interactions double that shares state with a FakeVideoRepository.
+
+    Why it exists: favorites update the favorite counter stored on the video, so
+    the fake keeps favorites and reactions on the video fake, like the real tables
+    live next to the videos table today (B-086, step 0.4).
+    """
+
+    def __init__(self, video_repository: FakeVideoRepository) -> None:
+        self.video_repository = video_repository
+
+    @property
+    def videos(self) -> dict[UUID, Video]:
+        return self.video_repository.videos
+
+    @property
+    def favorites(self) -> set[tuple[UUID, UUID]]:
+        return self.video_repository.favorites
+
+    @property
+    def reactions(self) -> dict[tuple[UUID, UUID, str], VideoReaction]:
+        return self.video_repository.reactions
 
     def add_favorite(self, video_id: UUID, user_id: UUID) -> None:
         key = (video_id, user_id)

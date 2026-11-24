@@ -6,9 +6,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from app.modules.accounts.wiring import require_admin
 from app.modules.steam.wiring import get_steamgriddb_client
 from app.modules.accounts.domain.user import User
-from app.modules.videos.domain.ports import VideoCategoryRepository
-from app.modules.videos.domain.video import VideoCategoryCreate, VideoCategorySource
-from app.modules.videos.entrypoints.schemas import (
+from app.modules.catalog.domain.ports import VideoCategoryRepository
+from app.modules.catalog.domain.catalog import VideoCategoryCreate, VideoCategorySource
+from app.modules.catalog.entrypoints.schemas import (
     SteamGridDbGameResponse,
     SteamGridDbGridListResponse,
     SteamGridDbGridResponse,
@@ -16,7 +16,7 @@ from app.modules.videos.entrypoints.schemas import (
     VideoCategoryCreateRequest,
     VideoCategoryResponse,
 )
-from app.modules.videos.wiring import get_video_category_repository
+from app.modules.catalog.wiring import get_video_category_repository
 from app.shared.infrastructure.providers.steam.steamgriddb_client import (
     SteamGridDbClient,
     SteamGridDbConfigurationError,

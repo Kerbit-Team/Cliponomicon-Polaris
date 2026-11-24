@@ -14,7 +14,7 @@ Lista única de mejoras, deudas y bugs conocidos del backend. Sustituye al antig
   los sustituidos por V2, `[-] … Sustituido por B-NNN`.
 - Las ideas nuevas se añaden al final de su prioridad con el siguiente id libre.
 
-Siguiente id libre: **B-098**
+Siguiente id libre: **B-101**
 
 Requisitos de V2 sin trabajo de backend o sin definir, que no se apuntan aquí: RF-01 (SSO, ya hecho),
 RF-07 (server meshing, de momento solo una idea), RF-10 (página del clip, solo frontend), RNF-05 (OmniPOV, sin definir),
@@ -94,7 +94,11 @@ el proyecto también sirve para aprender y enseñar arquitectura):
     - se añadieron los `__init__.py` que faltaban en `app/`;
     - las capas quedaron `entrypoints` → `wiring` → `infrastructure` → `application` → `domain`, más una norma aparte para que `entrypoints` no use `infrastructure`.
     - ✅ 0.3 (2026-11-24): `auth` + `users` → `accounts`; ciclo eliminado; excepciones de 72 a 58.
-    - Queda ir reduciendo excepciones en los pasos 0.4–0.7.
+    - ✅ 0.4 (2026-11-24):
+      - se separan `catalog` (categorías y tags) e `interactions` (favoritos y reacciones) de `videos`;
+      - las tablas de asignación clip↔categoría/tag se quedan en `videos`;
+      - excepciones de 58 a 79, por las 21 dependencias destapadas, marcadas `B-086 0.4`.
+    - Queda ir reduciendo excepciones en los pasos 0.5–0.7.
   - Pasos para activar el linter (aprobados para hacerse de los primeros):
     1. Añadir `import-linter` a `requirements/dev.txt`.
     2. Crear `.importlinter` con estas reglas:
@@ -184,6 +188,9 @@ Anteriores a V2:
 
 V2, interacciones y funcionalidades con pocas dependencias:
 
+- [ ] B-098 [ARQ] Hallazgo de 0.4: el contador `favorite_count` vive en la tabla `videos`, pero lo escribe `interactions` al añadir o quitar un favorito (`SqlAlchemyInteractionRepository`). Corregir cuando exista el bus (B-087): `interactions` emite un evento de favorito y `videos` actualiza su contador.
+- [ ] B-099 [ARQ] Hallazgo de 0.4: «Mis favoritos» (`GET /interactions/me/video-favorites`) cruza `video_favorites` con `videos` en una sola consulta desde `interactions`. Corregir: `interactions` devuelve los ids y `videos` carga los clips por su `public.py`.
+- [ ] B-100 [ARQ] Hallazgo de 0.4: los listados y el detalle de `videos` consultan favoritos y reacciones de `interactions` por cada clip (N+1). Revisar al definir los `public.py`, con consultas por lote.
 - [ ] B-070 [API][V2 RF-02/RNF-02] Vistos y no vistos:
   - Tabla usuario-clip con estado y metadatos de visualización: fecha, dispositivo y origen (carrusel, elección directa, búsqueda, enlace externo/Discord, marcado manual…).
   - Se crea en la primera visualización autenticada y se actualiza en las siguientes; las visitas anónimas no la generan.
