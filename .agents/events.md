@@ -1,0 +1,82 @@
+# Catálogo de eventos
+
+Eventos de dominio que emiten los módulos. Un evento es un hecho ya ocurrido, en pasado; las órdenes
+("procesa este clip") son trabajos de la cola, no eventos.
+
+Estado: **diseño**. Ningún evento está implementado todavía (B-087).
+
+## Convenciones
+
+- Nombre: `<módulo>.<entidad>.<verbo en pasado>`, en inglés y minúsculas. Ej.: `videos.clip.created`.
+- Subject de NATS: `cliponomicon.events.<nombre>`. Permite suscribirse con comodines,
+  p. ej. `cliponomicon.events.media.>`.
+- La versión del evento va en el propio mensaje, no en el nombre ni en el subject.
+- Cada evento es una clase Pydantic en el módulo que lo emite y se exporta desde su `public.py`.
+- Al añadir, cambiar o retirar un evento, actualizar esta tabla.
+
+## Formato (CloudEvents 1.0)
+
+```json
+{
+  "specversion": "1.0",
+  "id": "<uuid>",
+  "source": "cliponomicon/<módulo>",
+  "type": "<módulo>.<entidad>.<verbo>",
+  "time": "<ISO 8601 UTC>",
+  "datacontenttype": "application/json",
+  "dataversion": 1,
+  "correlationid": "<request_id de origen>",
+  "causationid": "<id del evento o trabajo que lo causó, o null>",
+  "actorid": "<id del usuario, o null si es el sistema>",
+  "data": { }
+}
+```
+
+- Las extensiones propias son `dataversion`, `correlationid`, `causationid` y `actorid`.
+- `data` lleva los datos que necesitan sus consumidores para funcionar sin llamar al emisor, no solo identificadores.
+- Versionado:
+  - Se prefieren los cambios compatibles (añadir campos opcionales), que no suben la versión.
+  - Si un cambio rompe (quitar, renombrar o cambiar el tipo de un campo), se sube `dataversion`.
+  - Conviven como mucho la versión actual y la anterior. Un conversor traduce la anterior y se borra cuando caducan los eventos antiguos (retención de JetStream y purga del outbox).
+
+## Primera iteración
+
+Con la orquestación central decidida, el consumidor directo de todos los eventos es el orquestador.
+La columna «Consumidores previstos» indica a qué módulos acaba llegando el efecto, a través de las órdenes que envía el orquestador.
+
+| Evento | Emite | Consumidores previstos | Campos principales |
+| --- | --- | --- | --- |
+| `videos.clip.created` | `videos` | `media` (lanza el procesado), `clippers` | por definir |
+| `videos.clip.updated` | `videos` | `clippers` | por definir |
+| `videos.clip.deleted` | `videos` | `media` (borra ficheros), `interactions`, `clippers` | por definir |
+| `media.processing.started` | `media` | registro operativo | por definir |
+| `media.processing.completed` | `media` | `videos` (marca listo), `notifications` (Discord), registro operativo | por definir |
+| `media.processing.failed` | `media` | `videos` (marca fallido), registro operativo | por definir |
+| `media.thumbnail.updated` | `media` | orquestador (cierra el flujo de cambio de miniatura) | por definir |
+| `media.thumbnail.failed` | `media` | orquestador | por definir |
+| `accounts.user.updated` | `accounts` | módulos con copia local del nombre o avatar | por definir |
+| `accounts.user.deleted` | `accounts` | `videos`, `interactions`, `clippers` | por definir |
+| `accounts.users.merged` | `accounts` | orquestador (flujo de fusión: `videos`, `interactions`, `access`, `clippers`) | `survivor_id`, `removed_id` |
+| `worker.started` | `worker` (supervisor) | orquestador, vista de actividad | por definir |
+| `worker.stopped` | `worker` (supervisor) | orquestador, vista de actividad | por definir |
+| `worker.scaled` | `worker` (supervisor) | vista de actividad | por definir |
+
+Los eventos de comentarios, vistos, carrusel, backups, etc. se añaden al implementar cada requisito de V2.
+
+## Órdenes y trabajos
+
+Una orden dice qué hay que hacer y tiene un único destinatario: el módulo que sabe hacerla. Las envía el orquestador
+y cada una es un paso de un flujo.
+
+- Nombre y subject: `cliponomicon.jobs.<módulo>.<acción>`. Ej.: `cliponomicon.jobs.media.process`.
+- Mismo formato CloudEvents y mismas reglas de versionado que los eventos.
+- Cada módulo declara sus órdenes en su `public.py`, como clases Pydantic. No hay una lista central en `shared`.
+
+| Orden | La ejecuta | La envía | Campos principales |
+| --- | --- | --- | --- |
+| `jobs.media.process` | `media` | orquestador (flujo de subida) | por definir |
+| `jobs.media.thumbnail.extract` | `media` | orquestador (flujo de cambio de miniatura) | `clip_id`, `at_seconds` |
+| `jobs.media.thumbnail.normalize` | `media` | orquestador (flujo de cambio de miniatura) | `clip_id`, referencia a la imagen subida |
+
+Las órdenes de backups, carrusel, etc. se añaden al implementar cada requisito de V2.
+

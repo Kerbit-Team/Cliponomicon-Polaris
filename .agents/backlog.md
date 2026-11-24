@@ -1,0 +1,345 @@
+# Backlog
+
+Lista única de mejoras, deudas y bugs conocidos del backend. Sustituye al antiguo `TODO.md`.
+
+## Reglas
+
+- Cada elemento tiene un id estable `B-NNN`, que no se reutiliza aunque el elemento se descarte.
+- Formato: `- [ ] B-NNN [ÁREA] título: descripción.`
+  - Áreas: `API`, `AUTH`, `WORKER`, `BACKOFFICE`, `LOGGING`, `INFRA`, `SEC`, `TESTS`, `DOCS`.
+  - Los elementos de Cliponomicon V2 llevan además `[V2 RF-NN]` o `[V2 RNF-NN]`, con el id del documento de requisitos de V2.
+    Este repositorio solo cubre el backend; aquí se apunta únicamente la parte de backend de cada requisito.
+- Los elementos se planifican con el usuario antes de trabajarlos; los planes no se guardan en ficheros.
+- Al terminarlo se marca `[x]` y se deja aquí hasta la siguiente limpieza. Los descartados se marcan `[-]` con el motivo;
+  los sustituidos por V2, `[-] … Sustituido por B-NNN`.
+- Las ideas nuevas se añaden al final de su prioridad con el siguiente id libre.
+
+Siguiente id libre: **B-097**
+
+Requisitos de V2 sin trabajo de backend o sin definir, que no se apuntan aquí: RF-01 (SSO, ya hecho),
+RF-07 (server meshing, de momento solo una idea), RF-10 (página del clip, solo frontend), RNF-05 (OmniPOV, sin definir),
+RNF-08 (tamaño de cards, solo frontend).
+
+## Prioridad alta
+
+V2, bases técnicas (las necesitan muchos otros requisitos):
+
+- [ ] B-064 [INFRA][V2 RNF-12] Configuración persistida: en base de datos, por componente (clave + payload JSON validado por esquema) y editable desde el backoffice. Migrar flags, URLs y límites seleccionados de las variables de entorno: SSO, SMTP, duración de sesión, máximo de reacciones, webhooks, backups y modo demo. Faltan por definir el esquema exacto, los tipos y la validación.
+  - Diseño acordado (decisión 32): secciones Pydantic por módulo con defaults en código, solo cambios en MySQL con historial, y secretos cifrados con `ENCRYPTION_KEY`, de solo escritura en el backoffice.
+  - Principio acordado: todo parámetro funcional u operativo se edita desde el backoffice. En el `.env` solo queda lo de arranque y conexión (`DATABASE_URL`, `NATS_URL`, `REDIS_URL`, `SECRET_KEY`, `ENCRYPTION_KEY`).
+  - Incluir retenciones y topes de los streams de JetStream.
+  - Inventario de variables actuales (`config/settings.py`), para el aviso del changelog. Clasificación propuesta, a revisar al implementar:
+    - Se quedan en el `.env` (arranque, conexión, despliegue):
+      - `DATABASE_URL`, `REDIS_URL`, `NATS_URL` (nueva), `SECRET_KEY`, `ENCRYPTION_KEY` (nueva);
+      - `VIDEO_STORAGE_PATH`, `APP_ROOT_PATH`, `APP_ENV`, `LOG_LEVEL`, `LOG_FORMAT`.
+    - Pasan al backoffice:
+      - `ACCESS_TOKEN_EXPIRE_MINUTES`, `REFRESH_TOKEN_EXPIRE_DAYS`;
+      - `CORS_ALLOWED_ORIGINS`;
+      - `OIDC_*`, con `OIDC_CLIENT_SECRET` cifrado;
+      - `STEAM_WEB_API_KEY`, `STEAM_WEB_API_BASE_URL`, `STEAMGRIDDB_API_KEY`, `STEAMGRIDDB_API_BASE_URL` (claves cifradas);
+      - `MAX_VIDEO_SIZE_BYTES`, `MAX_VIDEO_DURATION_SECONDS`, `MAX_VIDEO_TAGS`, `MAX_VIDEO_REACTIONS_PER_USER`, `VIDEO_ALLOWED_MIME_TYPES`;
+      - `VIDEO_PROCESSING_MAX_ATTEMPTS`, `VIDEO_PROCESSING_JOB_TIMEOUT_SECONDS`;
+      - `BACKOFFICE_API_BASE_URL`, `PUBLIC_CLIP_BASE_URL`, `DISCORD_WEBHOOK_ENABLED`, `DISCORD_WEBHOOK_URL` (URL cifrada).
+    - Desaparecen:
+      - `SUPER_ADMIN_USERNAME`, `SUPER_ADMIN_PASSWORD` (decisión 31);
+      - `VIDEO_PROCESSING_QUEUE_NAME` (RQ);
+      - `APP_NAME`, `APP_VERSION`, `JWT_ALGORITHM`, que pasan a ser constantes del código;
+      - `APP_DEBUG`, que se revisa al implementar.
+- [ ] B-065 [AUTH][V2 RNF-12] Primer superusuario por comando de consola: usuario y contraseña introducidos en la terminal al poner en marcha la instancia. Quitar `SUPER_ADMIN_USERNAME`/`SUPER_ADMIN_PASSWORD` del `.env` y del arranque automático. Diseño acordado (decisión 31):
+  - `app create-superuser`, interactivo o con `--username` y `--password-stdin`;
+  - `app reset-password <usuario>`, que revoca las sesiones;
+  - sin superusuario, la aplicación arranca y avisa.
+- [ ] B-066 [WORKER][V2 RF-08/RNF-07] Worker con varios tipos de trabajo:
+  - Scheduler dentro del orquestador (B-093), con programación cron editable en el backoffice y opción por tarea de «lanzar al iniciar» o «saltar» si se perdió la hora (decisión 21).
+  - Tipos de trabajo (procesar vídeo, backup, carrusel diario) declarados por cada módulo en su `public.py`, sin enum central (decisión 17). Se transportan por JetStream (B-089).
+  - Scheduler para los trabajos periódicos (mecanismo sin decidir).
+  - Permitir N workers: quitar el `container_name` fijo de los compose.
+  - Ampliable a nuevos tipos; el versionado del enum no está acordado.
+- [ ] B-067 [AUTH][V2 RNF-10/RNF-01] Sesiones revocables y «Recuérdame»:
+  - Diseño acordado (decisión 25): sesiones en MySQL (`accounts`), refresh token con id de sesión y rotación con detección de reutilización, access token corto sin estado, listado y cierre de sesiones por usuario.
+  - Refresh tokens persistidos con rotación y revocación por usuario, más logout.
+  - Duración configurable desde el backoffice (B-064); la de referencia es unos 7 días.
+  - Distinguir sesiones con y sin «Recuérdame»; el comportamiento sin la opción y la política de almacenamiento están pendientes.
+  - Lo necesita RNF-01 para revocar las sesiones de las cuentas fusionadas.
+  - «Recuérdame» y entrega de tokens (decisión 30):
+    - duraciones configurables;
+    - refresh token en cookie `httpOnly` por defecto, con modo `body` opcional para dominios distintos;
+    - access token en memoria.
+- [ ] B-068 [SEC][V2 RF-03] ACL:
+  - Reglas en base de datos por usuario, con alcance de instancia, categoría, tag y clip.
+  - Precedencia: la regla de clip gana a la de categoría o tag; entre categoría y tag gana el bloqueo; sin reglas, el clip es público.
+  - El propietario configura las de sus clips; el admin, las de instancia, categoría y tag.
+  - Aplicarlas en listados, detalle, ficheros (`/stream`, `/clip`, `/download`, `/thumbnail`) e interacciones.
+  - Migrar `is_registered_only`.
+  - Faltan por especificar las tablas y los contratos.
+- [ ] B-069 [API][V2 RF-12] Enlaces temporales:
+  - Tabla con código, clip, usuario que concede, ACL propia y caducidad.
+  - La ACL del enlace prevalece sobre la del clip: puede permitir acceso anónimo o exigir registro.
+  - El creador puede listar y revocar sus enlaces.
+  - Código aleatorio corto (~22 caracteres) y validación también en las peticiones de ficheros (decisión 28).
+  - Depende de B-068.
+
+Arquitectura (acordado el 2026-11-16: monolito modular orientado a eventos, con la opción de desacoplar módulos en el futuro;
+el proyecto también sirve para aprender y enseñar arquitectura):
+
+- [ ] B-086 [INFRA] Límites del monolito modular. **Primera prioridad: activar import-linter con la lista de excepciones actual; después, ir arreglando.**
+  - Cada módulo expone `public.py`; desde fuera solo se importa eso. La comunicación asíncrona va por eventos.
+  - `Actor` común en `shared` y dependencia única `get_current_actor`, implementada por `auth` detrás de un puerto.
+  - Fusionar `auth` y `users` en `accounts` (elimina el ciclo `auth ↔ users`), y mover el storage y el transcoder de `shared` al nuevo módulo `media`.
+  - Reorganizar según el mapa de módulos de V2 (`architecture.md` › Ya decididas › (4)): sacar `media`, `catalog` e `interactions` de `videos`, y crear los módulos nuevos a medida que se aborde cada requisito.
+  - Propiedad estricta de tablas: sin joins ni SQL entre tablas de módulos distintos; los datos ajenos se piden a `public.py` o se replican con eventos.
+  - Detalle en `.agents/architecture.md` › Cosas a decidir › Ya decididas.
+  - Pasos para activar el linter (aprobados para hacerse de los primeros):
+    1. Añadir `import-linter` a `requirements/dev.txt`.
+    2. Crear `.importlinter` con estas reglas:
+       - módulos aislados entre sí, salvo su `public.py`;
+       - `shared` no importa módulos;
+       - capas por módulo (`entrypoints` → `application` → `domain`; `infrastructure` implementa los puertos de `domain`);
+       - `domain` sin FastAPI ni SQLAlchemy;
+       - `app/bootstrap` y los `wiring.py` como excepciones permanentes, porque son los que montan las piezas;
+       - `app/workers` como consumidor externo, que solo puede usar `public.py`.
+       Comprobar antes la sintaxis exacta en la documentación de import-linter.
+    3. Recoger lo que hoy incumple como excepciones con comentario `# B-086`: ciclo `auth ↔ users`, `admin` y el worker usando la infraestructura de otros módulos, `shared → videos` y `videos → steam/wiring`.
+    4. Documentar `lint-imports` y cómo funcionan las excepciones en `AGENTS.md` y `.agents/development.md`.
+    5. Verificar: `lint-imports` pasa; un import prohibido nuevo hace que falle (probarlo y deshacerlo); los tests siguen en verde. No se cambia código de la aplicación.
+  - Hacerlas cumplir con **import-linter**. El contrato vive en el repo y se ejecuta en local con `lint-imports`; devops lo integra en Jenkins.
+  - Documentarlas en `.agents/architecture.md`.
+  - Revisar las dependencias cruzadas actuales: `admin` usa la infraestructura de `videos` y `users`, y `videos` usa `steam/wiring`.
+- [ ] B-087 [INFRA] Bus de eventos con outbox transaccional:
+  - Incluye la unidad de trabajo: los repositorios dejan de hacer `commit` por su cuenta y las entidades registran sus eventos, que la unidad de trabajo pasa al outbox al confirmar (decisión 12).
+  - Puerto `EventBus` con adaptador intercambiable.
+  - Envelope común: id, tipo, versión, `occurred_at`, `correlation_id` y payload.
+  - Catálogo de eventos versionado.
+  - Tabla outbox escrita en la misma transacción que el cambio, más un relay que publica en el broker.
+  - Consumidores idempotentes.
+  - Pasan a ser consumidores: auditoría, `worker_events` y notificaciones.
+  - Broker acordado: **NATS JetStream** (ligero, plug and play, sirve para eventos y para colas de trabajo). Redpanda y Kafka se descartaron por consumo de RAM. Un adaptador para Kafka podrá añadirse en el futuro detrás del mismo puerto.
+  - El outbox sirve también para las órdenes de trabajo: el job se escribe en la misma transacción que el vídeo. Así se elimina el 503 y el rollback de la subida cuando la cola no está disponible.
+- [ ] B-096 [INFRA] Soporte de MySQL, MariaDB y PostgreSQL:
+  - Puertos con adaptador por motor: `DatabaseBackupTool` y `DistributedLock`.
+  - Migraciones portables y revisión de colaciones, emoji y JSON.
+  - Tests de integración en los tres motores; devops lo integra en Jenkins.
+  - Mudanza entre motores mediante la exportación neutra de B-081.
+  - Detalle en `architecture.md` › Ya decididas › Motores de base de datos soportados.
+- [ ] B-093 [ARQ] Orquestador central de flujos (cerebro).
+  - Coordina todos los flujos entre módulos: escucha eventos y envía órdenes o trabajos.
+  - Flujos definidos en código; estado de cada flujo en MySQL.
+  - Corre en el rol `worker`, con una sola instancia activa (candado).
+  - Vista de control en el backoffice: outbox, streams, trabajos muertos y flujos en curso.
+  - Depende de B-087 (outbox y bus). Detalle en `architecture.md` › Ya decididas › Orquestación central.
+  - Sustituye a `worker_events`: la actividad del backoffice sale de los flujos y de los eventos `worker.*`. Borrar la tabla cuando la vista nueva funcione (decisión 15).
+- [ ] B-088 [WORKER] Supervisor de workers con autoescalado:
+  - Servicio que consume los trabajos y ajusta el número de instancias de procesamiento según el volumen pendiente.
+  - Límites mínimo y máximo, umbrales y CPU, configurables (B-064).
+  - Plug and play: sin intervención de devops en la máquina del owner.
+  - Puede alojar el scheduler de B-066.
+  - Controles contra la saturación acordados: tope automático según núcleos (ajustable), `max_ack_pending`, `nice` y límite de hilos de FFmpeg. Detalle en `architecture.md` › Ya decididas › (7).
+  - Reglas de escalado, modelo de procesos y apagado ordenado: `architecture.md` › decisión 20.
+  - Escalado acordado: procesos de procesamiento dentro del contenedor del worker, sin socket de Docker. Detrás de un puerto `WorkerScaler`, por si en el futuro se añade otro mecanismo.
+- [ ] B-090 [BACKOFFICE] Backoffice metadata-driven:
+  - Sustituir el router `admin` y el backoffice actual por una SPA genérica que pinta vistas, formularios y acciones a partir de metadatos que expone el backend, al estilo de Mateu.
+  - Cada módulo describiría sus propias vistas de administración.
+  - Diseño pendiente, aparte de la lógica del backend: `.agents/backoffice.md`.
+  - Afecta a B-014–B-016, B-025, B-029–B-033, B-048 y B-056, que habrá que revisar cuando se diseñe.
+- [ ] B-089 [WORKER] Retirar RQ cuanto antes:
+  - Cola de trabajos sobre JetStream detrás de un puerto `JobQueue`: stream en modo work-queue, consumidor durable, redistribución por `ack_wait` si el worker cae, e `in_progress()` para no superar el `ack_wait` en transcodificaciones largas.
+  - Deduplicación con `Nats-Msg-Id`, que sustituye al job id `video-processing-{id}`.
+  - El estado de los trabajos (intentos, último error, muertos) vive en las tablas de pasos del orquestador (B-093); no hay tabla `jobs` ni stream `DEAD` (decisiones 16, 18 y 19). Los reintentos los decide el orquestador.
+  - Corte directo sin compatibilidad con V1 (decisión 22):
+    - no se migran trabajos de RQ;
+    - se elimina la reconciliación de `pending` al arrancar;
+    - el aviso de «terminar procesos y apagar antes de actualizar» lo pone el usuario en el changelog.
+  - Sustituir `/admin/queue/*` por la vista de control del orquestador y adaptar los tests.
+  - Quitar `rq` de las dependencias.
+  - Redis se mantiene como almacenamiento volátil (cachés, progreso, carrusel…) para que los datos efímeros no acaben en MySQL.
+
+Anteriores a V2:
+
+- [-] B-001 [INFRA] CI en GitLab. Fuera del alcance del equipo de backend: la CI/CD la gestiona devops con Jenkins. Backend deja en el repo los comandos y configuraciones (tests, import-linter) para que devops los integre. `.github/` ya está borrado.
+- [ ] B-002 [SEC] `.env.example` sin datos de red: sustituir la IP local de `OIDC_REDIRECT_URI` y `OIDC_ALLOWED_FRONTEND_DOMAINS` por placeholders `example.com` y dejar `OIDC_ENABLED=false`.
+- [ ] B-003 [SEC] Tokens OIDC fuera de la URL: el callback redirige con `access_token` y `refresh_token` en la query string, que queda en el historial y en los logs del proxy. Decidido (decisión 29): código de un solo uso (1 min) canjeable por POST, guardado en la tabla de sesiones. Depende de B-067.
+- [ ] B-004 [API] Validación de categorías: comprobar que `category_ids` existen antes de crear o editar vídeos y devolver `422` con los ids inválidos en vez de fallar por FK.
+- [ ] B-005 [API] Auditoría de importación SteamGridDB: registrar actor, `steam_appid`, `steamgriddb_game_id`, thumbnails encontrados y resultado.
+- [-] B-006 [API] Evento `video.upload.received`. Sustituido por B-087: se define como evento del catálogo, y la correlación va en el `correlation_id` del envelope.
+- [-] B-007 [API] Evento `video.processing.enqueued`. Sustituido por B-087: se define como evento del catálogo, y la correlación va en el `correlation_id` del envelope.
+- [ ] B-008 [API] Contrato de subida bulk: decidir límite por lote, respuesta parcial o todo-o-nada, idempotencia por lote y errores por índice. Ya existen schemas `BulkVideoUpload*` sin endpoint.
+- [x] B-009 [LOGGING] Formato JSON configurable: hecho, `LOG_FORMAT=pretty|json` (verificado el 2026-11-16).
+- [-] B-010 [LOGGING] Correlación request → worker. Sustituido por B-087: se define como evento del catálogo, y la correlación va en el `correlation_id` del envelope.
+- [-] B-011 [WORKER] Evento `video.processing.started`. Sustituido por B-087: se define como evento del catálogo, y la correlación va en el `correlation_id` del envelope.
+- [ ] B-012 [WORKER] Metadatos de FFmpeg/ffprobe en eventos: duration_seconds, width, height, aspect_ratio, variants_count, output_size_bytes.
+- [ ] B-013 [WORKER] Tipos de error normalizados: `ffprobe_failed`, `ffmpeg_failed`, `storage_missing`, `repository_error` y `unknown`, para filtrar en el backoffice.
+- [ ] B-014 [BACKOFFICE] Timeline en el detalle de vídeo: mostrar en orden subida, encolado, processing.started, completed/failed, retry y delete.
+- [ ] B-015 [BACKOFFICE] Filtros de eventos del worker: añadir event_type, date_from/date_to, owner_id y request_id a los actuales level/video_id/job_id.
+- [ ] B-016 [BACKOFFICE] Metadata en auditoría: hacerla expandible en cada entrada, además de actor/action/entity/result.
+
+## Prioridad media
+
+V2, interacciones y funcionalidades con pocas dependencias:
+
+- [ ] B-070 [API][V2 RF-02/RNF-02] Vistos y no vistos:
+  - Tabla usuario-clip con estado y metadatos de visualización: fecha, dispositivo y origen (carrusel, elección directa, búsqueda, enlace externo/Discord, marcado manual…).
+  - Se crea en la primera visualización autenticada y se actualiza en las siguientes; las visitas anónimas no la generan.
+  - El marcado manual conserva la relación.
+  - Endpoints: uno individual y otro masivo (N clips o todos); el estado personal va incluido en el listado.
+  - Decidido (decisión 33):
+    - disparo explícito del frontend al empezar la reproducción;
+    - rutas `POST /videos/{id}/views`, `PUT`/`DELETE /videos/{id}/seen` y `POST /videos/seen`;
+    - campos `seen` y `seen_at` en los listados.
+- [ ] B-071 [API][V2 RF-06.2] Comentarios:
+  - Tabla de comentarios (clip, autor, texto, fecha) con CRUD.
+  - Lineales en V2, con columna `parent` preparada pero sin usar.
+  - Permisos (decisión 34):
+    - el autor edita y borra los suyos;
+    - el propietario del clip y los admins pueden borrar, no editar;
+    - las ediciones se marcan como «editado»;
+    - el borrado es lógico.
+  - Respetar la ACL del clip.
+- [ ] B-072 [API][V2 RNF-06] Sugerencias de tags:
+  - Tabla con quién sugiere, propietario destinatario, clip y tag propuesto.
+  - El propietario acepta o rechaza; en ambos casos se elimina la sugerencia.
+  - Al aceptar se reutiliza el tag por nombre o se crea, comparando sin mayúsculas ni espacios exteriores.
+  - Validación por regex pendiente.
+- [ ] B-073 [API][V2 RF-05] Perfil de clipeador:
+  - Tabla que extiende al usuario y se habilita al subir el primer clip.
+  - Datos: número de clips, categoría estrella (la de más clips, calculada) y clip estrella (lo elige el usuario en su perfil).
+  - Endpoint de listado de clipeadores y de sus clips.
+  - Decidido (decisión 35):
+    - en caso de empate, gana la categoría del clip más reciente;
+    - sin clips, el perfil se oculta y reaparece con el siguiente;
+    - el clip estrella borrado queda vacío.
+- [ ] B-074 [WORKER][V2 RNF-11] Miniatura selectiva:
+  - Elegir el instante (minuto/segundo) en la edición del vídeo; el worker extrae ese frame.
+  - Subir una imagen propia. Hoy no hay endpoint para esto, aunque el documento de V2 lo da por hecho.
+  - Por defecto, el primer frame (hoy se usa el segundo 1).
+  - Decidido (decisión 36):
+    - `at_seconds` con decimales;
+    - `PUT`/`DELETE /videos/{id}/thumbnail`;
+    - imágenes JPEG, PNG o WebP normalizadas por el worker;
+    - instante por defecto configurable, 0 s.
+  - Trabajos nuevos del worker: `jobs.media.thumbnail.extract` y `jobs.media.thumbnail.normalize`, en un flujo del orquestador «cambio de miniatura» (B-093). Eventos `media.thumbnail.updated` y `media.thumbnail.failed`.
+- [ ] B-075 [API][V2 RF-06.1] Reacciones con emoji libre:
+  - El contrato ya admite texto o emoji.
+  - El máximo por usuario y clip pasa a configurarse en el backoffice (B-064).
+  - Revisar si `reaction_type` de 32 caracteres basta para secuencias de emoji compuestas, y la colación de MySQL.
+- [ ] B-076 [API][V2 RNF-03/RF-11] Imágenes de categorías:
+  - Intermediario de búsqueda en SteamGridDB para elegir imágenes concretas y descargarlas al storage, en vez de guardar solo la URL.
+  - Subida de imagen propia para categorías custom. Hoy solo se aceptan URLs; las columnas BLOB existen pero no se rellenan.
+  - Tipos de imagen por concretar.
+- [ ] B-077 [API][V2 RNF-12] Espacio ocupado: tamaño de cada vídeo y espacio total en los endpoints del backoffice.
+- [ ] B-078 [WORKER][V2 RNF-07] Carrusel diario:
+  - Job diario (B-066) que elige 5 clips aleatorios entre los completamente públicos (B-068) y los guarda en caché en Redis.
+  - Endpoint de lectura.
+  - Decidido (decisión 37):
+    - selección completamente aleatoria;
+    - con menos de 5, los que haya;
+    - si se pierde la caché, se recalcula;
+    - al leer, se filtran los que ya no son públicos.
+- [ ] B-079 [API][V2 RNF-09] Discord V2:
+  - Webhooks configurables desde el backoffice por tipo de aviso: nuevos clips públicos y carrusel diario.
+  - Primera tarea: prueba real en Discord con una página Open Graph de ejemplo, para confirmar la reproducción, los límites y los formatos.
+  - `GET /share/{id}` con etiquetas Open Graph y redirección al frontend. El vídeo solo se sirve si el clip es visible para anónimos y tiene la acción «insertar» (decisión 43).
+  - Acción «insertar» en la ACL (B-068).
+  - Avisos limitados a contenido público.
+
+Anteriores a V2:
+
+- [ ] B-017 [API] Auditoría fuera de las rutas admin: crear categoría, importar categoría Steam, editar vídeo, borrar vídeo, retry, requeue y borrar job.
+- [ ] B-018 [API] Errores HTTP unificados: payload con `code`, `detail`, `request_id` y `metadata`.
+- [-] B-019 [AUTH] Enlace entre cuenta local y OIDC. Sustituido por B-082 (fusión de cuentas de V2, RNF-01).
+- [ ] B-020 [API] Trazabilidad de SteamGridDB: guardar `steamgriddb_asset_id`, score y autor de los grids elegidos.
+- [-] B-021 [API] Refrescar thumbnails de SteamGridDB sin recrear la categoría. Sustituido por B-076.
+- [-] B-022 [API] Elección manual de grids antes de importar. Sustituido por B-076.
+- [-] B-023 [API] Imágenes propias en categorías custom. Sustituido por B-076.
+- [ ] B-024 [API] Contadores de reproducciones y descargas, con eventos `video.stream.opened` y `video.download.opened`. Relacionado con B-070, pero distinto: también cuenta las visitas anónimas.
+- [ ] B-025 [API] Categorías y tags en las respuestas admin de list/detail de vídeo.
+- [ ] B-026 [WORKER] Progreso: publicar el progreso aproximado en Redis (`video:processing:{video_id}:progress`) y persistir los puntos de control importantes.
+- [ ] B-027 [WORKER] Número de intento: registrar el intento real de entrega (el contador de JetStream, B-089) y enlazarlo con `video_processing_errors.attempt`.
+- [ ] B-028 [WORKER] Limpieza periódica de huérfanos: archivos huérfanos, salidas temporales y borrados físicos fallidos. Se apoya en el scheduler de B-066.
+- [ ] B-029 [BACKOFFICE] Tarjetas de salud en el dashboard: subidas y fallos de las últimas 24 h, tiempo medio de procesado y cola pendiente.
+- [ ] B-030 [BACKOFFICE] Eventos críticos en el dashboard: los últimos, con acceso directo al vídeo o job.
+- [ ] B-031 [BACKOFFICE] Filtros de vídeos: categoría, tag, propietario, fechas, duración y estado de error.
+- [ ] B-032 [BACKOFFICE] Pantalla de gestión de categorías: source, appid, thumbnails, número de vídeos y acciones de refresco.
+- [ ] B-033 [BACKOFFICE] Raw logs: copiar una línea o el log JSON y filtrar por request_id/job_id/video_id.
+- [x] B-034 [INFRA] Endpoint de diagnóstico de configuración no sensible: hecho, `GET /admin/config` (verificado el 2026-11-16).
+- [ ] B-035 [DOCS] README al día: añadir los endpoints que faltan (o remitir a `.agents/api.md`); `tag_ids` en vez de `tags`; quitar `MAX_BULK_VIDEO_UPLOADS`; documentar `REFRESH_TOKEN_EXPIRE_DAYS`, `OIDC_ADMIN_GROUP`, `MAX_VIDEO_TAGS`, `PUBLIC_CLIP_BASE_URL` y `DISCORD_WEBHOOK_*`; corregir los puertos de dev (`0.0.0.0`) y la activación del venv en Linux; quitar Discord de pendientes.
+- [ ] B-036 [DOCS] CHANGELOG: añadir la 1.2.0 con lo hecho desde la 1.1.0 (OIDC, refresh tokens, backoffice, tags, ordenación, Discord, etc.).
+- [-] B-037 [AUTH] Revocación de refresh tokens. Sustituido por B-067.
+- [ ] B-038 [AUTH] Rol por grupo OIDC: hoy `OIDC_ADMIN_GROUP` solo se aplica al crear la cuenta. Decidido (decisión 44):
+  - opción del backoffice «Cliponomicon» (por defecto, solo al crear) o «el proveedor» (en cada login);
+  - el superusuario nunca baja de rol automáticamente;
+  - bajar de rol revoca las sesiones.
+- [ ] B-039 [INFRA] Versiones de dependencias fijadas: en `requirements/*.txt` (o lockfile) y revisar si `httpx2` sobra en `dev.txt`.
+- [ ] B-040 [INFRA] Entrega de vídeo por Nginx: usar `X-Accel-Redirect` en vez de `FileResponse` desde Uvicorn en producción. Debe respetar las ACL (B-068) y los enlaces temporales (B-069).
+
+## Prioridad baja
+
+V2, las más pesadas o con más decisiones abiertas:
+
+- [ ] B-095 [SEC] Grupos de usuarios como sujeto de las ACL. Hoy no hacen falta. El modelo de reglas (sujeto = tipo + id, decisión 27a) ya lo permite; los grupos se gestionarían como una entidad más, desde la gestión de entidades del backoffice.
+- [ ] B-094 [OBS] Trazas con OpenTelemetry: gráficos de tiempos por paso (API → outbox → NATS → orquestador → worker). Opcional, para no añadir piezas a la instalación del owner por defecto. Parte del `correlationid` ya decidido (decisión 14).
+- [ ] B-080 [WORKER][V2 RF-08] Backups:
+  - Copias de la base de datos y del storage de vídeos separadas, que se puedan reunir para recuperar.
+  - Configuración de destino, frecuencia, máximo de copias y borrado, solo para el owner, desde el backoffice.
+  - Las ejecuta el worker (B-066).
+  - Decidido (decisión 38a):
+    - configuración independiente por tipo;
+    - vídeos incrementales;
+    - lista de destinos (carpetas) en el backoffice, con destino cambiable y copia completa al cambiar;
+    - registro de copias con destino, ruta, checksum y emparejamiento.
+  - Formatos decididos (38b): volcado nativo por motor (puerto `DatabaseBackupTool`), y vídeos como ficheros normales con `manifest.json`.
+  - Restauración (38c): comando `app restore <copia>` (por id o por ruta), con modo mantenimiento, verificación de checksums, migraciones y confirmación. El backoffice solo lista las copias y muestra el comando.
+- [ ] B-081 [API][V2 RF-09] Importación y exportación:
+  - Exportar e importar la base de datos desde el backoffice, eligiendo qué tablas o componentes incluir.
+  - La importación es aditiva por UUID: si coincide se omite y se informa en el resultado.
+  - Los clips sin propietario en destino quedan sin usuario y se muestran como «Anónimo».
+  - El diff interactivo queda para V3.
+  - Formato neutro, independiente del motor, para que sirva también para mudarse de MySQL, MariaDB o PostgreSQL a otro motor (B-096):
+    - JSON Lines comprimido por tabla o componente;
+    - un manifest con la versión del esquema;
+    - sin vídeos dentro.
+  - Componentes, dependencias y reglas de importación decididos (decisión 39).
+- [ ] B-082 [AUTH][V2 RNF-01] Fusión de cuenta local y SSO:
+  - Comparador en el backoffice para elegir la cuenta superviviente, la que se elimina y el valor final de cada campo.
+  - Se conserva el UUID de la elegida y se unifican las relaciones.
+  - Se revocan las sesiones de ambas cuentas (B-067).
+  - La cuenta resultante solo entra por SSO.
+  - Conflictos resueltos (decisión 40):
+    - reasignación de lo propio;
+    - deduplicación de favoritos, vistos y reacciones;
+    - en las ACL, gana el bloqueo;
+    - flujo del orquestador con `accounts.users.merged`.
+- [ ] B-083 [API][V2.1 RF-04] MultiPOV (aplazado a V2.1, a debatir):
+  - Composición persistida: clips, posición en el canvas, y tiempo y audio de cada uno.
+  - El worker genera el vídeo sin audio y guarda las pistas de audio por separado.
+  - Visionado parcial: un error por cada elemento sin permiso.
+  - Pendiente de debatir: si componer exige aprobación de los otros propietarios. Hay una propuesta de partida en `architecture.md` › punto 41.
+- [ ] B-084 [API][V2.1 RNF-04] Modo demo (aplazado a V2.1): flag de instancia que limita funcionalidades. La lista de funcionalidades y RNF-04.1/04.2 están sin definir.
+- [ ] B-091 [API] API asíncrona: pasar rutas, repositorios y sesión a `async` (SQLAlchemy async y un driver de MySQL asíncrono), con tests adaptados. Solo cuando haya un motivo medible (concurrencia, latencia en ficheros o llamadas externas). Hasta entonces la API es síncrona y solo la mensajería es asíncrona.
+- [ ] B-085 [AUTH] SSO genérico: descubrimiento OIDC por `.well-known/openid-configuration` y claim de grupos configurable. Hoy los endpoints por defecto usan rutas de Keycloak. Propuesta técnica, no viene del documento de V2.
+
+Anteriores a V2:
+
+- [ ] B-041 [API] Fórmula de popularidad: hoy `video_popularity_score` es `favorite_count * 3 + favorite_count`. Incluir favoritos, reacciones, reproducciones, descargas y antigüedad.
+- [-] B-042 [API] Puerto de dominio para notificaciones Discord. Sustituido por B-079.
+- [x] B-043 [API] Proveedor HTTP para Discord Webhooks con timeout, logs y errores no bloqueantes: hecho (verificado el 2026-11-16).
+- [x] B-044 [WORKER] Aviso de Discord al quedar `ready`, nunca en `pending`: hecho.
+- [-] B-045 [WORKER] Flag para publicar en Discord vídeos `is_registered_only`. Sustituido por la regla ACL de embed de B-079.
+- [ ] B-046 [WORKER] Sin duplicados de Discord en reintentos: idempotencia por video_id/evento.
+- [-] B-047 [WORKER] Cola separada para notificaciones Discord con reintentos. Sustituido por B-079.
+- [ ] B-048 [BACKOFFICE] Estado de la notificación Discord por vídeo: pendiente, enviada, fallida u omitida por privacidad.
+- [ ] B-049 [TESTS] Tests unitarios de los payloads de eventos operativos y auditoría.
+- [ ] B-050 [TESTS] Tests HTTP que comprueben que las operaciones admin generan los audit entries y worker_events esperados.
+- [ ] B-051 [TESTS] Tests de Discord: comprobar que un fallo del webhook no cambia el estado `ready`. El payload ya tiene tests en `tests/shared/test_discord_webhook.py`.
+- [ ] B-052 [DOCS] Catálogo de event_type: metadata esperada y cómo depurar por request_id/video_id/job_id.
+- [ ] B-053 [DOCS] Playbook de incidencias: Redis caído, fallo de FFmpeg, storage missing, upload 413, SteamGridDB 401/404.
+- [ ] B-054 [API] Ficheros vacíos: `app/bootstrap/{container,extension,routes}.py`, `config/env.py` y `users/application/user_service.py`. Eliminarlos o darles uso.
+- [ ] B-055 [API] `ReactToVideo.set` tiene dos ramas idénticas: simplificar.
+- [ ] B-056 [API] Caso de uso para `admin`: el módulo no tiene `domain/` ni `application/`. Valorar extraer la lógica de las rutas (retry, requeue, edición de usuarios).
+- [ ] B-057 [API] Configuración inyectada: casos de uso como `ReactToVideo` leen `config.settings` directamente; pasarla por constructor. Conviene hacerlo junto con B-064.
+- [ ] B-058 [API] Asociación opcional entre vídeos y juegos de Steam (`steam_games`).
+- [ ] B-059 [API] Subida por chunks, por si los límites actuales de fichero o proxy se quedan cortos.
+- [ ] B-060 [TESTS] Tests de integración de punta a punta con Redis y MySQL reales y el worker ejecutando FFmpeg.
+- [-] B-061 [INFRA] Unificar los compose. Fuera del alcance del backend: el compose final lo monta devops en su pipeline. El backend mantiene solo `docker-compose.dev.yml` para desarrollar.
+- [-] B-062 [AUTH] Logout. Sustituido por B-067.
+- [ ] B-063 [SEC] Revisión de seguridad completa con la persona `security`: subidas, permisos y CORS.
+- [ ] B-092 [INFRA] Retirar los compose de producción: borrar `docker-compose.yml`, `docker-compose-reverse-proxy.yml` y `deploy/nginx/` cuando devops tenga su compose final en la pipeline. Se mantienen como referencia hasta entonces. Es la última tarea; el backend conserva solo `docker-compose.dev.yml`.

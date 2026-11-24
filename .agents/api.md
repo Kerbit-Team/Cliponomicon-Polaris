@@ -1,0 +1,137 @@
+# API: inventario de endpoints
+
+Fuente de verdad: los routers en `app/modules/*/entrypoints/` y la documentación OpenAPI
+generada en `/docs`. Este inventario refleja el código de la rama `develop`.
+
+Niveles de acceso:
+
+- **Público**: sin token.
+- **Opcional**: sin token funciona; con token válido amplía la visibilidad (vídeos `is_registered_only`).
+- **Auth**: cualquier usuario autenticado y activo.
+- **Admin** / **Super admin**: `require_admin` / `require_super_admin` (rango mínimo).
+
+Si la API se sirve con `APP_ROOT_PATH` (p. ej. `/api` detrás de Nginx), todas las rutas cuelgan de ese prefijo.
+
+## General
+
+| Método | Ruta | Acceso | Notas |
+| --- | --- | --- | --- |
+| GET | `/health` | Público | `{"status":"ok"}` |
+| GET | `/version` | Público | `APP_VERSION` |
+
+## Auth (`/auth`)
+
+| Método | Ruta | Acceso | Notas |
+| --- | --- | --- | --- |
+| POST | `/auth/login` | Público | JSON o form `username`/`password`. Devuelve access + refresh token y usuario. Solo cuentas locales. |
+| POST | `/auth/refresh` | Público | `{"refresh_token": ...}` → nuevo par de tokens. |
+| POST | `/auth/register` | Admin | Crea usuario según `can_create_user_with_role`. 409 si el username existe. |
+| GET | `/auth/me` | Auth | Usuario actual. |
+| GET | `/auth/oidc/authorize` | Público | `return_to` opcional. Devuelve `authorization_url` y `state`. 503 si OIDC desactivado. |
+| GET | `/auth/oidc/callback` | Público | Callback del proveedor; redirige 303 al frontend con tokens en query o `error=oidc_login_failed`. |
+| POST | `/auth/oidc/callback` | Público | `{code, state}` → tokens en JSON. |
+
+## Users (`/users`)
+
+| Método | Ruta | Acceso | Notas |
+| --- | --- | --- | --- |
+| GET | `/users` | Admin | Usuarios visibles por rango. |
+| GET | `/users/{user_id}` | Auth | Con permiso (uno mismo o rango inferior). |
+| PATCH | `/users/{user_id}` | Auth | username, display_name, bio, role, is_active (no sobre uno mismo para role/is_active). |
+| PATCH | `/users/{user_id}/password` | Auth | Para uno mismo exige la contraseña actual. 204. |
+| PUT | `/users/{user_id}/avatar` | Auth | Máx. 2 MB. |
+| GET | `/users/{user_id}/avatar` | Auth | |
+| DELETE | `/users/{user_id}/avatar` | Auth | |
+| DELETE | `/users/{user_id}` | Auth | Con permiso; nunca un super_admin. 204. |
+
+## Steam (`/steam`)
+
+| Método | Ruta | Acceso | Notas |
+| --- | --- | --- | --- |
+| GET | `/steam/users/{steam_id_or_vanity}/games` | Público | SteamID64, vanity o URL de perfil. `include_played_free_games`, `language`. Persiste juegos en `steam_games`. |
+
+## Vídeos
+
+| Método | Ruta | Acceso | Notas |
+| --- | --- | --- | --- |
+| POST | `/videos` | Auth | multipart: `file`, `title`, `description?`, `is_registered_only`, `edited`, `source_created_at?`, `category_ids[]`, `tag_ids[]`. Cabecera opcional `Idempotency-Key`. 201 con estado `pending`. |
+| GET | `/videos` | Opcional | Filtros: `title`, `category_ids`, `tag_ids`, `owner_id`, `created_date` / `created_from` / `created_to` (`dd/mm/aaaa`), `edited`, `sort_by` (`created_at`, `source_created_at`, `updated_at`, `title`, `favorite_count`, `duration_seconds`), `sort_direction` (`asc`/`desc`), `limit` 1..100 (20), `offset`. |
+| GET | `/videos/{video_id}` | Opcional | Incluye `is_owner`, `can_edit`, `can_delete`, `is_favorite`, `reactions`. |
+| PATCH | `/videos/{video_id}` | Auth | Propietario, admin o super_admin. |
+| DELETE | `/videos/{video_id}` | Auth | Propietario o super_admin. 204. |
+| GET | `/videos/{video_id}/download` | Opcional | Original como `application/octet-stream`. |
+| GET | `/videos/{video_id}/stream` | Opcional | `variant_type` (`low_h264` por defecto, `original_h264`, `original`). 409 si no está `ready` (salvo `original`). |
+| GET | `/videos/{video_id}/thumbnail` | Opcional | JPEG. |
+| POST | `/videos/{video_id}/processing/retry` | Super admin | Solo vídeos no `ready`. |
+| GET | `/clip/{video_id}` | Opcional | Mejor variante H.264 disponible (enlace para compartir). |
+| GET | `/clip/{video_id}/h264` | Opcional | Siempre `low_h264` (usado en Discord). |
+
+## Categorías (`/category`)
+
+| Método | Ruta | Acceso | Notas |
+| --- | --- | --- | --- |
+| GET | `/category` | Público | Lista; búsqueda por nombre. |
+| POST | `/category` | Admin | Categoría custom con thumbnails opcionales. |
+| PATCH | `/category/{category_id}` | Admin | |
+| DELETE | `/category/{category_id}` | Admin | Elimina también las asignaciones. |
+| GET | `/category/steam/search` | Admin | Búsqueda en SteamGridDB. |
+| GET | `/category/steam/games/{game_id}/grids` | Admin | Grids paginados (`dimensions`, `limit`, `offset`). |
+| POST | `/category/steam/import` | Admin | Por `steam_appid` o `steamgriddb_game_id`, con thumbnails elegidos opcionales. Upsert. |
+
+## Tags (`/tags`)
+
+| Método | Ruta | Acceso | Notas |
+| --- | --- | --- | --- |
+| GET | `/tags` | Público | Filtros `id`, `name`. |
+| GET | `/tags/{tag_id}` | Público | |
+| POST | `/tags` | Auth | |
+| PATCH | `/tags/{tag_id}` | Auth | |
+| DELETE | `/tags/{tag_id}` | Admin | |
+
+## Interacciones (`/interactions`)
+
+| Método | Ruta | Acceso | Notas |
+| --- | --- | --- | --- |
+| POST | `/interactions/videos/{video_id}/favorite` | Auth | 204. |
+| DELETE | `/interactions/videos/{video_id}/favorite` | Auth | 204. |
+| GET | `/interactions/me/video-favorites` | Auth | Paginado. |
+| GET | `/interactions/videos/{video_id}/reactions` | Opcional | Conteos por tipo. |
+| POST | `/interactions/videos/{video_id}/reactions` | Auth | 409 al superar `MAX_VIDEO_REACTIONS_PER_USER`. |
+| DELETE | `/interactions/videos/{video_id}/reactions` | Auth | 204. |
+
+## Admin (`/admin`)
+
+| Método | Ruta | Acceso | Notas |
+| --- | --- | --- | --- |
+| GET | `/admin/dashboard` | Admin | Resumen de vídeos, cola y servicios. |
+| GET | `/admin/config` | Admin | Solo los campos de `SAFE_CONFIG_FIELDS`. |
+| GET | `/admin/videos` | Admin | Filtros `status`, `title`, `owner_id`, `owner`, `visibility` (`public`/`registered`), orden, `limit` (50). |
+| GET | `/admin/videos/{video_id}` | Admin | Detalle operativo (variantes, errores, eventos). |
+| POST | `/admin/videos/{video_id}/processing/retry` | Super admin | Auditado. |
+| DELETE | `/admin/videos/{video_id}` | Super admin | Auditado. |
+| GET | `/admin/worker/events` | Admin | `worker_events` filtrables. |
+| GET | `/admin/worker/logs` | Admin | Vista tipo consola de `worker_events`. |
+| GET | `/admin/queue/jobs` | Admin | Jobs RQ visibles. |
+| POST | `/admin/queue/jobs/{job_id}/requeue` | Super admin | |
+| DELETE | `/admin/queue/jobs/{job_id}` | Super admin | |
+| DELETE | `/admin/queue/failed-jobs` | Super admin | Vacía el registro de fallidos. |
+| GET | `/admin/users` | Admin | Con conteo de vídeos. |
+| GET | `/admin/users/{user_id}` | Admin | |
+| PATCH | `/admin/users/{user_id}` | Super admin | |
+| GET | `/admin/audit` | Admin | `admin_audit_entries`. |
+
+## Errores habituales
+
+| Código | Cuándo |
+| --- | --- |
+| 400 | Payload inválido, MIME no permitido, `Idempotency-Key` vacía, `state` OIDC inválido o dominio de retorno no permitido. |
+| 401 | Falta token, token inválido/caducado, usuario inexistente o inactivo (en rutas protegidas). |
+| 403 | Sin permiso; usuario inactivo en login. |
+| 404 | Recurso inexistente o fichero no disponible. |
+| 409 | Conflicto de idempotencia, límite de reacciones, username duplicado, vídeo no `ready`. |
+| 413 | Vídeo o avatar demasiado grande (`detail` incluye tamaño y límite en vídeos). |
+| 422 | Validación de FastAPI/Pydantic, `sort_by`/`sort_direction` inválidos. |
+| 503 | Cola de procesado no disponible al subir; OIDC desactivado o mal configurado. |
+
+Los errores se devuelven con el formato estándar de FastAPI (`{"detail": ...}`); no hay aún un payload
+unificado con `code`/`request_id` (backlog B-018).

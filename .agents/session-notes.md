@@ -1,0 +1,63 @@
+# Notas de sesión y estado
+
+Memoria de continuidad entre sesiones de trabajo. Añadir entradas nuevas arriba.
+Aquí va el historial; el trabajo pendiente vive en `.agents/backlog.md`.
+No incluir datos privados (IPs, hostnames, dominios internos, credenciales).
+
+## 2026-11-16 a 2026-11-24: decisiones de arquitectura de V2
+
+- Se repasaron uno a uno los puntos de «Cosas a decidir» de `.agents/architecture.md` (1–44). Todos están decididos salvo:
+  - 41 (MultiPOV) y 42 (modo demo), aplazados a V2.1;
+  - el diseño del backoffice, que se separó a `.agents/backoffice.md` (incluye el antiguo punto 45).
+- Decisiones de alcance amplio:
+  - Imagen única con roles `api` y `worker`.
+  - Orquestador central (cerebro) que coordina todos los flujos (B-093).
+  - Outbox común con relay único por candado.
+  - Unidad de trabajo: los repositorios dejan de hacer `commit`.
+  - Eventos y órdenes en CloudEvents.
+  - Estado de los trabajos en las tablas del orquestador; sin tabla `jobs` ni stream `DEAD`.
+  - Redis solo para lo reconstruible, con planes B si cae.
+  - Sesiones en MySQL con rotación del refresh token, entregado en cookie `httpOnly` por defecto.
+  - Toda la configuración funcional en el backoffice, sin redundancia con el `.env`.
+  - Soporte de MySQL, MariaDB y PostgreSQL (B-096), con exportación neutra para mudarse de motor.
+  - Corte directo sin compatibilidad con V1 (RQ, variables de entorno antiguas).
+- Documentos nuevos: `.agents/events.md` (catálogo de eventos y órdenes) y `.agents/backoffice.md`.
+- Backlog: nuevos B-092 a B-096. Siguiente id libre: B-097.
+- Avisos que el usuario pondrá en el changelog de V2:
+  - terminar todos los procesos y apagar antes de actualizar (decisión 22);
+  - guardar los valores actuales del `.env` para meterlos a mano en el backoffice (decisión 32c; inventario en B-064).
+- Sigue pendiente el commit de la documentación (solo cuando el usuario lo pida).
+
+### Siguientes pasos sugeridos
+
+- B-086: activar import-linter con la lista de excepciones. Es la primera prioridad y sus pasos ya están aprobados en el backlog.
+- Diseñar el backoffice en `.agents/backoffice.md`.
+
+## 2026-11-16: migración de repositorio, documentación y proceso de planificación
+
+- El proyecto se movió de GitHub al repositorio GitLab `cliponomicon/polaris`; `origin` apunta allí.
+  Ramas `main` y `develop` subidas. Se trabaja sobre `develop`.
+- Se leyó el código completo y se creó la documentación de agentes. El punto de entrada es `AGENTS.md`
+  y el resto vive en `.agents/`: arquitectura, API, desarrollo, personas y backlog.
+  Es genérica para cualquier LLM y no tiene ficheros propios de ningún proveedor.
+- `TODO.md` se migró a `.agents/backlog.md` con ids `B-NNN`, junto con los hallazgos de esta sesión:
+  CI obsoleta, datos de red en `.env.example`, tokens OIDC en la URL, desfase del README, etc.
+  Se marcaron como hechos los elementos ya implementados (JSON logging, `/admin/config` y Discord).
+- Proceso acordado: el trabajo sale del backlog y se planifica en la conversación con la persona
+  `architect`. Se implementa tras la aprobación del usuario. No se guardan planes ni decisiones en ficheros.
+  Todo es local, sin issues de GitLab y sin agrupar por versión.
+- Se incorporó al backlog la parte de backend de los requisitos de Cliponomicon V2 (B-064 a B-085).
+  También se marcaron como sustituidas las mejoras antiguas que V2 deja obsoletas.
+- Dirección acordada:
+  - Monolito modular orientado a eventos, con outbox y bus detrás de un puerto, que permita desacoplar módulos en el futuro.
+  - Objetivo de aprendizaje y divulgación de arquitectura.
+  - Cada owner despliega su instancia (plug and play).
+  - Broker: NATS JetStream. RQ se retira cuanto antes (B-089).
+  - Supervisor de workers con autoescalado mediante procesos dentro del contenedor.
+  - El bus de eventos entra en el bloque de bases, junto al worker con varios tipos de trabajo (B-066, B-086 a B-089).
+- Tests: 187 `unit or http` en verde (Python 3.12).
+- Pendiente: hacer commit de `AGENTS.md`, `.agents/`, el borrado de `TODO.md` y el cambio en `.dockerignore`.
+
+### Siguientes pasos sugeridos
+
+- Primeros candidatos: B-001 (CI GitLab), B-002 (`.env.example`), B-003 (tokens OIDC), B-035 (README).
