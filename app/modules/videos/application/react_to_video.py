@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from app.modules.users.domain.user import User
+from app.modules.accounts.domain.user import User
 from app.modules.videos.application.errors import (
     VideoNotFoundError,
     VideoPermissionError,

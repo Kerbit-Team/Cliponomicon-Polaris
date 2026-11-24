@@ -1,6 +1,6 @@
 import pytest
 
-from app.modules.auth.wiring import get_current_user
+from app.modules.accounts.wiring import get_current_user
 from app.modules.steam.application.store_steam_game import StoreSteamGame
 from app.modules.steam.wiring import (
     get_steam_client,

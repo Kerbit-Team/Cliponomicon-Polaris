@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 import pytest
 from uuid import uuid4
 
-from app.modules.auth.wiring import get_current_user, get_optional_current_user
+from app.modules.accounts.wiring import get_current_user, get_optional_current_user
 from app.modules.videos.application.errors import VideoFileTooLargeError
 from app.modules.videos.wiring import (
     get_video_category_repository,

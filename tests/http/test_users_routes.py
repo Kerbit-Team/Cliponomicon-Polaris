@@ -1,8 +1,8 @@
 import pytest
 
-from app.modules.auth.wiring import get_current_user, get_password_hasher, require_admin
-from app.modules.users.domain.user import UserRole
-from app.modules.users.wiring import get_user_repository
+from app.modules.accounts.wiring import get_current_user, get_password_hasher, require_admin
+from app.modules.accounts.domain.user import UserRole
+from app.modules.accounts.wiring import get_user_repository
 
 
 @pytest.mark.http

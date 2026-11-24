@@ -3,9 +3,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
-from app.modules.auth.wiring import require_admin
+from app.modules.accounts.wiring import require_admin
 from app.modules.steam.wiring import get_steamgriddb_client
-from app.modules.users.domain.user import User
+from app.modules.accounts.domain.user import User
 from app.modules.videos.domain.ports import VideoCategoryRepository
 from app.modules.videos.domain.video import VideoCategoryCreate, VideoCategorySource
 from app.modules.videos.entrypoints.schemas import (

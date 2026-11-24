@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.modules.users.domain.user import AuthProvider, UserRole
+from app.modules.accounts.domain.user import AuthProvider, UserRole
 from app.modules.videos.domain.video import VideoProcessingStatus
 
 

@@ -5,9 +5,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.requests import Request
 
 from app.modules.admin.entrypoints.routes import router as admin_router
-from app.modules.auth.entrypoints.routes import router as auth_router
+from app.modules.accounts.entrypoints.auth_routes import router as auth_router
 from app.modules.steam.entrypoints.routes import router as steam_router
-from app.modules.users.entrypoints.routes import router as users_router
+from app.modules.accounts.entrypoints.user_routes import router as users_router
 from app.modules.videos.entrypoints.catalog_routes import router as catalog_router
 from app.modules.videos.entrypoints.interactions_routes import router as interactions_router
 from app.modules.videos.entrypoints.routes import router as videos_router

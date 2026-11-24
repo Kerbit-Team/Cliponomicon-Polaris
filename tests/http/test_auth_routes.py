@@ -2,23 +2,23 @@ from dataclasses import dataclass
 
 import pytest
 
-from app.modules.auth.application.login import (
+from app.modules.accounts.application.login import (
     InactiveUserError,
     InvalidCredentialsError,
     LoginResult,
 )
-from app.modules.auth.application.oidc_login import OidcAuthenticationError, OidcLoginCommand
-from app.modules.auth.application.register import (
+from app.modules.accounts.application.oidc_login import OidcAuthenticationError, OidcLoginCommand
+from app.modules.accounts.application.register import (
     PublicUser,
     UsernameAlreadyExistsError,
 )
-from app.modules.auth.entrypoints.routes import get_current_user, get_login_user
-from app.modules.auth.entrypoints.routes import get_register_user, require_admin
-from app.modules.auth.infrastructure.jwt_service import JwtService
-from app.modules.auth.wiring import get_jwt_service
-from app.modules.auth.wiring import get_oidc_login
-from app.modules.users.domain.user import UserRole
-from app.modules.users.wiring import get_user_repository
+from app.modules.accounts.entrypoints.auth_routes import get_current_user, get_login_user
+from app.modules.accounts.entrypoints.auth_routes import get_register_user, require_admin
+from app.modules.accounts.infrastructure.jwt_service import JwtService
+from app.modules.accounts.wiring import get_jwt_service
+from app.modules.accounts.wiring import get_oidc_login
+from app.modules.accounts.domain.user import UserRole
+from app.modules.accounts.wiring import get_user_repository
 from config.settings import settings
 
 

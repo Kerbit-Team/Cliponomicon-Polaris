@@ -3,7 +3,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.modules.users.domain.user import UserRole
+from app.modules.accounts.domain.user import UserRole
 from app.modules.videos.domain.video import (
     Video,
     VideoOwner,

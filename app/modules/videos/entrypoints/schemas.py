@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.modules.users.domain.user import User
+from app.modules.accounts.domain.user import User
 from app.modules.videos.domain.ports import VideoListResult
 from app.modules.videos.domain.video import (
     Video,

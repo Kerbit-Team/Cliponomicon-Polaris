@@ -7,7 +7,7 @@ from uuid import UUID
 from uuid import uuid4
 
 from app.modules.steam.domain.steam_game import SteamGame, SteamGameCreate
-from app.modules.users.domain.user import User, UserCreate, UserRole
+from app.modules.accounts.domain.user import User, UserCreate, UserRole
 from app.modules.videos.domain.ports import VideoListFilters, VideoListResult
 from app.modules.videos.domain.video import (
     Video,

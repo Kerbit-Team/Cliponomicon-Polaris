@@ -12,7 +12,7 @@ configuración, logs, y antes de publicar cambios de infraestructura.
 
 ## Contexto a leer
 
-`app/modules/auth/`, `app/modules/users/domain/user.py`, `app/modules/videos/domain/video.py`,
+`app/modules/accounts/`, `app/modules/accounts/domain/user.py`, `app/modules/videos/domain/video.py`,
 `app/shared/infrastructure/logging.py`, `config/settings.py`, `.env.example`, compose y `deploy/nginx/`.
 
 ## Responsabilidades

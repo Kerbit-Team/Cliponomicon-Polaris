@@ -33,6 +33,14 @@ No incluir datos privados (IPs, hostnames, dominios internos, credenciales).
   - 27 `__init__.py` vacíos añadidos en `app/`, porque sin ellos import-linter no veía las carpetas;
   - `lint-imports` pasa, un import prohibido de prueba lo hace fallar, y 187 tests en verde.
   - Pendiente de commit.
+- Fase 0, paso 0.3 hecho:
+  - `auth` y `users` unidos en `app/modules/accounts/` con `git mv`; las rutas pasan a `auth_routes.py`/`user_routes.py` y los schemas a `auth_schemas.py`/`user_schemas.py`;
+  - `users/application/user_service.py` (vacío) borrado;
+  - `get_user_repository` vive ahora en `accounts/wiring.py`;
+  - tests en `tests/accounts/`.
+  - Comprobado: 63 rutas idénticas a las de antes, 187 tests en verde y `lint-imports` con 58 excepciones, ninguna nueva.
+  - La documentación de fondo (diagramas, `api.md`) se pone al día en el 0.8.
+  - Pendiente de commit.
 
 ### Siguientes pasos sugeridos
 

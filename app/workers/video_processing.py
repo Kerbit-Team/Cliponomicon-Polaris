@@ -10,7 +10,7 @@ from app.modules.videos.domain.ports import VideoProcessingQueue, VideoRepositor
 from app.modules.videos.domain.video import VideoProcessingStatus
 from app.modules.videos.infrastructure.queue import RqVideoProcessingQueue
 from app.modules.videos.infrastructure.repository import SqlAlchemyVideoRepository
-from app.modules.users.infrastructure.models import UserModel
+from app.modules.accounts.infrastructure.models import UserModel
 from app.shared.infrastructure.db.session import SessionLocal
 from app.shared.infrastructure.jaimito_logging import JaimitoWorkerLogger
 from app.shared.infrastructure.logging import (

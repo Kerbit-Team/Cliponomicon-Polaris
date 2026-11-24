@@ -24,10 +24,10 @@ from app.modules.admin.wiring import (
     get_admin_queue_inspector,
     get_admin_read_model,
 )
-from app.modules.auth.wiring import require_admin, require_super_admin
-from app.modules.users.domain.ports import UserRepository
-from app.modules.users.domain.user import User, UserRole, can_create_user_with_role, can_manage_user
-from app.modules.users.wiring import get_user_repository
+from app.modules.accounts.wiring import require_admin, require_super_admin
+from app.modules.accounts.domain.ports import UserRepository
+from app.modules.accounts.domain.user import User, UserRole, can_create_user_with_role, can_manage_user
+from app.modules.accounts.wiring import get_user_repository
 from app.modules.videos.application.delete_video import DeleteVideo
 from app.modules.videos.application.errors import VideoNotFoundError, VideoPermissionError
 from app.modules.videos.domain.ports import (

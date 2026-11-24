@@ -1,9 +1,9 @@
 
 from sqlalchemy import select
 
-from app.modules.auth.application.password_hasher import PasswordHasher
-from app.modules.users.domain.user import UserRole
-from app.modules.users.infrastructure.models import UserModel
+from app.modules.accounts.application.password_hasher import PasswordHasher
+from app.modules.accounts.domain.user import UserRole
+from app.modules.accounts.infrastructure.models import UserModel
 from app.shared.infrastructure.db.session import SessionLocal
 from app.shared.infrastructure.logging import configure_logging, get_logger
 from config.settings import settings

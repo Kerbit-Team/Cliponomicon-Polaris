@@ -24,8 +24,9 @@ app/
     seed_super_admin.py      Crea el super_admin inicial si no existe
     container.py, extension.py, routes.py   (vacíos)
   modules/
-    auth/      application (login, register, oidc_login, password_hasher), infrastructure (jwt, keycloak)
-    users/     domain (User, roles, permisos), entrypoints (CRUD, avatar, password), infrastructure
+    accounts/  (antes auth + users) domain (User, roles, permisos), application (login, register,
+               oidc_login, password_hasher), entrypoints (auth_routes: /auth/*, user_routes: /users/*),
+               infrastructure (jwt, keycloak, modelo, mapper, repositorio)
     videos/    domain, application (casos de uso), entrypoints (videos, category, tags, interactions)
     steam/     domain (SteamGame), application (upsert), entrypoints (juegos públicos de un perfil)
     admin/     entrypoints + infrastructure (read model, eventos/auditoría, inspector de cola RQ)
@@ -61,7 +62,7 @@ Desviaciones a tener en cuenta:
   `AdminEventRecorder` y `AdminQueueInspector` de `infrastructure/`, y en algunos casos los
   casos de uso/puertos de `videos` y `users`.
 - Algunas rutas resuelven lógica que podría ser caso de uso (idempotencia y rollback de subida en
-  `videos/entrypoints/routes.py`, refresh token en `auth/entrypoints/routes.py`).
+  `videos/entrypoints/routes.py`, refresh token en `accounts/entrypoints/auth_routes.py`).
 - `steam` es usado desde `videos/entrypoints/catalog_routes.py` (SteamGridDB) vía `steam/wiring.py`.
 - `ReactToVideo` y otros leen `config.settings` directamente en lugar de recibir la configuración.
 
@@ -71,7 +72,7 @@ Desviaciones a tener en cuenta:
   - Access token: `sub`, `username`, `role`, `type=access`, caduca a `ACCESS_TOKEN_EXPIRE_MINUTES` (15).
   - Refresh token: `sub`, `type=refresh`, caduca a `REFRESH_TOKEN_EXPIRE_DAYS` (7). Sin estado en servidor:
     no hay revocación ni rotación con lista negra.
-- `get_current_user` / `get_optional_current_user` (`auth/wiring.py`) decodifican, cargan el usuario y
+- `get_current_user` / `get_optional_current_user` (`accounts/wiring.py`) decodifican, cargan el usuario y
   rechazan inexistentes o inactivos. Rellenan el contexto de logging y `request.state.authenticated_user`.
 - `require_admin` / `require_super_admin` = `require_role_at_least(role)`.
 - Roles con rango: `user`(1) < `admin`(2) < `super_admin`(3).
@@ -608,7 +609,7 @@ Se cambia la organización del código, pero no el comportamiento ni las URLs.
 
 1. **0.1** ✅ (2026-11-24) Fijar las versiones de `requirements/*.txt` con las que funcionan hoy. Se comprueba instalando desde cero y pasando los tests.
 2. **0.2** ✅ (2026-11-24) Activar import-linter (B-086), con los pasos aprobados en el backlog. No cambia código de la aplicación.
-3. **0.3** Crear `accounts` uniendo `auth` y `users`, lo que elimina el ciclo. Las rutas `/auth/*` y `/users/*` no cambian.
+3. **0.3** ✅ (2026-11-24) Crear `accounts` uniendo `auth` y `users`, lo que elimina el ciclo. Las rutas `/auth/*` y `/users/*` no cambian.
 4. **0.4** Sacar `catalog` (categorías y tags) e `interactions` (favoritos y reacciones) de `videos`.
    - Las tablas no cambian de nombre.
    - Los joins entre tablas de módulos distintos se apuntan como hallazgos y se corrigen poco a poco.
@@ -852,7 +853,7 @@ Decisiones abiertas para el cambio de arquitectura y para V2. Al cerrar una, se 
     - Claves: `cliponomicon:<módulo>:<qué>:<id>`. Cada módulo solo toca sus claves.
     - Toda clave lleva TTL obligatorio.
 25. ~~Sesiones y refresh tokens.~~ Decidido:
-    - Hoy el refresh token es un JWT sin estado (`auth/infrastructure/jwt_service.py`) que no se puede revocar.
+    - Hoy el refresh token es un JWT sin estado (`accounts/infrastructure/jwt_service.py`) que no se puede revocar.
     - Sesiones en MySQL, en una tabla de `accounts`: usuario, dispositivo/user agent, creación, último uso, caducidad y revocación.
     - El refresh token lleva el id de su sesión; al renovar se comprueba en la tabla que la sesión sigue abierta.
     - Rotación:

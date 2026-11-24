@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import date
 from uuid import UUID
 
-from app.modules.users.domain.user import User
+from app.modules.accounts.domain.user import User
 from app.modules.videos.domain.ports import (
     VIDEO_LIST_DEFAULT_SORT_BY,
     VIDEO_LIST_DEFAULT_SORT_DIRECTION,

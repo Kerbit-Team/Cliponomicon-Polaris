@@ -16,7 +16,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.shared.infrastructure.db.base import Base
-from app.modules.users.infrastructure.models import UserModel
+from app.modules.accounts.infrastructure.models import UserModel
 
 
 class VideoModel(Base):

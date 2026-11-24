@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from app.modules.users.domain.user import User
+from app.modules.accounts.domain.user import User
 from app.modules.videos.application.errors import VideoNotFoundError, VideoPermissionError
 from app.modules.videos.domain.ports import VideoListResult, VideoRepository
 from app.modules.videos.domain.video import can_favorite_or_react_to_video

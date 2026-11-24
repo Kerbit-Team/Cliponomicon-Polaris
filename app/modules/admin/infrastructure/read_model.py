@@ -23,7 +23,7 @@ from app.modules.admin.infrastructure.models import (
     AdminAuditEntryModel,
     WorkerEventModel,
 )
-from app.modules.users.infrastructure.models import UserModel
+from app.modules.accounts.infrastructure.models import UserModel
 from app.modules.videos.domain.ports import VIDEO_LIST_DEFAULT_SORT_BY
 from app.modules.videos.domain.video import VideoProcessingStatus
 from app.modules.videos.infrastructure.models import (

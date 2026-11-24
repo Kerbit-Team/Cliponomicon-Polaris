@@ -18,7 +18,7 @@ from app.modules.admin.wiring import (
     get_admin_queue_inspector,
     get_admin_read_model,
 )
-from app.modules.auth.wiring import get_current_user, require_admin, require_super_admin
+from app.modules.accounts.wiring import get_current_user, require_admin, require_super_admin
 from app.modules.videos.domain.video import VideoProcessingStatus
 from app.modules.videos.wiring import (
     get_video_processing_queue,

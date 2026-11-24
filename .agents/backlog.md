@@ -93,7 +93,8 @@ el proyecto también sirve para aprender y enseñar arquitectura):
     - 9 normas y 72 excepciones en `.importlinter`;
     - se añadieron los `__init__.py` que faltaban en `app/`;
     - las capas quedaron `entrypoints` → `wiring` → `infrastructure` → `application` → `domain`, más una norma aparte para que `entrypoints` no use `infrastructure`.
-    - Queda ir reduciendo excepciones en los pasos 0.3–0.7.
+    - ✅ 0.3 (2026-11-24): `auth` + `users` → `accounts`; ciclo eliminado; excepciones de 72 a 58.
+    - Queda ir reduciendo excepciones en los pasos 0.4–0.7.
   - Pasos para activar el linter (aprobados para hacerse de los primeros):
     1. Añadir `import-linter` a `requirements/dev.txt`.
     2. Crear `.importlinter` con estas reglas:

@@ -18,12 +18,12 @@ from fastapi import (
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse, JSONResponse
 
-from app.modules.auth.wiring import (
+from app.modules.accounts.wiring import (
     get_current_user,
     get_optional_current_user,
     require_super_admin,
 )
-from app.modules.users.domain.user import User
+from app.modules.accounts.domain.user import User
 from app.modules.videos.application.delete_video import DeleteVideo
 from app.modules.videos.application.errors import (
     VideoDurationTooLongError,

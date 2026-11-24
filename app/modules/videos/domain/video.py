@@ -3,7 +3,7 @@ from datetime import datetime
 from enum import Enum
 from uuid import UUID
 
-from app.modules.users.domain.user import User, UserRole
+from app.modules.accounts.domain.user import User, UserRole
 
 
 class VideoAspectRatio(str, Enum):

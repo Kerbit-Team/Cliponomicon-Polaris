@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.modules.users.domain.user import UserRole
+from app.modules.accounts.domain.user import UserRole
 from app.modules.videos.application.delete_video import DeleteVideo
 from app.modules.videos.application.errors import (
     VideoPermissionError,

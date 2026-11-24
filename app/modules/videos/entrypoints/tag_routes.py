@@ -2,8 +2,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
-from app.modules.auth.wiring import get_current_user, require_admin
-from app.modules.users.domain.user import User
+from app.modules.accounts.wiring import get_current_user, require_admin
+from app.modules.accounts.domain.user import User
 from app.modules.videos.domain.ports import VideoTagRepository
 from app.modules.videos.domain.video import VideoTagCreate
 from app.modules.videos.entrypoints.schemas import (

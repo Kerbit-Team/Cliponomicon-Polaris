@@ -6,7 +6,7 @@ from app.modules.admin.infrastructure.models import (
     AdminAuditEntryModel,
     WorkerEventModel,
 )
-from app.modules.users.domain.user import User
+from app.modules.accounts.domain.user import User
 from app.shared.infrastructure.logging import get_logger
 
 
