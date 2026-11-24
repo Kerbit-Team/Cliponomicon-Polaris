@@ -592,6 +592,62 @@ sequenceDiagram
     API-->>UI: datos (TanStack Query)
 ```
 
+## Plan de fases hacia V2
+
+Aprobado el 2026-11-24. Las fases del backoffice están en `.agents/backoffice.md` › Fases.
+
+Reglas para cada paso:
+- los tests siguen en verde;
+- `lint-imports` pasa y su lista de excepciones solo se reduce;
+- se revisa con la persona `reviewer`;
+- los commits los hace el usuario.
+
+### Fase 0: ordenar la casa
+
+Se cambia la organización del código, pero no el comportamiento ni las URLs.
+
+1. **0.1** Fijar las versiones de `requirements/*.txt` con las que funcionan hoy. Se comprueba instalando desde cero y pasando los tests.
+2. **0.2** Activar import-linter (B-086), con los pasos aprobados en el backlog. No cambia código de la aplicación.
+3. **0.3** Crear `accounts` uniendo `auth` y `users`, lo que elimina el ciclo. Las rutas `/auth/*` y `/users/*` no cambian.
+4. **0.4** Sacar `catalog` (categorías y tags) e `interactions` (favoritos y reacciones) de `videos`.
+   - Las tablas no cambian de nombre.
+   - Los joins entre tablas de módulos distintos se apuntan como hallazgos y se corrigen poco a poco.
+5. **0.5** Crear `media`, con el almacenamiento y FFmpeg (que salen de `shared`), las rutas de ficheros y el procesado. `shared` deja de depender de `videos`.
+6. **0.6** `Actor` y `get_current_actor` en `shared`, implementados por `accounts` detrás de un puerto. Las respuestas 401 y 403 no cambian.
+7. **0.7** Unidad de trabajo: los repositorios dejan de hacer `commit`.
+   - Se hace módulo a módulo.
+   - Incluye tests de que un fallo a mitad no deja nada guardado.
+8. **0.8** Actualizar la documentación: `architecture.md`, `api.md`, `AGENTS.md` y `session-notes.md`.
+
+Fuera de la fase 0: `admin` y el backoffice actual, los módulos nuevos vacíos, las funciones nuevas y Mateu.
+
+### Fase 1: cimientos de V2
+
+Por orden de dependencia:
+
+1. **1.1** El comando `app`, con `generate-key`, `create-superuser` y `reset-password` (B-065).
+2. **1.2** Base del backoffice nuevo con Mateu (B-090). Ver `backoffice.md` › Fases.
+3. **1.3** Configuración persistida (B-064): módulo `settings` y secretos cifrados. Se quitan las variables del `.env`. Es la primera pantalla del backoffice nuevo.
+4. **1.4** Puerto `DistributedLock`, de momento solo con el adaptador de MySQL (B-096).
+5. **1.5** NATS, bus, outbox y relay, `processed_messages` y correlación (B-087).
+6. **1.6** Orquestador y scheduler (B-093 y B-066): flujos, pasos, reintentos y muertos.
+7. **1.7** Supervisor (B-088).
+8. **1.8** Procesado de vídeo en el orquestador y retirada de RQ (B-089).
+9. **1.9** Sesiones y tokens (B-067 y B-003): tabla de sesiones, rotación, cookie y código OIDC de un solo uso.
+10. **1.10** Retirar el router `admin` y el backoffice viejo, cuando el nuevo cubra lo que hacían.
+
+### Fase 2: funcionalidades de V2
+
+Primero, la ACL (B-068), porque casi todo depende de ella. Después:
+- enlaces temporales;
+- vistos, comentarios y miniatura;
+- clipeadores, carrusel y Discord;
+- backups, importación y exportación;
+- fusión de cuentas;
+- el resto de motores (B-096).
+
+El orden fino se decide al llegar. MultiPOV y el modo demo quedan para V2.1.
+
 ## Cosas a decidir
 
 Decisiones abiertas para el cambio de arquitectura y para V2. Al cerrar una, se anota aquí la decisión

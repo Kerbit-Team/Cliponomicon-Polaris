@@ -30,8 +30,9 @@ No incluir datos privados (IPs, hostnames, dominios internos, credenciales).
 
 ### Siguientes pasos sugeridos
 
-- B-086: activar import-linter con la lista de excepciones. Es la primera prioridad y sus pasos ya están aprobados en el backlog.
-- Diseñar el backoffice en `.agents/backoffice.md`.
+- El plan de fases (0, 1 y 2) está aprobado en `architecture.md` › Plan de fases hacia V2.
+- El usuario dará la señal para empezar la fase 0 (sin Mateu), por el paso 0.1 (fijar versiones).
+- El backoffice va con Mateu, solo para administración pero con las funciones comunes. Sus fases están en `.agents/backoffice.md`.
 
 ## 2026-11-16: migración de repositorio, documentación y proceso de planificación
 

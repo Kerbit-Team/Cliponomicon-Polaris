@@ -139,7 +139,9 @@ el proyecto también sirve para aprender y enseñar arquitectura):
 - [ ] B-090 [BACKOFFICE] Backoffice metadata-driven:
   - Sustituir el router `admin` y el backoffice actual por una SPA genérica que pinta vistas, formularios y acciones a partir de metadatos que expone el backend, al estilo de Mateu.
   - Cada módulo describiría sus propias vistas de administración.
-  - Diseño pendiente, aparte de la lógica del backend: `.agents/backoffice.md`.
+  - Framework: Mateu, construido por el equipo de backend. Es solo para administración, pero incluye también las funciones comunes, para que un admin lo pueda usar y comprobar todo sin el frontend.
+  - Empezar con una prueba de concepto del servidor Python de Mateu.
+  - Diseño aparte de la lógica del backend: `.agents/backoffice.md`.
   - Afecta a B-014–B-016, B-025, B-029–B-033, B-048 y B-056, que habrá que revisar cuando se diseñe.
 - [ ] B-089 [WORKER] Retirar RQ cuanto antes:
   - Cola de trabajos sobre JetStream detrás de un puerto `JobQueue`: stream en modo work-queue, consumidor durable, redistribución por `ack_wait` si el worker cae, e `in_progress()` para no superar el `ack_wait` en transcodificaciones largas.
