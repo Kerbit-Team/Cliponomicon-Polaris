@@ -12,6 +12,22 @@ Niveles de acceso:
 
 Si la API se sirve con `APP_ROOT_PATH` (p. ej. `/api` detrás de Nginx), todas las rutas cuelgan de ese prefijo.
 
+## Módulo dueño de cada grupo de rutas
+
+| Rutas | Módulo | Fichero |
+| --- | --- | --- |
+| `/auth/*` | `accounts` | `accounts/entrypoints/auth_routes.py` |
+| `/users/*` | `accounts` | `accounts/entrypoints/user_routes.py` |
+| `/steam/*` | `steam` | `steam/entrypoints/routes.py` |
+| `/videos` (listar, subir), `/videos/{id}` (ver, editar, borrar) | `videos` | `videos/entrypoints/routes.py` |
+| `/videos/{id}/download`, `/stream`, `/thumbnail`, `/processing/retry`; `/clip/*` | `media` | `media/entrypoints/routes.py` |
+| `/category/*` | `catalog` | `catalog/entrypoints/catalog_routes.py` |
+| `/tags/*` | `catalog` | `catalog/entrypoints/tag_routes.py` |
+| `/interactions/*` | `interactions` | `interactions/entrypoints/interactions_routes.py` |
+| `/admin/*` | `admin` | `admin/entrypoints/routes.py` |
+
+En el OpenAPI, el enum de roles se llama `Role` desde el paso 0.6 (antes `UserRole`); los valores no cambian.
+
 ## General
 
 | Método | Ruta | Acceso | Notas |

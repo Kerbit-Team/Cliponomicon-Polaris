@@ -4,6 +4,30 @@ Memoria de continuidad entre sesiones de trabajo. Añadir entradas nuevas arriba
 Aquí va el historial; el trabajo pendiente vive en `.agents/backlog.md`.
 No incluir datos privados (IPs, hostnames, dominios internos, credenciales).
 
+## 2026-11-24: fase 0 cerrada (estado actual)
+
+- Pasos 0.1 a 0.8 hechos; el detalle de cada uno está en la sección siguiente. Nada tiene commit todavía: el usuario los hará.
+  Mensajes propuestos, uno por paso:
+  - 0.1 `build: pin direct dependency versions`
+  - 0.2 `build: add import-linter contracts for module boundaries`
+  - 0.3 `refactor: merge auth and users modules into accounts`
+  - 0.4 `refactor: split catalog and interactions modules out of videos`
+  - 0.5 `refactor: extract media module from videos and shared`
+  - 0.6 `refactor: add shared Actor identity port implemented by accounts`
+  - 0.7 `refactor: add unit of work so repositories no longer commit`
+  - 0.8 `docs: update architecture, api and agent docs after phase 0`
+  - Como están en el mismo árbol de trabajo, separarlos exige `git add` por ficheros; alternativa: un solo commit `refactor: phase 0 reorganization`.
+- Estado del código:
+  - módulos `accounts`, `videos`, `media`, `catalog`, `interactions`, `steam`, `admin`; `shared` sin dependencias de módulos;
+  - identidad con `Actor` en `shared`; unidad de trabajo con `UnitOfWork`;
+  - 204 tests `unit or http or db` en verde; `lint-imports` con 11 contratos y 78 excepciones (B-086);
+  - el contrato HTTP no cambia; única diferencia del OpenAPI: el enum de roles se llama `Role`.
+- Aviso para devops: el comando de tests de la CI pasa a `pytest -m "unit or http or db"` (marcador `db`, paso 0.7).
+- 0.8: diagramas de `architecture.md` al día (dependencias generadas de los imports reales, `commit` en los flujos,
+  rutas de `media`), tabla de módulo dueño en `api.md`, módulos en `AGENTS.md`. Lo cosmético que quedaba va al backlog (B-108, B-109).
+- Hallazgos de la fase 0 pendientes: B-098 a B-109.
+- Siguiente: fase 1, paso 1.1 (comando `app`, B-065), según `architecture.md` › Plan de fases.
+
 ## 2026-11-16 a 2026-11-24: decisiones de arquitectura de V2
 
 - Se repasaron uno a uno los puntos de «Cosas a decidir» de `.agents/architecture.md` (1–44). Todos están decididos salvo:

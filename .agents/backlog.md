@@ -14,7 +14,7 @@ Lista única de mejoras, deudas y bugs conocidos del backend. Sustituye al antig
   los sustituidos por V2, `[-] … Sustituido por B-NNN`.
 - Las ideas nuevas se añaden al final de su prioridad con el siguiente id libre.
 
-Siguiente id libre: **B-108**
+Siguiente id libre: **B-110**
 
 Requisitos de V2 sin trabajo de backend o sin definir, que no se apuntan aquí: RF-01 (SSO, ya hecho),
 RF-07 (server meshing, de momento solo una idea), RF-10 (página del clip, solo frontend), RNF-05 (OmniPOV, sin definir),
@@ -207,6 +207,8 @@ V2, interacciones y funcionalidades con pocas dependencias:
 - [ ] B-105 [ARQ] Hallazgo de 0.7: ante un error de integridad, los repositorios de `accounts` e `interactions` hacen `session.rollback()`, que descarta toda la unidad de trabajo, no solo su escritura. Hoy no importa (cada caso de uso hace una sola escritura), pero al combinar escrituras usar `session.begin_nested()` (SAVEPOINT).
 - [ ] B-106 [ERROR] Hallazgo de 0.7 (ya existía): subir o editar un clip con un id de tag o categoría que no existe devuelve 500. Validar los ids y responder 400 (o 404) con un mensaje claro.
 - [ ] B-107 [ARQ] Hallazgo de 0.7: la idempotencia y la auditoría de `admin` hacen `commit` sobre la misma sesión de la petición, así que también guardan lo que el caso de uso tenga pendiente. Darles su propia sesión cuando se rehagan (la auditoría desaparece con `admin`, 1.10).
+- [ ] B-108 [MEJORA] Pendiente de la fase 0: en `videos`, `media`, `catalog` e `interactions` las variables siguen llamándose `current_user` aunque ahora son un `Actor`. Renombrarlas a `current_actor` (cosmético, sin cambio de contrato).
+- [ ] B-109 [TESTS] Pendiente de la fase 0: los tests de `catalog`, `interactions` y `media` siguen en `tests/videos/`, `tests/http/` y `tests/shared/`. Repartirlos en carpetas por módulo, como `tests/accounts/`.
 - [ ] B-070 [API][V2 RF-02/RNF-02] Vistos y no vistos:
   - Tabla usuario-clip con estado y metadatos de visualización: fecha, dispositivo y origen (carrusel, elección directa, búsqueda, enlace externo/Discord, marcado manual…).
   - Se crea en la primera visualización autenticada y se actualiza en las siguientes; las visitas anónimas no la generan.

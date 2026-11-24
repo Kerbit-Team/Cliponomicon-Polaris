@@ -68,9 +68,17 @@ Desviaciones a tener en cuenta:
 
 - `admin` no tiene `domain/` ni `application/`: las rutas usan directamente `AdminReadModel`,
   `AdminEventRecorder` y `AdminQueueInspector` de `infrastructure/`, y en algunos casos los
-  casos de uso/puertos de `videos` y `users`.
-- Algunas rutas resuelven lógica que podría ser caso de uso (idempotencia y rollback de subida en
-  `videos/entrypoints/routes.py`, refresh token en `accounts/entrypoints/auth_routes.py`).
+  casos de uso/puertos de `videos`, `media` y `accounts`. Sigue con `User` (no con `Actor`); se retira en el 1.10.
+- Algunas rutas resuelven lógica que podría ser caso de uso y por eso hacen ellas el `commit`: idempotencia
+  y compensación de la subida en `videos/entrypoints/routes.py`, categorías y tags en `catalog`, usuarios en
+  `accounts/entrypoints/user_routes.py`, reintento en `media/entrypoints/routes.py`; el refresh token vive en
+  `accounts/entrypoints/auth_routes.py`.
+- Fuera de `accounts` y `admin`, la identidad llega como `Actor` (id, rol) desde `app/shared/wiring.py`; ver
+  [Autenticación y autorización](#autenticación-y-autorización).
+- Cruces entre módulos que siguen ahí (hallazgos de la fase 0, todos en el backlog):
+  - `media` escribe las columnas de procesado de `videos` (B-101) y `interactions`, su `favorite_count` (B-098);
+  - «Mis favoritos» cruza tablas de `interactions` y `videos` (B-099);
+  - `videos` lee el nombre del dueño de la tabla `users` (B-104).
 - `steam` es usado desde `catalog/entrypoints/catalog_routes.py` (SteamGridDB) vía `steam/wiring.py`.
 - `ReactToVideo` y otros leen `config.settings` directamente en lugar de recibir la configuración.
 
@@ -120,16 +128,17 @@ Desviaciones a tener en cuenta:
    Repetición completada → devuelve la respuesta guardada; payload distinto o en curso → 409.
 3. `UploadVideo`: genera UUID, `LocalVideoStorage.save_original` valida MIME, tamaño (en streaming por
    chunks de 1 MiB) y duración (ffprobe), y guarda en `originals/<id>/original.<ext>`.
-4. Crea la fila `videos` con `processing_status=pending`; si falla, borra el original.
+4. Crea la fila `videos` con `processing_status=pending` y hace `commit`; si falla, `rollback` y borra el original.
 5. Encola en RQ con job id `video-processing-<id>` (idempotente: no reencola si ya está en cola/activo).
-   Si Redis falla → borra vídeo y ficheros y responde 503.
+   Si Redis falla → borra el vídeo (con su `commit`) y los ficheros y responde 503.
 6. Responde 201 sin esperar al procesado.
 
 ### Flujo de procesado (worker)
 
 1. `main()`: conecta a Redis, registra eventos de arranque y **reconcilia**: reencola todos los vídeos
    `pending` existentes. Después `Worker([queue]).work()`.
-2. `process_video_job(video_id)` → `ProcessVideo.execute`:
+2. `process_video_job(video_id)` → `ProcessVideo.execute` (`media`, con `MediaProcessingRepository` y una
+   `SqlAlchemyUnitOfWork`; cada cambio de estado se guarda con su propio `commit`):
    - `mark_processing` → `FfmpegVideoTranscoder.transcode`:
      - ffprobe de origen (dimensiones, códec, duración, fecha de creación de metadatos).
      - Ajusta a la relación de aspecto más cercana (4:3, 16:9, 21:9) con scale+pad.
@@ -141,10 +150,12 @@ Desviaciones a tener en cuenta:
 3. Si queda `ready` y no es `is_registered_only`, notifica a Discord (opcional, fallos no bloqueantes).
 4. Cada paso se persiste en `worker_events` para el backoffice.
 
-Reintento manual (super_admin): `POST /videos/{id}/processing/retry` o `/admin/videos/{id}/processing/retry`
-→ solo si no está `ready`; borra salidas, deja `pending` y reencola con `force=True`.
+Reintento manual (super_admin): `POST /videos/{id}/processing/retry` (módulo `media`) o `/admin/videos/{id}/processing/retry`
+→ solo si no está `ready`; borra salidas, deja `pending`, hace `commit` y reencola con `force=True`.
 
 ### Entrega de ficheros
+
+Rutas del módulo `media` (`media/entrypoints/routes.py`); comprueban el permiso de ver con `GetVideo` de `videos`.
 
 - `/videos/{id}/download`: original como adjunto.
 - `/videos/{id}/stream?variant_type=`: `low_h264` por defecto; `original` sirve el original sin exigir `ready`.
@@ -243,7 +254,7 @@ Los compose leen `stack.env` (Portainer) y `.env` si existen.
 
 ## Flujos actuales
 
-Diagramas del comportamiento de `develop` a 2026-11-16. Si el código cambia, actualizar el diagrama correspondiente.
+Diagramas del comportamiento de `develop` a 2026-11-24 (tras la fase 0). Si el código cambia, actualizar el diagrama correspondiente.
 
 ### 1. Servicios y conexiones
 
@@ -298,42 +309,50 @@ Sin el compose de reverse proxy, los clientes llegan directamente a `api` y `bac
 
 ### 2. Dependencias entre módulos (imports reales)
 
+Generado a partir de los imports de `app/` (sin `app.bootstrap`, que monta todos los módulos). Las etiquetas son
+las capas del módulo de destino que se importan. Todo lo que cruza módulos está en las excepciones de `.importlinter` (B-086).
+
 ```mermaid
 flowchart TB
     subgraph modules["app/modules"]
-        AUTH[auth]
-        USERS[users]
+        ACCOUNTS[accounts]
+        CATALOG[catalog]
+        INTERACTIONS[interactions]
+        MEDIA[media]
         VIDEOS[videos]
         STEAM[steam]
         ADMIN[admin]
     end
     WORKERS["app/workers"]
-    SHARED["app/shared<br/>db, logging, idempotency, providers"]
-
-    AUTH -->|domain, wiring| USERS
-    USERS -->|application, wiring| AUTH
-    VIDEOS -->|wiring| AUTH
-    VIDEOS -->|domain, infrastructure| USERS
-    VIDEOS -->|wiring| STEAM
-    ADMIN -->|wiring| AUTH
-    ADMIN -->|domain, infrastructure, wiring| USERS
-    ADMIN -->|domain, application, infrastructure, wiring| VIDEOS
-    WORKERS -->|application, domain, infrastructure| VIDEOS
-    WORKERS -->|infrastructure| USERS
+    SHARED["app/shared<br/>db, unidad de trabajo, Actor, logging, idempotencia"]
+    ADMIN -->|domain, infrastructure, wiring| ACCOUNTS
+    ADMIN -->|domain, infrastructure, wiring| MEDIA
+    ADMIN -->|application, domain, infrastructure, wiring| VIDEOS
+    CATALOG -->|wiring| STEAM
+    INTERACTIONS -->|application, domain, entrypoints, infrastructure, wiring| VIDEOS
+    MEDIA -->|application, domain, entrypoints, infrastructure, wiring| VIDEOS
+    VIDEOS -->|infrastructure| ACCOUNTS
+    VIDEOS -->|domain, entrypoints, infrastructure| CATALOG
+    VIDEOS -->|application, domain, entrypoints, wiring| INTERACTIONS
+    VIDEOS -->|application, domain, infrastructure, wiring| MEDIA
+    WORKERS -->|infrastructure| ACCOUNTS
     WORKERS -->|infrastructure| ADMIN
-
-    AUTH --> SHARED
-    USERS --> SHARED
-    VIDEOS --> SHARED
-    STEAM --> SHARED
+    WORKERS -->|application, domain, infrastructure| MEDIA
+    ACCOUNTS --> SHARED
     ADMIN --> SHARED
-    SHARED -.->|"providers/storage y discord_webhook<br/>importan videos.domain y videos.application"| VIDEOS
+    CATALOG --> SHARED
+    INTERACTIONS --> SHARED
+    MEDIA --> SHARED
+    STEAM --> SHARED
+    VIDEOS --> SHARED
+    WORKERS --> SHARED
 ```
 
 A tener en cuenta para B-086:
-- Hay un ciclo `auth ↔ users`.
-- Varios módulos usan la `infrastructure` de otros.
-- `shared` depende de `videos`, que es la dirección inversa a la esperada.
+- `shared` ya no depende de ningún módulo (paso 0.5) y el ciclo `auth ↔ users` desapareció con `accounts` (paso 0.3).
+- Quedan ciclos `videos ↔ media` y `videos ↔ interactions`: `videos` les pide favoritos, reacciones, ficheros y estado
+  de procesado, y ellos usan la entidad `Video`. Se rompen con los `public.py` y los eventos de la fase 1.
+- `admin` y `app/workers` usan la `infrastructure` de otros módulos.
 
 ### 3. Ciclo de vida de una petición HTTP
 
@@ -351,15 +370,16 @@ sequenceDiagram
     C->>MW: Petición (X-Request-ID opcional)
     MW->>MW: request_id, client_ip, user_agent, auth_status → contextvars
     MW->>DEP: call_next
-    DEP->>DEP: get_db() abre Session
-    DEP->>DEP: get_current_user / optional: decodifica JWT y carga User
-    DEP->>R: inyecta casos de uso y repositorios
+    DEP->>DEP: get_db() abre Session (la comparten repositorios y UnitOfWork)
+    DEP->>DEP: get_current_actor / optional: accounts decodifica el JWT, carga User y devuelve Actor
+    DEP->>R: inyecta casos de uso, repositorios y UnitOfWork
     R->>R: normaliza y valida la entrada
     R->>UC: execute(command)
     UC->>REPO: puerto de dominio
     REPO->>DB: SQL
     DB-->>REPO: filas
     REPO-->>UC: entidades de dominio (mappers)
+    UC->>DB: UnitOfWork.commit() si hubo escrituras
     UC-->>R: resultado o excepción de aplicación
     R-->>MW: Response, o HTTPException mapeada
     MW->>MW: log "Request completed" (INFO, WARNING si 4xx, ERROR si 5xx)
@@ -388,6 +408,7 @@ sequenceDiagram
         API-->>C: 403
     else correcto
         LU->>UR: update(last_login_at)
+        LU->>LU: UnitOfWork.commit()
         LU->>JWT: access (15 min) + refresh (7 días)
         API-->>C: 200 {access_token, refresh_token, user}
     end
@@ -426,7 +447,9 @@ sequenceDiagram
     else existe
         OL->>UR: update claims (nombre, email, grupos)
     end
+    OL->>OL: UnitOfWork.commit()
     OL->>UR: update(last_login_at)
+    OL->>OL: UnitOfWork.commit()
     OL-->>API: access + refresh
     API-->>B: 303 a frontend_origin + OIDC_FRONTEND_CALLBACK_PATH?access_token&refresh_token&return_to
     Note over B: Alternativa: POST /auth/oidc/callback {code, state} → tokens en JSON
@@ -465,10 +488,12 @@ sequenceDiagram
         R-->>C: 400 / 413
     end
     UV->>VR: create(status=pending)
+    UV->>UV: UnitOfWork.commit() (si falla: rollback y borra el original)
     R->>Q: enqueue(video_id)
     Q->>RD: fetch_job(video-processing-id); si no está activo, se encola
     alt Redis falla
         R->>VR: delete
+        R->>R: UnitOfWork.commit()
         R->>VS: delete_video_files
         R-->>C: 503
     end
@@ -485,7 +510,7 @@ sequenceDiagram
     participant RD as Redis / RQ
     participant DB as MySQL
     participant J as process_video_job
-    participant PV as ProcessVideo
+    participant PV as ProcessVideo (media)
     participant TR as FfmpegVideoTranscoder
     participant FS as video_storage
     participant DW as Discord
@@ -500,17 +525,17 @@ sequenceDiagram
     RD->>J: job video-processing-id
     J->>DB: worker_event video.job.received
     J->>PV: execute(video_id, raise_on_error)
-    PV->>DB: mark_processing
+    PV->>DB: mark_processing + commit
     PV->>TR: transcode
     TR->>FS: ffprobe del original
     TR->>FS: ffmpeg → processing_tmp (original_h264 si es AV1, low_h264 ≤720p, thumbnail en el segundo 1)
     TR->>FS: mueve a variants/ y thumbnails/
     alt éxito
-        PV->>DB: mark_processed (ready, variantes, dimensiones)
+        PV->>DB: mark_processed (ready, variantes, dimensiones) + commit
         J->>DW: notify_video_ready (si está activo, es público y ready)
         J->>DB: worker_event video.processing.completed (+ discord.webhook.sent o failed)
     else error
-        PV->>DB: mark_failed + video_processing_errors
+        PV->>DB: mark_failed + video_processing_errors + commit
         J->>DB: worker_event video.processing.failed
         J-->>RD: excepción → RQ reintenta hasta VIDEO_PROCESSING_MAX_ATTEMPTS
     end
@@ -538,7 +563,7 @@ sequenceDiagram
     autonumber
     participant BO as Backoffice
     participant R as POST /admin/videos/id/processing/retry
-    participant VR as VideoRepository
+    participant VR as MediaProcessingRepository
     participant VS as VideoStorage
     participant Q as Cola RQ
     participant EV as AdminEventRecorder
@@ -551,6 +576,7 @@ sequenceDiagram
     end
     R->>VS: delete_processing_outputs
     R->>VR: reset_processing (pending)
+    R->>R: UnitOfWork.commit()
     R->>Q: enqueue(force=True)
     R->>EV: audit (success) + worker_event de retry solicitado
     R-->>BO: 200 AdminVideoDetail
@@ -560,7 +586,7 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    A["GET /videos/id/stream · /download · /thumbnail · /clip/id"] --> B{"¿Hay token?"}
+    A["GET /videos/id/stream · /download · /thumbnail · /clip/id<br/>(módulo media)"] --> B{"¿Hay token?"}
     B -- no --> C[usuario anónimo]
     B -- sí, válido --> D[usuario autenticado]
     B -- sí, inválido --> C
@@ -598,13 +624,13 @@ sequenceDiagram
     SC->>ST: ResolveVanityURL (si hace falta)
     SC->>ST: GetOwnedGames
     SR->>SSG: upsert por appid de cada juego válido
-    SSG->>DB: steam_games
+    SSG->>DB: steam_games + commit
     SR-->>C: juegos con URLs de imagen del CDN de Steam
 
     C->>CR: admin {steam_appid o steamgriddb_game_id, URLs opcionales}
     CR->>SG: games/steam/appid o games/id
     CR->>SG: grids 600x900 y 920x430 (si no se dieron URLs)
-    CR->>DB: upsert_steam_category (guarda solo URLs)
+    CR->>DB: upsert_steam_category (guarda solo URLs) + commit
     CR-->>C: 201 categoría
 ```
 
@@ -660,7 +686,7 @@ Se cambia la organización del código, pero no el comportamiento ni las URLs.
 7. **0.7** ✅ (2026-11-24) Unidad de trabajo: los repositorios dejan de hacer `commit`.
    - Se hace módulo a módulo.
    - Incluye tests de que un fallo a mitad no deja nada guardado.
-8. **0.8** Actualizar la documentación: `architecture.md`, `api.md`, `AGENTS.md` y `session-notes.md`.
+8. **0.8** ✅ (2026-11-24) Actualizar la documentación: `architecture.md`, `api.md`, `AGENTS.md` y `session-notes.md`.
 
 Fuera de la fase 0: `admin` y el backoffice actual, los módulos nuevos vacíos, las funciones nuevas y Mateu.
 

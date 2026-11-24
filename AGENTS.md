@@ -69,10 +69,14 @@ cd backoffice && npm install && npm run dev   # npm run build / npm run lint
 
 ## Arquitectura en una línea por capa
 
+Módulos (tras la fase 0): `accounts` (usuarios, auth, OIDC), `videos` (el clip), `media` (ficheros, FFmpeg, cola,
+procesado), `catalog` (categorías y tags), `interactions` (favoritos y reacciones), `steam` y `admin` (se retira en el 1.10).
+`app/shared` solo tiene lo genérico: db, unidad de trabajo, `Actor`, logging e idempotencia; no depende de ningún módulo.
+
 Cada módulo de `app/modules/<modulo>/` sigue una arquitectura hexagonal ligera:
 
 - `domain/`: dataclasses, enums, reglas de permisos puras y puertos (`ABC`). Sin FastAPI ni SQLAlchemy.
-- `application/`: casos de uso (`UploadVideo`, `LoginUser`, …) con método `execute`; reciben puertos por constructor.
+- `application/`: casos de uso (`UploadVideo`, `LoginUser`, …) con método `execute`; reciben puertos (y el `UnitOfWork`) por constructor.
 - `entrypoints/`: routers FastAPI, schemas Pydantic y traducción de errores de aplicación a `HTTPException`.
 - `infrastructure/`: modelos SQLAlchemy, mappers modelo↔dominio, repositorios, clientes externos, cola RQ.
 - `wiring.py`: funciones `get_*` para `Depends` que construyen adaptadores concretos.
