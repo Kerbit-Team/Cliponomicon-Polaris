@@ -8,8 +8,8 @@ Los flujos detallados en Mermaid están en [Flujos actuales](#flujos-actuales).
 
 - `api` y `worker` usan la misma imagen (`Dockerfile`, Python 3.12 slim + FFmpeg) y deben montar
   el **mismo volumen** de vídeos (`VIDEO_STORAGE_PATH`, por defecto `/app/storage/videos`).
-- Al arrancar, `api` ejecuta `alembic upgrade head`, luego `python -m app.bootstrap.seed_super_admin`
-  y después Uvicorn.
+- Al arrancar, `api` ejecuta `alembic upgrade head` y después Uvicorn. Si no hay `super_admin`, avisa en los logs
+  y arranca igual; se crea con `app create-superuser` (ver [Comando `app`](#comando-app)).
 - `backoffice` es una SPA estática (Nginx en producción, Vite en desarrollo) que llama a la API
   con `VITE_API_BASE_URL` (fijada en build time).
 
@@ -21,7 +21,7 @@ config/settings.py           Settings (pydantic-settings), lee .env; instancia g
 app/
   bootstrap/
     app_factory.py           FastAPI, CORS, middleware de logging/request_id, /health, /version, routers
-    seed_super_admin.py      Crea el super_admin inicial si no existe
+    cli.py                   Comando de consola `app` (`python -m app`): generate-key y órdenes de los módulos
     container.py, extension.py, routes.py   (vacíos)
   modules/
     accounts/  (antes auth + users) domain (User, roles, permisos), application (login, register,
@@ -201,7 +201,18 @@ sequenceDiagram
 
 - Procesado en el worker: tres `commit` (procesando, listo o fallido), para que el estado «procesando» se vea mientras FFmpeg trabaja.
 - Excepciones que guardan por su cuenta: idempotencia (reserva la clave al momento), auditoría de `admin` (debe quedar aunque la
-  operación falle) y `seed_super_admin`.
+  operación falle).
+
+## Comando `app`
+
+- `app/__main__.py` → `app/bootstrap/cli.py` (`argparse`). La imagen instala `/usr/local/bin/app`, que ejecuta `python -m app`.
+- `generate-key` vive en `bootstrap` y no carga `config.settings`, para poder usarse antes de tener `.env`.
+- Cada módulo registra sus órdenes desde su `entrypoints/cli.py` (hoy solo `accounts`: `create-superuser`, `reset-password`).
+  Usan casos de uso normales (`CreateSuperuser`, `ResetPassword`) sobre una sesión propia que abre `accounts/wiring.py`
+  (`open_console_commands`), porque fuera de una petición no hay `Depends`.
+- El aviso de arranque sin `super_admin` es el `lifespan` de `app_factory.py` (`warn_if_no_superuser`); un error de base de
+  datos ahí se registra y no impide arrancar.
+- `reset-password` no revoca tokens todavía: no hay sesiones hasta el 1.9 (B-067).
 
 ## Modelo de datos
 
@@ -694,7 +705,7 @@ Fuera de la fase 0: `admin` y el backoffice actual, los módulos nuevos vacíos,
 
 Por orden de dependencia:
 
-1. **1.1** El comando `app`, con `generate-key`, `create-superuser` y `reset-password` (B-065).
+1. **1.1** ✅ (2026-11-25) El comando `app`, con `generate-key`, `create-superuser` y `reset-password` (B-065).
 2. **1.2** Base del backoffice nuevo con Mateu (B-090). Ver `backoffice.md` › Fases.
 3. **1.3** Configuración persistida (B-064): módulo `settings` y secretos cifrados. Se quitan las variables del `.env`. Es la primera pantalla del backoffice nuevo.
 4. **1.4** Puerto `DistributedLock`, de momento solo con el adaptador de MySQL (B-096).

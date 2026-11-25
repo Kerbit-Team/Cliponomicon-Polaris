@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from datetime import datetime
 from uuid import UUID
-from app.modules.accounts.domain.user import User, UserCreate
+from app.modules.accounts.domain.user import User, UserCreate, UserRole
 
 
 class UserPersistenceConflictError(Exception):
@@ -23,6 +23,10 @@ class UserRepository(ABC):
 
     @abstractmethod
     def list_users(self) -> list[User]:
+        pass
+
+    @abstractmethod
+    def has_user_with_role(self, role: UserRole) -> bool:
         pass
 
     @abstractmethod

@@ -1,3 +1,5 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from time import perf_counter
 
 from fastapi import FastAPI
@@ -9,6 +11,7 @@ from app.shared.wiring import get_current_actor, get_optional_current_actor
 from app.modules.accounts.entrypoints.auth_routes import router as auth_router
 from app.modules.steam.entrypoints.routes import router as steam_router
 from app.modules.accounts.entrypoints.user_routes import router as users_router
+from app.modules.accounts.entrypoints.cli import warn_if_no_superuser
 from app.modules.accounts.wiring import (
     get_current_actor_from_user,
     get_optional_current_actor_from_user,
@@ -80,9 +83,17 @@ def _restore_authenticated_user_context(request: Request) -> None:
     set_user_role(user.role.value)
 
 
+@asynccontextmanager
+async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    # Decision 31: without a super_admin the API starts anyway and warns.
+    warn_if_no_superuser()
+    yield
+
+
 def create_app() -> FastAPI:
     configure_logging()
     app = FastAPI(
+        lifespan=_lifespan,
         title="SpiderShare",
         version=settings.app_version,
         description="API for cliponomicon videos and clips.",

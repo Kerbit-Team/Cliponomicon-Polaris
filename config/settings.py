@@ -32,8 +32,6 @@ class Settings(BaseSettings):
     oidc_frontend_callback_path: str = "/login/oidc/callback"
     oidc_default_role: str = "user"
     oidc_admin_group: str | None = None
-    super_admin_username: str | None = None
-    super_admin_password: str | None = None
     steam_web_api_key: str | None = None
     steam_web_api_base_url: str = "https://api.steampowered.com"
     steamgriddb_api_key: str | None = None

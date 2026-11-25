@@ -14,4 +14,8 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt
 
 COPY . .
 
+# `app` console command (generate-key, create-superuser, reset-password).
+RUN printf '#!/bin/sh\ncd /app && exec python -m app "$@"\n' > /usr/local/bin/app \
+    && chmod +x /usr/local/bin/app
+
 EXPOSE 8000

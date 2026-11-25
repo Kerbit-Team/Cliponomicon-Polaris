@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.modules.accounts.domain.ports import UserPersistenceConflictError, UserRepository
-from app.modules.accounts.domain.user import User, UserCreate
+from app.modules.accounts.domain.user import User, UserCreate, UserRole
 from app.modules.accounts.infrastructure.mappers import (
     user_create_to_model,
     user_model_to_domain,
@@ -28,6 +28,10 @@ class SqlAlchemyUserRepository(UserRepository):
             return None
 
         return user_model_to_domain(model)
+
+    def has_user_with_role(self, role: UserRole) -> bool:
+        statement = select(UserModel.id).where(UserModel.role == role.value).limit(1)
+        return self.session.scalar(statement) is not None
 
     def get_by_username(self, username: str) -> User | None:
         statement = select(UserModel).where(UserModel.username == username)

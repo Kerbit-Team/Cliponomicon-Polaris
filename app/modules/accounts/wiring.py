@@ -1,3 +1,6 @@
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
 from uuid import UUID
 
 from fastapi import Depends, HTTPException, Request, status
@@ -8,13 +11,15 @@ from app.modules.accounts.application.login import LoginUser
 from app.modules.accounts.application.oidc_login import OidcLogin, OidcProvider
 from app.modules.accounts.application.password_hasher import PasswordHasher
 from app.modules.accounts.application.register import RegisterUser
+from app.modules.accounts.application.superuser import CreateSuperuser, ResetPassword
 from app.modules.accounts.infrastructure.jwt_service import JwtService
 from app.modules.accounts.infrastructure.oidc_provider import KeycloakOidcProvider
 from app.modules.accounts.domain.ports import UserRepository
 from app.modules.accounts.domain.user import User, UserRole, has_role_at_least
 from app.modules.accounts.infrastructure.repository import SqlAlchemyUserRepository
 from app.shared.domain.actor import Actor
-from app.shared.infrastructure.db.session import get_db
+from app.shared.infrastructure.db.session import SessionLocal, get_db
+from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
 from app.shared.infrastructure.logging import (
     set_auth_status,
     set_user_id,
@@ -192,3 +197,33 @@ def get_optional_current_actor_from_user(
         return None
 
     return Actor(id=current_user.id, role=current_user.role)
+
+
+@dataclass(frozen=True)
+class ConsoleCommands:
+    user_repository: UserRepository
+    create_superuser: CreateSuperuser
+    reset_password: ResetPassword
+
+
+@contextmanager
+def open_console_commands(
+    session_factory: Callable[[], Session] | None = None,
+) -> Iterator[ConsoleCommands]:
+    """Build the console use cases on a session of their own.
+
+    Why it exists:
+        The ``app`` command and the startup check run outside a request, so
+        they cannot use ``Depends``. This opens one session for the whole
+        command and closes it at the end. Tests pass their own ``session_factory``.
+    """
+    factory = session_factory or SessionLocal
+    with factory() as session:
+        user_repository = SqlAlchemyUserRepository(session)
+        password_hasher = PasswordHasher()
+        unit_of_work = SqlAlchemyUnitOfWork(session)
+        yield ConsoleCommands(
+            user_repository=user_repository,
+            create_superuser=CreateSuperuser(user_repository, password_hasher, unit_of_work),
+            reset_password=ResetPassword(user_repository, password_hasher, unit_of_work),
+        )

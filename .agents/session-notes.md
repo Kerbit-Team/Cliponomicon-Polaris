@@ -4,6 +4,24 @@ Memoria de continuidad entre sesiones de trabajo. Añadir entradas nuevas arriba
 Aquí va el historial; el trabajo pendiente vive en `.agents/backlog.md`.
 No incluir datos privados (IPs, hostnames, dominios internos, credenciales).
 
+## 2026-11-25: fase 1, paso 1.1 (comando `app`)
+
+- La fase 0 ya tiene los commits del usuario.
+- Comando `app` (B-065 hecho), con `argparse` y sin dependencias nuevas:
+  - `app/__main__.py` → `app/bootstrap/cli.py`; la imagen instala `/usr/local/bin/app`;
+  - `generate-key`: 32 bytes en base64 apto para URL (compatible con Fernet para el 1.3); no carga `config.settings`, así que funciona sin `.env`;
+  - `create-superuser` y `reset-password` en `accounts/entrypoints/cli.py`, con los casos de uso `CreateSuperuser` y `ResetPassword` y `open_console_commands` en `accounts/wiring.py`;
+  - puerto nuevo `UserRepository.has_user_with_role`;
+  - aviso en el arranque sin `super_admin` (`lifespan` de `app_factory.py`).
+- Opción A acordada: `reset-password` aún no revoca tokens (no hay sesiones); apuntado en B-067.
+- Se quitaron `seed_super_admin.py`, su paso en los tres compose y `SUPER_ADMIN_*` de `settings.py`, `.env.example` y el README.
+- README: sección nueva «Comando app» con las tres órdenes, a petición del usuario.
+- Comprobado: 225 tests en verde, `lint-imports` con 11 contratos y 78 excepciones, y en la imagen Docker: `generate-key` sin `.env`,
+  aviso al arrancar, alta, segundo alta rechazado, reset y login con la contraseña nueva.
+- Aviso para devops: los compose ya no ejecutan la siembra y sobran `SUPER_ADMIN_USERNAME`/`SUPER_ADMIN_PASSWORD`.
+- Pendiente de commit. Mensaje propuesto: `feat: add app console command with generate-key, create-superuser and reset-password`.
+- Siguiente: paso 1.2 (base del backoffice nuevo con Mateu, B-090).
+
 ## 2026-11-24: fase 0 cerrada (estado actual)
 
 - Pasos 0.1 a 0.8 hechos; el detalle de cada uno está en la sección siguiente. Nada tiene commit todavía: el usuario los hará.

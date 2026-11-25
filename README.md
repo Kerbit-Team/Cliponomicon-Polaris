@@ -41,7 +41,7 @@ La API incluye:
 app/
   bootstrap/
     app_factory.py          Crea FastAPI, middleware de logging y routers.
-    seed_super_admin.py     Seed inicial opcional de super admin.
+    cli.py                  Comando de consola `app` (ver Comando app).
   modules/
     auth/
       application/          Login, registro y password hashing.
@@ -100,7 +100,10 @@ Para desarrollo:
 
 ```bash
 cp .env.example .env
+# Poner en SECRET_KEY una llave nueva (ver «Comando app»)
 docker compose -f docker-compose.dev.yml up --build
+# La primera vez, crear el super admin (pide usuario y contraseña)
+docker compose -f docker-compose.dev.yml exec api app create-superuser
 ```
 
 Servicios en desarrollo:
@@ -294,8 +297,6 @@ Variables principales:
 | `OIDC_ALLOWED_FRONTEND_DOMAINS` | Dominios frontend autorizados para la vuelta final tras OIDC, separados por comas. Si se omite, se usan los dominios de `CORS_ALLOWED_ORIGINS`. |
 | `OIDC_FRONTEND_CALLBACK_PATH` | Ruta de callback que debe existir en cada frontend autorizado. Por defecto `/login/oidc/callback`. |
 | `OIDC_DEFAULT_ROLE` | Rol asignado a usuarios creados desde OIDC. |
-| `SUPER_ADMIN_USERNAME` | Username inicial del super admin. |
-| `SUPER_ADMIN_PASSWORD` | Password inicial del super admin. |
 | `STEAM_WEB_API_KEY` | API key de Steam. Necesaria para consultar Steam real. |
 | `STEAM_WEB_API_BASE_URL` | URL base de Steam Web API. |
 | `STEAMGRIDDB_API_KEY` | Bearer token de SteamGridDB para buscar juegos e importar grids. |
@@ -343,9 +344,6 @@ SECRET_KEY=change-me-in-real-env
 JWT_ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=15
 
-SUPER_ADMIN_USERNAME=admin
-SUPER_ADMIN_PASSWORD=change-me-before-first-start
-
 OIDC_ENABLED=false
 OIDC_ISSUER_URL=https://keycloak.tudominio.com/realms/cliponomicon
 OIDC_AUTHORIZATION_ENDPOINT=
@@ -382,7 +380,6 @@ En Docker, la API ejecuta automaticamente:
 
 ```bash
 alembic -c /app/alembic.ini upgrade head
-python -m app.bootstrap.seed_super_admin
 ```
 
 Crear una migracion:
@@ -412,17 +409,77 @@ Migraciones actuales importantes:
 - `video_processing_errors`: historial de fallos de procesado por intento.
 - `idempotency_records`: soporte para `Idempotency-Key`.
 
-## Super Admin Inicial
+## Comando app
 
-En cada arranque Docker se ejecuta el seed de super admin.
+La imagen trae el comando de consola `app` para administrar la instancia. Se ejecuta dentro del
+contenedor `api` (con `docker-compose.yml`; en desarrollo, añadir `-f docker-compose.dev.yml`):
 
-Comportamiento:
+```bash
+docker compose exec api app --help
+```
 
-- Si no hay `SUPER_ADMIN_USERNAME` ni `SUPER_ADMIN_PASSWORD`, no crea nada.
-- Si solo una variable esta configurada, falla para evitar un estado incompleto.
-- Si ya existe un `super_admin`, no crea otro.
-- Si el username configurado ya existe con otro rol, no lo convierte.
-- Si no hay super admin, crea uno con las credenciales configuradas.
+Fuera de Docker es lo mismo con `python -m app ...` desde la raíz del repositorio.
+
+| Orden | Para qué |
+| --- | --- |
+| `app generate-key` | Imprime una llave aleatoria para `SECRET_KEY` (y para `ENCRYPTION_KEY` cuando exista). |
+| `app create-superuser` | Crea el primer `super_admin` de la instancia. |
+| `app reset-password <usuario>` | Pone una contraseña nueva a un usuario local. |
+
+Todas terminan con código 0 si van bien y 1 si hay un error (el mensaje sale por la salida de errores).
+
+### `app generate-key`
+
+Imprime 32 bytes aleatorios en base64 (apto para URL). No guarda nada ni necesita `.env`,
+así que sirve antes de configurar la instancia:
+
+```bash
+docker compose run --rm --no-deps api app generate-key
+```
+
+Copiar el valor en `SECRET_KEY` del `.env`. Cambiar `SECRET_KEY` invalida todos los tokens emitidos.
+
+### `app create-superuser`
+
+Ya no hay super admin automático por variables de entorno: se crea a mano al poner en marcha la instancia.
+
+```bash
+docker compose exec api app create-superuser
+```
+
+- Pide el usuario y la contraseña dos veces, sin mostrarla. No guarda nada en ficheros.
+- Usuario de 3 a 100 caracteres; contraseña de 8 a 128.
+- Falla si ya existe un `super_admin` (usar `reset-password` para recuperar el acceso) o si el usuario ya existe.
+- Para scripts: `--username` y `--password-stdin`, que lee la contraseña de la primera línea de la entrada estándar:
+
+```bash
+printf '%s\n' "$PASSWORD" | docker compose exec -T api app create-superuser --username admin --password-stdin
+```
+
+Si no hay ningún `super_admin`, la API arranca igualmente y en cada arranque escribe en los logs un aviso
+con la orden que hay que ejecutar.
+
+### `app reset-password <usuario>`
+
+Para recuperar el acceso, por ejemplo si se olvida la contraseña del `super_admin`:
+
+```bash
+docker compose exec api app reset-password admin
+```
+
+- Pide la contraseña nueva dos veces, sin mostrarla. Mismos límites que arriba.
+- Solo para cuentas locales: las de OIDC tienen la contraseña en el proveedor.
+- Queda registrado en los logs (sin la contraseña).
+- Admite `--password-stdin` igual que `create-superuser`.
+- Los tokens ya emitidos siguen valiendo hasta que caducan (15 minutos el de acceso, 7 días el de
+  refresco). La revocación llegará con las sesiones (B-067).
+
+Requiere acceso a la máquina y a Docker, así que no da poderes nuevos a quien ya controla la instalación.
+
+### Actualizar desde una versión con `SUPER_ADMIN_USERNAME`
+
+El super admin que ya existe se conserva. `SUPER_ADMIN_USERNAME` y `SUPER_ADMIN_PASSWORD` ya no se usan:
+se pueden borrar del `.env` (si siguen, se ignoran).
 
 ## Autenticacion y Roles
 

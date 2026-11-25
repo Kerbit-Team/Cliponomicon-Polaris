@@ -61,6 +61,9 @@ docker compose -f docker-compose.dev.yml up --build
 # Nueva migración (dentro del contenedor api)
 docker compose -f docker-compose.dev.yml exec api alembic revision --autogenerate -m "describe change"
 
+# Comando de administración (generate-key, create-superuser, reset-password); fuera de Docker: python -m app
+docker compose -f docker-compose.dev.yml exec api app --help
+
 # Backoffice
 cd backoffice && npm install && npm run dev   # npm run build / npm run lint
 ```
@@ -90,7 +93,7 @@ Detalle y excepciones (p. ej. `admin` no tiene `domain/` ni `application/`) en `
   la traducción a HTTP vive en las rutas (`_map_video_error`, etc.). No lanzar `HTTPException` desde `application/`.
 - Unidad de trabajo: los repositorios no hacen `commit` (usan `flush_changes`). Guarda quien orquesta: el caso de uso
   recibe un `UnitOfWork` y llama a `commit()`; si no hay caso de uso, la ruta pide `get_unit_of_work` de `app/shared/wiring.py`.
-  Lo que no se puede deshacer (ficheros, cola, avisos) va después del `commit`. Excepciones: idempotencia, auditoría de `admin` y `seed_super_admin`.
+  Lo que no se puede deshacer (ficheros, cola, avisos) va después del `commit`. Excepciones: idempotencia y auditoría de `admin`.
 - Identidad en las rutas: fuera de `accounts` y `admin`, usar `get_current_actor` y variantes de `app/shared/wiring.py`,
   que devuelven un `Actor` (id, rol). No importar `User` ni `accounts.wiring` desde otros módulos.
 - Nuevas dependencias externas: definir puerto en `domain/ports.py`, adaptador en `infrastructure/`

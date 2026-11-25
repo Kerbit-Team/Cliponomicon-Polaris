@@ -41,13 +41,13 @@ V2, bases técnicas (las necesitan muchos otros requisitos):
       - `VIDEO_PROCESSING_MAX_ATTEMPTS`, `VIDEO_PROCESSING_JOB_TIMEOUT_SECONDS`;
       - `BACKOFFICE_API_BASE_URL`, `PUBLIC_CLIP_BASE_URL`, `DISCORD_WEBHOOK_ENABLED`, `DISCORD_WEBHOOK_URL` (URL cifrada).
     - Desaparecen:
-      - `SUPER_ADMIN_USERNAME`, `SUPER_ADMIN_PASSWORD` (decisión 31);
+      - `SUPER_ADMIN_USERNAME`, `SUPER_ADMIN_PASSWORD` (decisión 31; ya quitadas en el paso 1.1);
       - `VIDEO_PROCESSING_QUEUE_NAME` (RQ);
       - `APP_NAME`, `APP_VERSION`, `JWT_ALGORITHM`, que pasan a ser constantes del código;
       - `APP_DEBUG`, que se revisa al implementar.
-- [ ] B-065 [AUTH][V2 RNF-12] Primer superusuario por comando de consola: usuario y contraseña introducidos en la terminal al poner en marcha la instancia. Quitar `SUPER_ADMIN_USERNAME`/`SUPER_ADMIN_PASSWORD` del `.env` y del arranque automático. Diseño acordado (decisión 31):
+- [x] B-065 [AUTH][V2 RNF-12] Primer superusuario por comando de consola: usuario y contraseña introducidos en la terminal al poner en marcha la instancia. Quitar `SUPER_ADMIN_USERNAME`/`SUPER_ADMIN_PASSWORD` del `.env` y del arranque automático. Diseño acordado (decisión 31):
   - `app create-superuser`, interactivo o con `--username` y `--password-stdin`;
-  - `app reset-password <usuario>`, que revoca las sesiones;
+  - `app reset-password <usuario>`, que revoca las sesiones (la revocación queda pendiente en B-067);
   - sin superusuario, la aplicación arranca y avisa.
 - [ ] B-066 [WORKER][V2 RF-08/RNF-07] Worker con varios tipos de trabajo:
   - Scheduler dentro del orquestador (B-093), con programación cron editable en el backoffice y opción por tarea de «lanzar al iniciar» o «saltar» si se perdió la hora (decisión 21).
@@ -65,6 +65,7 @@ V2, bases técnicas (las necesitan muchos otros requisitos):
     - duraciones configurables;
     - refresh token en cookie `httpOnly` por defecto, con modo `body` opcional para dominios distintos;
     - access token en memoria.
+  - Al crear las sesiones, que `app reset-password` (paso 1.1) revoque todas las del usuario (decisión 31).
 - [ ] B-068 [SEC][V2 RF-03] ACL:
   - Reglas en base de datos por usuario, con alcance de instancia, categoría, tag y clip.
   - Precedencia: la regla de clip gana a la de categoría o tag; entre categoría y tag gana el bloqueo; sin reglas, el clip es público.

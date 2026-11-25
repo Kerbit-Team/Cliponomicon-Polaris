@@ -22,7 +22,6 @@ services:
       spidershare_network:
     command: >
       sh -c "alembic -c /app/alembic.ini upgrade head &&
-      python -m app.bootstrap.seed_super_admin &&
       uvicorn run:app --host 0.0.0.0 --port 8000 --reload
       --reload-dir /app/app --reload-dir /app/config
       --reload-exclude .pytest_cache --reload-exclude .pytest-tmp

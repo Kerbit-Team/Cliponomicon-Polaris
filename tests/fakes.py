@@ -66,6 +66,9 @@ class FakeUserRepository:
     def list_users(self) -> list[User]:
         return list(self.users.values())
 
+    def has_user_with_role(self, role) -> bool:
+        return any(user.role == role for user in self.users.values())
+
     def create(self, user: UserCreate) -> User:
         self.created.append(user)
         created_user = make_user(
