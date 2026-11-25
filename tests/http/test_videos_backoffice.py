@@ -1,0 +1,214 @@
+"""Backoffice screen «Vídeos» (step 1.3c-2), driven with Mateu's test client."""
+
+from contextlib import contextmanager
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+from mateu_ui.testing import MateuTest
+from mateu_ui.uidl import Identity
+
+from app.modules.accounts.domain.user import UserRole
+from app.modules.accounts.entrypoints.backoffice_auth import SESSION_COOKIE
+from app.modules.media.public import RetryVideoProcessing, VideoProcessingStatus
+from app.modules.videos.application.delete_video import DeleteVideo
+from app.modules.videos.application.get_video import GetVideo
+from app.modules.videos.application.list_videos import ListVideos
+from app.modules.videos.entrypoints import backoffice as videos_backoffice
+from tests.factories import make_user, make_video, make_video_variant
+from tests.fakes import (
+    FakeAuditLog,
+    FakeMediaProcessingRepository,
+    FakeUnitOfWork,
+    FakeUserRepository,
+    FakeVideoProcessingQueue,
+    FakeVideoRepository,
+    FakeVideoStorage,
+)
+
+
+@pytest.fixture
+def screens(monkeypatch):
+    owner_id = uuid4()
+    ready = make_video(
+        owner_id=owner_id,
+        owner_username="ana",
+        title="Remontada",
+        processing_status=VideoProcessingStatus.READY,
+        duration_seconds=75,
+        width=1920,
+        height=1080,
+        variants=[make_video_variant()],
+    )
+    failed = make_video(owner_id=owner_id, owner_username="ana", title="Roto", processing_status=VideoProcessingStatus.FAILED)
+    hidden = make_video(owner_id=owner_id, owner_username="ana", title="Privado", is_registered_only=True)
+    videos = FakeVideoRepository([ready, failed, hidden])
+    storage, queue, uow, audit = FakeVideoStorage(), FakeVideoProcessingQueue(), FakeUnitOfWork(), FakeAuditLog()
+    media = FakeMediaProcessingRepository(videos)
+
+    @contextmanager
+    def services():
+        yield SimpleNamespace(
+            list_videos=ListVideos(videos),
+            get_video=GetVideo(videos),
+            delete_video=DeleteVideo(videos, storage, uow, audit),
+            retry_processing=RetryVideoProcessing(media, storage, queue, uow, audit),
+        )
+
+    monkeypatch.setattr(videos_backoffice, "_open_videos_services", services)
+    mateu = MateuTest(videos_backoffice)
+    users = {
+        "root": make_user(username="root", role=UserRole.SUPER_ADMIN),
+        "boss": make_user(username="boss", role=UserRole.ADMIN),
+    }
+
+    def open_as(name: str):
+        user = users[name]
+        identity = Identity(roles=(user.role.value,), name=user.username, claims={"sub": str(user.id)})
+        return mateu.open("/videos", identity)
+
+    return SimpleNamespace(
+        open_as=open_as, videos=videos, media=media, queue=queue, audit=audit, storage=storage,
+        ready=ready, failed=failed, hidden=hidden,
+    )
+
+
+def titles(screen) -> set[str]:
+    return {row["title"] for row in screen.listing().rows}
+
+
+def row_of(screen, title: str):
+    return next(row for row in screen.listing().rows if row["title"] == title)
+
+
+def press(screen, label: str):
+    return next(button for button in screen.buttons if button.label == label).press()
+
+
+@pytest.mark.http
+@pytest.mark.parametrize("as_user", [None, "ana"])
+def test_videos_screen_is_refused_without_an_admin_session(app, client, as_user) -> None:
+    ana = make_user(username="ana")
+    app.state.backoffice_user_resolver = lambda token: ana
+    if as_user:
+        client.cookies.set(SESSION_COOKIE, "token-ana", path="/backoffice")
+
+    response = client.post(
+        "/backoffice/mateu/v3/sync/videos", json={"route": "videos", "actionId": "", "componentState": {}}
+    )
+
+    assert response.status_code == 403
+
+
+@pytest.mark.http
+def test_admins_see_every_clip_whatever_its_state(screens) -> None:
+    screen = screens.open_as("boss")
+
+    assert titles(screen) == {"Remontada", "Roto", "Privado"}
+    row = row_of(screen, "Remontada")
+    assert (row["owner"], row["status"], row["visibility"], row["duration"]) == ("ana", "Listo", "Pública", "1:15")
+    assert row_of(screen, "Privado")["visibility"] == "Solo registrados"
+
+
+@pytest.mark.http
+def test_filters_and_search(screens) -> None:
+    assert titles(screens.open_as("boss").listing().filter("status", "FAILED")) == {"Roto"}
+    assert titles(screens.open_as("boss").listing().filter("visibility", "REGISTERED")) == {"Privado"}
+    assert titles(screens.open_as("boss").listing().search("remon")) == {"Remontada"}
+
+
+@pytest.mark.http
+def test_detail_shows_variants(screens) -> None:
+    detail = row_of(screens.open_as("boss"), "Remontada").open()
+
+    assert detail.field("resolution").value == "1920×1080"
+    assert detail.field("status").value == "Listo"
+    assert len(detail.state["variants"]) == 1
+
+
+@pytest.mark.http
+def test_admin_cannot_reprocess_or_delete(screens) -> None:
+    screen = screens.open_as("boss")
+    row_of(screen, "Roto").select()
+
+    assert press(screen, "Reprocesar").last_message.text == "Solo un super admin puede reprocesar vídeos."
+    row_of(screen, "Roto").select()
+    assert press(screen, "Delete").last_message.text == "Solo un super admin puede borrar vídeos."
+    assert screens.queue.enqueued == [] and screens.videos.get_by_id(screens.failed.id) is not None
+
+
+@pytest.mark.http
+def test_super_admin_reprocesses_a_failed_clip_and_it_is_audited(screens) -> None:
+    screen = screens.open_as("root")
+    row_of(screen, "Roto").select()
+
+    result = press(screen, "Reprocesar")
+
+    assert result.last_message.text == "En cola para reprocesar: 1."
+    assert screens.queue.enqueued == [screens.failed.id]
+    assert screens.media.get_by_id(screens.failed.id).processing_status == VideoProcessingStatus.PENDING
+    assert [(e.action, e.result) for e in screens.audit.entries] == [("video.processing.retry", "success")]
+
+
+@pytest.mark.http
+def test_a_ready_clip_is_not_reprocessed(screens) -> None:
+    screen = screens.open_as("root")
+    row_of(screen, "Remontada").select()
+
+    result = press(screen, "Reprocesar")
+
+    assert result.last_message.text == "En cola: 0. Sin reprocesar: «Remontada»: ya está listo."
+    assert screens.queue.enqueued == []
+
+
+@pytest.mark.http
+def test_super_admin_deletes_a_clip_and_it_is_audited(screens) -> None:
+    screen = screens.open_as("root")
+    row_of(screen, "Roto").select()
+
+    press(screen, "Delete")
+
+    assert screens.videos.get_by_id(screens.failed.id) is None
+    assert screens.storage.deleted_all == [screens.failed.id]
+    assert [e.action for e in screens.audit.entries] == ["video.delete"]
+
+
+@pytest.mark.http
+def test_menu_has_the_videos_screen(monkeypatch) -> None:
+    from app.bootstrap.backoffice.shell import build_shell
+    from app.modules.accounts.entrypoints import backoffice as accounts_backoffice
+
+    @contextmanager
+    def no_users():
+        # The home screen («Estado») counts accounts; it does not matter here.
+        yield SimpleNamespace(user_repository=FakeUserRepository())
+
+    monkeypatch.setattr(accounts_backoffice, "_open_accounts_services", no_users)
+
+    shell = MateuTest(build_shell([]), accounts_backoffice, videos_backoffice).open("/", Identity(roles=("admin",)))
+
+    assert "Vídeos" in shell.menu
+
+
+@pytest.mark.http
+def test_bulk_toolbar_actions_do_not_bubble_in_the_served_payload(app, client, monkeypatch) -> None:
+    """B-121: with ``bubble`` the web client loses the click; MateuTest does not show it."""
+    root = make_user(username="root", role=UserRole.SUPER_ADMIN)
+    app.state.backoffice_user_resolver = lambda token: root
+    client.cookies.set(SESSION_COOKIE, "token-root", path="/backoffice")
+
+    @contextmanager
+    def no_videos():
+        yield SimpleNamespace(list_videos=ListVideos(FakeVideoRepository([])))
+
+    monkeypatch.setattr(videos_backoffice, "_open_videos_services", no_videos)
+
+    response = client.post(
+        "/backoffice/mateu/v3/sync/videos", json={"route": "videos", "actionId": "", "componentState": {}}
+    )
+
+    assert response.status_code == 200
+    actions = response.json()["fragments"][0]["component"]["actions"]
+    retry = next(action for action in actions if action["id"] == "action-on-row-retryProcessing")
+    assert retry["bubble"] is False
+    assert retry["confirmationRequired"] is True

@@ -366,3 +366,24 @@ def test_process_video_marks_video_failed_when_transcoding_errors(video_factory)
     assert processed.latest_processing_error.error_type == "RuntimeError"
     assert processed.latest_processing_error.error_message == "boom"
     assert processed.latest_processing_error.job_id == "job-1"
+
+
+@pytest.mark.unit
+def test_delete_video_audits_only_when_an_admin_deletes_someone_elses_clip(video_factory) -> None:
+    from uuid import uuid4
+
+    from app.shared.domain.actor import Actor, Role
+    from tests.fakes import FakeAuditLog, FakeVideoRepository, FakeVideoStorage
+
+    owner = Actor(id=uuid4(), role=Role.USER, name="ana")
+    root = Actor(id=uuid4(), role=Role.SUPER_ADMIN, name="root")
+    own, other = video_factory(owner_id=owner.id), video_factory(owner_id=owner.id, title="Otro")
+    audit = FakeAuditLog()
+    delete = DeleteVideo(FakeVideoRepository([own, other]), FakeVideoStorage(), FakeUnitOfWork(), audit)
+
+    delete.execute(own.id, owner)
+    delete.execute(other.id, root)
+
+    [entry] = audit.entries
+    assert (entry.action, entry.entity_id, entry.actor_name) == ("video.delete", str(other.id), "root")
+    assert entry.metadata == {"title": "Otro", "owner_id": str(owner.id)}

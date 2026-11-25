@@ -44,6 +44,13 @@ from app.modules.media.wiring import (
     get_video_processing_queue,
     get_video_storage,
 )
+from app.modules.media.public import (
+    RetryProcessingError,
+    RetryVideoNotFoundError,
+    RetryVideoProcessing,
+)
+from app.shared.domain.actor import Actor
+from app.shared.domain.audit import NullAuditLog
 from app.shared.domain.unit_of_work import UnitOfWork
 from app.shared.wiring import get_unit_of_work
 from config.settings import settings
@@ -206,39 +213,22 @@ def admin_retry_video_processing(
             detail="Video processing is already complete",
         )
 
+    # The use case holds the rules; this route keeps its own audit until the router is retired (1.10).
+    retry = RetryVideoProcessing(media_repository, video_storage, video_processing_queue, unit_of_work, NullAuditLog())
     try:
-        video_storage.delete_processing_outputs(video_id)
-        reset_video = media_repository.reset_processing(video_id)
-        unit_of_work.commit()
-        if reset_video is None:
-            event_recorder.audit(
-                actor=current_user,
-                action="processing.retry.requested",
-                entity_type="video",
-                entity_id=video_id,
-                result="failed",
-                metadata={"reason": "not_found_after_reset"},
-            )
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Video not found",
-            )
-        video_processing_queue.enqueue(video_id, force=True)
-    except HTTPException:
-        raise
-    except Exception as error:
+        retry.execute(video_id, Actor(id=current_user.id, role=current_user.role, name=current_user.username))
+    except RetryProcessingError as error:
+        reason = "not_found" if isinstance(error, RetryVideoNotFoundError) else "queue_unavailable"
         event_recorder.audit(
             actor=current_user,
             action="processing.retry.requested",
             entity_type="video",
             entity_id=video_id,
             result="failed",
-            metadata={"reason": type(error).__name__},
+            metadata={"reason": reason},
         )
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Video processing queue is unavailable",
-        )
+        code = status.HTTP_404_NOT_FOUND if isinstance(error, RetryVideoNotFoundError) else status.HTTP_503_SERVICE_UNAVAILABLE
+        raise HTTPException(status_code=code, detail=str(error)) from None
 
     event_recorder.audit(
         actor=current_user,
@@ -277,7 +267,9 @@ def admin_delete_video(
     delete_video_use_case: DeleteVideo = Depends(get_delete_video),
 ) -> Response:
     try:
-        delete_video_use_case.execute(video_id, current_user)
+        delete_video_use_case.execute(
+            video_id, Actor(id=current_user.id, role=current_user.role, name=current_user.username)
+        )
     except (VideoNotFoundError, VideoPermissionError):
         event_recorder.audit(
             actor=current_user,
@@ -291,13 +283,7 @@ def admin_delete_video(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Video not found",
         )
-    event_recorder.audit(
-        actor=current_user,
-        action="video.delete",
-        entity_type="video",
-        entity_id=video_id,
-        result="success",
-    )
+    # The success entry is written by DeleteVideo (step 1.3c-2).
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

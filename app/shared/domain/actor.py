@@ -32,3 +32,9 @@ class Actor:
 
     id: UUID
     role: Role
+    # Shown in the audit log; optional so an actor can still be built from id and role alone.
+    name: str | None = None
+
+    @property
+    def display_name(self) -> str:
+        return self.name or str(self.id)

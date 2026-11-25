@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from datetime import date
 from uuid import UUID
 
+from app.modules.media.public import VideoProcessingStatus
 from app.shared.domain.actor import Actor
 from app.modules.videos.domain.ports import (
     VIDEO_LIST_DEFAULT_SORT_BY,
@@ -21,6 +22,8 @@ class ListVideosQuery:
     created_from: date | None = None
     created_to: date | None = None
     edited: bool | None = None
+    processing_status: VideoProcessingStatus | None = None
+    registered_only: bool | None = None
     sort_by: str = VIDEO_LIST_DEFAULT_SORT_BY
     sort_direction: str = VIDEO_LIST_DEFAULT_SORT_DIRECTION
     limit: int = 20
@@ -46,6 +49,8 @@ class ListVideos:
                 created_from=query.created_from,
                 created_to=query.created_to,
                 edited=query.edited,
+                processing_status=query.processing_status.value if query.processing_status else None,
+                registered_only=query.registered_only,
                 sort_by=query.sort_by,
                 sort_direction=query.sort_direction,
             ),

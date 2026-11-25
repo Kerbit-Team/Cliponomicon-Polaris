@@ -9,6 +9,7 @@ from app.modules.accounts.application.login import (
 )
 from app.modules.accounts.application.oidc_login import OidcAuthenticationError, OidcLoginCommand
 from app.modules.accounts.application.register import (
+    RegisterUser,
     PublicUser,
     UsernameAlreadyExistsError,
 )
@@ -21,6 +22,7 @@ from app.modules.accounts.domain.user import UserRole
 from app.modules.accounts.wiring import get_user_repository
 from app.modules.accounts.public import OidcSettings
 from config.settings import settings
+from tests.fakes import FakePasswordHasher, FakeUnitOfWork, FakeUserRepository
 
 
 @dataclass
@@ -41,8 +43,9 @@ class StubRegisterUser:
     result: PublicUser | None = None
     error: Exception | None = None
 
-    def execute(self, command):
+    def execute(self, command, actor=None):
         self.command = command
+        self.actor = actor
         if self.error is not None:
             raise self.error
 
@@ -513,13 +516,16 @@ def test_register_returns_403_when_role_is_not_allowed(
 ) -> None:
     admin = user_factory(username="admin", role=UserRole.ADMIN)
     app.dependency_overrides[require_admin] = lambda: admin
-    app.dependency_overrides[get_register_user] = lambda: StubRegisterUser()
+    users = FakeUserRepository([admin])
+    # The rank rule lives in the use case, so the real one is used here.
+    app.dependency_overrides[get_register_user] = lambda: RegisterUser(users, FakePasswordHasher(), FakeUnitOfWork())
 
     response = client.post(
         "/auth/register",
         json={"username": "boss", "password": "supersecret", "role": "admin"},
     )
 
+    assert users.created == []
     assert response.status_code == 403
     assert response.json()["detail"] == "Not allowed to create a user with that role"
 

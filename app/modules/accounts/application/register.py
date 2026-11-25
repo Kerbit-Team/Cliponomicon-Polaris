@@ -4,12 +4,18 @@ from uuid import UUID
 
 from app.modules.accounts.application.password_hasher import PasswordHasher
 from app.modules.accounts.domain.ports import UserPersistenceConflictError, UserRepository
-from app.modules.accounts.domain.user import AuthProvider, User, UserCreate, UserRole
+from app.modules.accounts.domain.user import AuthProvider, User, UserCreate, UserRole, can_create_user_with_role
+from app.shared.domain.audit import AuditEntry, AuditLog
 from app.shared.domain.unit_of_work import UnitOfWork
 
 
 class UsernameAlreadyExistsError(Exception):
     pass
+
+
+class RoleNotAllowedError(Exception):
+    def __init__(self) -> None:
+        super().__init__("Not allowed to create a user with that role")
 
 
 @dataclass(frozen=True)
@@ -45,12 +51,26 @@ class RegisterUser:
         user_repository: UserRepository,
         password_hasher: PasswordHasher,
         unit_of_work: UnitOfWork,
+        audit_log: AuditLog | None = None,
     ) -> None:
         self.user_repository = user_repository
         self.password_hasher = password_hasher
         self.unit_of_work = unit_of_work
+        self.audit_log = audit_log
 
-    def execute(self, command: RegisterUserCommand) -> PublicUser:
+    def execute(self, command: RegisterUserCommand, actor: User | None = None) -> PublicUser:
+        """Create a local account.
+
+        Why it exists:
+            With ``actor`` (an admin creating an account) the role must be one
+            the actor may give, and the creation is audited. Without it (setup
+            and tests) no rank check applies.
+
+        Raises:
+            RoleNotAllowedError, UsernameAlreadyExistsError.
+        """
+        if actor is not None and not can_create_user_with_role(actor.role, command.role):
+            raise RoleNotAllowedError()
         existing_user = self.user_repository.get_by_username(command.username)
 
         if existing_user is not None:
@@ -68,6 +88,17 @@ class RegisterUser:
 
         try:
             created_user = self.user_repository.create(user)
+            if actor is not None and self.audit_log is not None:
+                self.audit_log.record(
+                    AuditEntry(
+                        actor_id=actor.id,
+                        actor_name=actor.username,
+                        action="user.create",
+                        entity_type="user",
+                        entity_id=str(created_user.id),
+                        metadata={"username": created_user.username, "role": created_user.role.value},
+                    )
+                )
             self.unit_of_work.commit()
         except UserPersistenceConflictError:
             raise UsernameAlreadyExistsError

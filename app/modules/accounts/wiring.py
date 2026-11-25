@@ -12,6 +12,7 @@ from app.modules.accounts.application.oidc_login import OidcLogin, OidcProvider
 from app.modules.accounts.application.password_hasher import PasswordHasher
 from app.modules.accounts.application.register import RegisterUser
 from app.modules.accounts.application.superuser import CreateSuperuser, ResetPassword
+from app.modules.accounts.application.user_management import ChangePassword, DeleteUser, GetUser, ListUsers, UpdateUser
 from app.modules.accounts.infrastructure.jwt_service import JwtService
 from app.modules.accounts.infrastructure.oidc_provider import KeycloakOidcProvider
 from app.modules.accounts.domain.ports import UserRepository
@@ -28,7 +29,9 @@ from app.shared.infrastructure.logging import (
     set_user_role,
     set_username,
 )
-from app.shared.wiring import get_unit_of_work, oauth2_scheme, optional_oauth2_scheme
+from app.shared.domain.audit import AuditLog
+from app.shared.infrastructure.audit import SqlAlchemyAuditLog
+from app.shared.wiring import get_audit_log, get_unit_of_work, oauth2_scheme, optional_oauth2_scheme
 from app.shared.domain.unit_of_work import UnitOfWork
 
 
@@ -63,8 +66,42 @@ def get_register_user(
     user_repository: UserRepository = Depends(get_user_repository),
     password_hasher: PasswordHasher = Depends(get_password_hasher),
     unit_of_work: UnitOfWork = Depends(get_unit_of_work),
+    audit_log: AuditLog = Depends(get_audit_log),
 ) -> RegisterUser:
-    return RegisterUser(user_repository, password_hasher, unit_of_work)
+    return RegisterUser(user_repository, password_hasher, unit_of_work, audit_log)
+
+
+def get_list_users(user_repository: UserRepository = Depends(get_user_repository)) -> ListUsers:
+    return ListUsers(user_repository)
+
+
+def get_get_user(user_repository: UserRepository = Depends(get_user_repository)) -> GetUser:
+    return GetUser(user_repository)
+
+
+def get_update_user(
+    user_repository: UserRepository = Depends(get_user_repository),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
+    audit_log: AuditLog = Depends(get_audit_log),
+) -> UpdateUser:
+    return UpdateUser(user_repository, unit_of_work, audit_log)
+
+
+def get_delete_user(
+    user_repository: UserRepository = Depends(get_user_repository),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
+    audit_log: AuditLog = Depends(get_audit_log),
+) -> DeleteUser:
+    return DeleteUser(user_repository, unit_of_work, audit_log)
+
+
+def get_change_password(
+    user_repository: UserRepository = Depends(get_user_repository),
+    password_hasher: PasswordHasher = Depends(get_password_hasher),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
+    audit_log: AuditLog = Depends(get_audit_log),
+) -> ChangePassword:
+    return ChangePassword(user_repository, password_hasher, unit_of_work, audit_log)
 
 
 def get_login_user(
@@ -188,7 +225,7 @@ def get_current_actor_from_user(current_user: User = Depends(get_current_user)) 
     token and load the user; ``app.bootstrap`` binds this function to the shared
     port, so other modules only see the ``Actor``.
     """
-    return Actor(id=current_user.id, role=current_user.role)
+    return Actor(id=current_user.id, role=current_user.role, name=current_user.username)
 
 
 def get_optional_current_actor_from_user(
@@ -202,7 +239,7 @@ def get_optional_current_actor_from_user(
     if current_user is None:
         return None
 
-    return Actor(id=current_user.id, role=current_user.role)
+    return Actor(id=current_user.id, role=current_user.role, name=current_user.username)
 
 
 @dataclass(frozen=True)
@@ -211,6 +248,12 @@ class AccountsServices:
     create_superuser: CreateSuperuser
     reset_password: ResetPassword
     jwt_service: JwtService
+    register_user: RegisterUser
+    list_users: ListUsers
+    get_user: GetUser
+    update_user: UpdateUser
+    delete_user: DeleteUser
+    change_password: ChangePassword
 
 
 @contextmanager
@@ -230,11 +273,18 @@ def open_accounts_services(
         user_repository = SqlAlchemyUserRepository(session)
         password_hasher = PasswordHasher()
         unit_of_work = SqlAlchemyUnitOfWork(session)
+        audit_log = SqlAlchemyAuditLog(session)
         yield AccountsServices(
             user_repository=user_repository,
             create_superuser=CreateSuperuser(user_repository, password_hasher, unit_of_work),
             reset_password=ResetPassword(user_repository, password_hasher, unit_of_work),
             jwt_service=get_jwt_service(),
+            register_user=RegisterUser(user_repository, password_hasher, unit_of_work, audit_log),
+            list_users=ListUsers(user_repository),
+            get_user=GetUser(user_repository),
+            update_user=UpdateUser(user_repository, unit_of_work, audit_log),
+            delete_user=DeleteUser(user_repository, unit_of_work, audit_log),
+            change_password=ChangePassword(user_repository, password_hasher, unit_of_work, audit_log),
         )
 
 

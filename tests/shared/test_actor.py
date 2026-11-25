@@ -24,8 +24,9 @@ def test_shared_identity_port_fails_when_not_bound() -> None:
 def test_accounts_builds_actor_from_user(user_factory) -> None:
     user = user_factory(role=UserRole.ADMIN)
 
-    assert get_current_actor_from_user(user) == Actor(id=user.id, role=Role.ADMIN)
-    assert get_optional_current_actor_from_user(user) == Actor(id=user.id, role=Role.ADMIN)
+    expected = Actor(id=user.id, role=Role.ADMIN, name=user.username)
+    assert get_current_actor_from_user(user) == expected
+    assert get_optional_current_actor_from_user(user) == expected
     assert get_optional_current_actor_from_user(None) is None
 
 

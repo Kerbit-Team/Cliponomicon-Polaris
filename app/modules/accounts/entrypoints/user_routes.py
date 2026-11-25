@@ -3,22 +3,39 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import Response
 
-from app.modules.accounts.application.password_hasher import PasswordHasher
-from app.modules.accounts.wiring import get_current_user, get_password_hasher, require_admin
-from app.modules.accounts.domain.ports import UserPersistenceConflictError, UserRepository
-from app.modules.accounts.domain.user import (
-    AuthProvider,
-    User,
-    UserRole,
-    can_create_user_with_role,
-    can_manage_user,
+from app.modules.accounts.application.user_management import (
+    ChangePassword,
+    ChangePasswordCommand,
+    CurrentPasswordRequiredError,
+    DeleteUser,
+    GetUser,
+    InvalidCurrentPasswordError,
+    ListUsers,
+    PasswordNotChangeableError,
+    UpdateUser,
+    UpdateUserCommand,
+    UserManagementError,
+    UsernameTakenError,
+    UserNotFoundError,
+    UserPermissionError,
 )
+from app.modules.accounts.domain.ports import UserRepository
+from app.modules.accounts.domain.user import User
 from app.modules.accounts.entrypoints.user_schemas import (
     PasswordChangeRequest,
     UserResponse,
     UserUpdateRequest,
 )
-from app.modules.accounts.wiring import get_user_repository
+from app.modules.accounts.wiring import (
+    get_change_password,
+    get_current_user,
+    get_delete_user,
+    get_get_user,
+    get_list_users,
+    get_update_user,
+    get_user_repository,
+    require_admin,
+)
 from app.shared.domain.unit_of_work import UnitOfWork
 from app.shared.wiring import get_unit_of_work
 
@@ -58,68 +75,43 @@ def _fields_set(request: UserUpdateRequest) -> set[str]:
     return getattr(request, "__fields_set__", set())
 
 
-def _get_target_user(user_id: UUID, user_repository: UserRepository) -> User:
-    user = user_repository.get_by_id(user_id)
-    if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User not found",
-        )
 
-    return user
-
-
-def _ensure_can_access_target(current_user: User, target_user: User) -> bool:
-    if current_user.id == target_user.id:
-        return True
-
-    if can_manage_user(current_user.role, target_user.role):
-        return False
-
-    raise HTTPException(
-        status_code=status.HTTP_403_FORBIDDEN,
-        detail="Not allowed to manage that user",
-    )
+_ERROR_STATUS = {
+    UserNotFoundError: status.HTTP_404_NOT_FOUND,
+    UserPermissionError: status.HTTP_403_FORBIDDEN,
+    UsernameTakenError: status.HTTP_409_CONFLICT,
+    PasswordNotChangeableError: status.HTTP_400_BAD_REQUEST,
+    CurrentPasswordRequiredError: status.HTTP_400_BAD_REQUEST,
+    InvalidCurrentPasswordError: status.HTTP_401_UNAUTHORIZED,
+}
 
 
-def _ensure_unique_username(
-    username: str,
-    target_user: User,
-    user_repository: UserRepository,
-) -> None:
-    existing_user = user_repository.get_by_username(username)
-    if existing_user is not None and existing_user.id != target_user.id:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Username already exists",
-        )
+def _http_error(error: UserManagementError) -> HTTPException:
+    return HTTPException(status_code=_ERROR_STATUS[type(error)], detail=str(error))
+
+
+def _target(get_user: GetUser, current_user: User, user_id: UUID) -> User:
+    try:
+        return get_user.execute(current_user, user_id)
+    except UserManagementError as error:
+        raise _http_error(error) from None
 
 
 @router.get("", response_model=list[UserResponse])
 def list_users(
     current_user: User = Depends(require_admin),
-    user_repository: UserRepository = Depends(get_user_repository),
+    list_users: ListUsers = Depends(get_list_users),
 ) -> list[UserResponse]:
-    users = user_repository.list_users()
-    visible_users = [
-        user
-        for user in users
-        if user.id == current_user.id or can_manage_user(current_user.role, user.role)
-    ]
-
-    return [UserResponse.from_domain(user) for user in visible_users]
+    return [UserResponse.from_domain(user) for user in list_users.execute(current_user)]
 
 
 @router.get("/{user_id}", response_model=UserResponse)
 def get_user(
     user_id: UUID,
     current_user: User = Depends(get_current_user),
-    user_repository: UserRepository = Depends(get_user_repository),
+    get_user: GetUser = Depends(get_get_user),
 ) -> UserResponse:
-    target_user = _get_target_user(user_id, user_repository)
-    _ensure_can_access_target(current_user, target_user)
-
-    return UserResponse.from_domain(target_user)
+    return UserResponse.from_domain(_target(get_user, current_user, user_id))
 
 
 @router.patch("/{user_id}", response_model=UserResponse)
@@ -127,62 +119,14 @@ def update_user(
     user_id: UUID,
     request: UserUpdateRequest,
     current_user: User = Depends(get_current_user),
-    user_repository: UserRepository = Depends(get_user_repository),
-    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
+    update_user: UpdateUser = Depends(get_update_user),
 ) -> UserResponse:
-    target_user = _get_target_user(user_id, user_repository)
-    is_self = _ensure_can_access_target(current_user, target_user)
     fields_set = _fields_set(request)
-
-    if is_self and ({"role", "is_active"} & fields_set):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not allowed to change your own role or active status",
-        )
-
-    if "role" in fields_set:
-        if request.role == UserRole.SUPER_ADMIN:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Not allowed to assign super admin role",
-            )
-        if request.role is not None and not can_create_user_with_role(
-            current_user.role,
-            request.role,
-        ):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Not allowed to assign that role",
-            )
-
-    if request.username is not None:
-        _ensure_unique_username(request.username, target_user, user_repository)
-
+    changes = {field: getattr(request, field) for field in fields_set}
     try:
-        updated_user = user_repository.update(
-            user_id,
-            username=request.username if "username" in fields_set else None,
-            display_name=request.display_name if "display_name" in fields_set else None,
-            bio=request.bio if "bio" in fields_set else None,
-            role=request.role.value if request.role is not None else None,
-            is_active=request.is_active if "is_active" in fields_set else None,
-            clear_display_name=(
-                "display_name" in fields_set and request.display_name is None
-            ),
-            clear_bio="bio" in fields_set and request.bio is None,
-        )
-        unit_of_work.commit()
-    except UserPersistenceConflictError:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Username already exists",
-        )
-
-    if updated_user is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User not found",
-        )
+        updated_user = update_user.execute(current_user, UpdateUserCommand(user_id=user_id, changes=changes))
+    except UserManagementError as error:
+        raise _http_error(error) from None
 
     return UserResponse.from_domain(updated_user)
 
@@ -192,11 +136,11 @@ async def update_avatar(
     user_id: UUID,
     avatar: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
+    get_user: GetUser = Depends(get_get_user),
     user_repository: UserRepository = Depends(get_user_repository),
     unit_of_work: UnitOfWork = Depends(get_unit_of_work),
 ) -> UserResponse:
-    target_user = _get_target_user(user_id, user_repository)
-    _ensure_can_access_target(current_user, target_user)
+    _target(get_user, current_user, user_id)
 
     if avatar.content_type is None or not avatar.content_type.startswith("image/"):
         raise HTTPException(
@@ -236,11 +180,11 @@ async def update_avatar(
 def delete_avatar(
     user_id: UUID,
     current_user: User = Depends(get_current_user),
+    get_user: GetUser = Depends(get_get_user),
     user_repository: UserRepository = Depends(get_user_repository),
     unit_of_work: UnitOfWork = Depends(get_unit_of_work),
 ) -> UserResponse:
-    target_user = _get_target_user(user_id, user_repository)
-    _ensure_can_access_target(current_user, target_user)
+    _target(get_user, current_user, user_id)
 
     updated_user = user_repository.update(user_id, clear_avatar_image=True)
     unit_of_work.commit()
@@ -257,10 +201,9 @@ def delete_avatar(
 def get_avatar(
     user_id: UUID,
     current_user: User = Depends(get_current_user),
-    user_repository: UserRepository = Depends(get_user_repository),
+    get_user: GetUser = Depends(get_get_user),
 ) -> Response:
-    target_user = _get_target_user(user_id, user_repository)
-    _ensure_can_access_target(current_user, target_user)
+    target_user = _target(get_user, current_user, user_id)
 
     if target_user.avatar_image is None:
         raise HTTPException(
@@ -279,39 +222,19 @@ def change_password(
     user_id: UUID,
     request: PasswordChangeRequest,
     current_user: User = Depends(get_current_user),
-    password_hasher: PasswordHasher = Depends(get_password_hasher),
-    user_repository: UserRepository = Depends(get_user_repository),
-    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
+    change_password: ChangePassword = Depends(get_change_password),
 ) -> Response:
-    target_user = _get_target_user(user_id, user_repository)
-    is_self = _ensure_can_access_target(current_user, target_user)
-
-    if target_user.auth_provider != AuthProvider.LOCAL:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Password cannot be changed for OIDC users",
+    try:
+        change_password.execute(
+            current_user,
+            ChangePasswordCommand(
+                user_id=user_id,
+                new_password=request.new_password,
+                current_password=request.current_password,
+            ),
         )
-
-    if is_self:
-        if request.current_password is None:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Current password is required",
-            )
-        if not password_hasher.verify_password(
-            request.current_password,
-            target_user.password_hash,
-        ):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid current password",
-            )
-
-    user_repository.update(
-        user_id,
-        password_hash=password_hasher.hash_password(request.new_password),
-    )
-    unit_of_work.commit()
+    except UserManagementError as error:
+        raise _http_error(error) from None
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -320,19 +243,11 @@ def change_password(
 def delete_user(
     user_id: UUID,
     current_user: User = Depends(get_current_user),
-    user_repository: UserRepository = Depends(get_user_repository),
-    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
+    delete_user: DeleteUser = Depends(get_delete_user),
 ) -> Response:
-    target_user = _get_target_user(user_id, user_repository)
-    _ensure_can_access_target(current_user, target_user)
-
-    if target_user.role == UserRole.SUPER_ADMIN:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not allowed to delete a super admin",
-        )
-
-    user_repository.delete(user_id)
-    unit_of_work.commit()
+    try:
+        delete_user.execute(current_user, user_id)
+    except UserManagementError as error:
+        raise _http_error(error) from None
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)

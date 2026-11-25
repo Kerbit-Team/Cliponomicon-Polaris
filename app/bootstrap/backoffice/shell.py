@@ -2,7 +2,8 @@
 
 from mateu_ui.uidl import app, menu_item
 
-from app.modules.accounts.entrypoints.backoffice import InstanceStatus
+from app.modules.accounts.entrypoints.backoffice import InstanceStatus, UsersListing
+from app.modules.videos.entrypoints.backoffice import VideosListing
 from config.settings import APP_NAME
 
 _SHELLS: dict[tuple, type] = {}
@@ -22,7 +23,16 @@ def build_shell(settings_views: list[tuple[str, type]]) -> type:
 
     def status(self) -> InstanceStatus: ...
 
-    namespace = {"__module__": __name__, "status": menu_item("Estado")(status)}
+    def users(self) -> UsersListing: ...
+
+    def videos(self) -> VideosListing: ...
+
+    namespace = {
+        "__module__": __name__,
+        "status": menu_item("Estado")(status),
+        "users": menu_item("Usuarios")(users),
+        "videos": menu_item("Vídeos")(videos),
+    }
     for label, view in settings_views:
         def item(self): ...
 

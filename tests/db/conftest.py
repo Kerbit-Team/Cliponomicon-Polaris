@@ -2,7 +2,7 @@ import pytest
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import configure_mappers, sessionmaker
 
-import app.bootstrap.app_factory  # noqa: F401  (registers every model)
+import app.bootstrap.models  # noqa: F401  (registers every model)
 from app.modules.accounts.infrastructure.models import UserModel
 from app.shared.infrastructure.db.base import Base
 

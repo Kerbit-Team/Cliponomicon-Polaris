@@ -56,11 +56,28 @@ sequenceDiagram
     marcador de campo lo quita: las tablas de consulta van en una vista `@read_only` aparte (como el historial de configuración);
   - los ids de acción viajan en camelCase (`select_change` → `selectChange`);
   - `Navigate` recibe la ruta desde la raíz del sitio: hay que añadir `/backoffice` (en la acción, `current_request().base_url`).
+    Los listados de Mateu (abrir fila, guardar, crear) responden `NavigateTo /<ruta>` sin el prefijo; `prefix_navigations` en
+    `app/bootstrap/backoffice/mount.py` se lo añade a las respuestas de `/backoffice/mateu/v3/sync` (B-118);
+  - `add_mateu(locale="es")` pone en castellano los textos del cliente (buscador, contador, confirmación de borrado), pero no los
+    botones que genera el servidor de Python («New», «Edit», «Save», «Cancel», «Delete», «Back to list») ni el aviso «Saved» (B-119);
+  - el texto de una opción de un desplegable es el `__str__` del enum (si el enum lo define); si no, el nombre humanizado;
+  - en un formulario de edición de un listado, el `id` se oculta con `HiddenInEditor()` (`Hidden()` solo no basta);
+  - `mateu_ui.testing.MateuTest` prueba las pantallas sin navegador (identidad con `Identity(roles, name, claims)`).
 - **Configuración** (paso 1.3a, módulo `settings`): las pantallas no se escriben a mano. Por cada sección registrada,
   `build_section_views` crea dos vistas con `type()`: el formulario (`settings/<key>`, botones «Guardar» e «Historial») y el
   historial (`settings/<key>/history`, solo lectura, botones «Restaurar» y «Volver»). `shell.py` (`build_shell`) añade una
   entrada por sección en el grupo de menú «Configuración». Solo `super_admin`. La identidad lleva el claim `sub` (id del
   usuario) para apuntar el autor de cada cambio. Detalle en `architecture.md` › Configuración persistida.
+- **Usuarios** (paso 1.3c-1, `accounts/entrypoints/backoffice.py`, ruta `users`): listado de Mateu con capacidades
+  (`Listing` + `Searchable`, `Filterable`, `Navigable`, `Editable`, `Creatable`, `Deletable`). Lo ven `admin` y `super_admin`;
+  cada uno solo ve su cuenta y las de rango inferior.
+  - Listado: usuario, nombre, rol, origen (local u OIDC), activo y último acceso; búsqueda por usuario o nombre; filtros por rol,
+    origen y activo.
+  - Detalle de solo lectura y edición de usuario, nombre, bio, rol y activo. La contraseña se pone desde la edición («Nueva
+    contraseña»; para la propia también «Tu contraseña actual»), no con una acción aparte.
+  - Alta con usuario, contraseña y rol (solo los roles que el admin puede dar) y borrado con confirmación.
+  - Cada acción llama a los casos de uso de cuentas; quién actúa se lee de nuevo de la base en cada llamada (claim `sub`), así
+    que un cambio de rol o una desactivación se aplica al momento. Los errores de las reglas salen como aviso en castellano.
 
 ## Ya decidido
 
@@ -94,7 +111,7 @@ Encajan en el plan general (`architecture.md` › Plan de fases hacia V2).
 2. **Inicio de la fase 1 (paso 1.2):** ✅ prueba de concepto y base: login, identidad, menú, convención por módulo y la vista «Estado de la instancia».
 3. **Fase 1, paso 1.3:** ✅ (1.3a) la primera pantalla real, la configuración, a partir de las secciones Pydantic de cada módulo. En el 1.3b crecen sus secciones.
 4. **Fase 1, con el orquestador (1.6–1.8):** la vista de control (flujos, muertos, colas y tareas programadas).
-5. **Entre el 1.3 y el 1.10:** pantallas de lo que ya existe, empezando por usuarios y vídeos.
+5. **Paso 1.3c (B-117):** pantallas de lo que ya existe. ✅ Usuarios (1.3c-1) y Vídeos (1.3c-2, ruta `videos`, `videos/entrypoints/backoffice.py`; acciones de barra con `@list_toolbar_button`, porque los botones propios no salen en el detalle `Navigable`; ver B-121); siguen cola y worker, auditoría y panel.
 6. **Final de la fase 1 (1.10):** cuando el nuevo cubra usuarios, cola y configuración, se retira el router `admin`. El backoffice viejo (`backoffice/`, en React) se borró antes, el 2026-11-25, por decisión del usuario.
 7. **Fase 2:** cada funcionalidad trae sus vistas de administración y su versión funcional de las pantallas comunes (reglas de acceso, backups, fusión de cuentas, comentarios…).
 

@@ -3,22 +3,8 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
-from app.shared.infrastructure.db.base import Base
-from app.shared.infrastructure.idempotency import IdempotencyRecordModel
+from app.bootstrap.models import metadata
 from config.settings import settings
-
-# Models
-from app.modules.admin.infrastructure.models import AdminAuditEntryModel, WorkerEventModel
-from app.modules.steam.infrastructure.models import SteamGameModel
-from app.modules.accounts.infrastructure.models import UserModel
-from app.modules.videos.infrastructure.models import (
-    VideoCategoryAssignmentModel,
-    VideoModel,
-    VideoTagAssignmentModel,
-)
-from app.modules.media.infrastructure.models import VideoVariantModel
-from app.modules.catalog.infrastructure.models import VideoCategoryModel, VideoTagModel
-from app.modules.interactions.infrastructure.models import VideoFavoriteModel, VideoReactionModel
 
 
 config = context.config
@@ -28,7 +14,7 @@ config.set_main_option("sqlalchemy.url", settings.database_url)
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-target_metadata = Base.metadata
+target_metadata = metadata
 
 
 def run_migrations_offline() -> None:

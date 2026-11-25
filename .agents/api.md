@@ -51,7 +51,7 @@ En el OpenAPI, el enum de roles se llama `Role` desde el paso 0.6 (antes `UserRo
 
 | Método | Ruta | Acceso | Notas |
 | --- | --- | --- | --- |
-| GET | `/users` | Admin | Usuarios visibles por rango. |
+| GET | `/users` | Admin | Usuarios visibles por rango. Las reglas viven en `accounts/application/user_management.py` (las mismas que el backoffice). |
 | GET | `/users/{user_id}` | Auth | Con permiso (uno mismo o rango inferior). |
 | PATCH | `/users/{user_id}` | Auth | username, display_name, bio, role, is_active (no sobre uno mismo para role/is_active). |
 | PATCH | `/users/{user_id}/password` | Auth | Para uno mismo exige la contraseña actual. 204. |
@@ -59,6 +59,9 @@ En el OpenAPI, el enum de roles se llama `Role` desde el paso 0.6 (antes `UserRo
 | GET | `/users/{user_id}/avatar` | Auth | |
 | DELETE | `/users/{user_id}/avatar` | Auth | |
 | DELETE | `/users/{user_id}` | Auth | Con permiso; nunca un super_admin. 204. |
+
+Desde el 1.3c-1 se auditan (tabla `admin_audit_entries`): los cambios de `PATCH /users/{id}`, el borrado, la contraseña que un admin
+pone a otro y el alta de `POST /auth/register`. El contrato HTTP no cambia.
 
 ## Steam (`/steam`)
 

@@ -49,8 +49,10 @@ app/
     admin/     entrypoints + infrastructure (read model, eventos/auditoría, inspector de cola RQ)
   shared/
     domain/actor.py          Actor (id, rol), Role y rangos de rol
-    wiring.py                get_idempotency_repository; puerto de identidad (get_current_actor y variantes)
+    domain/audit.py          Puerto AuditLog y AuditEntry (quién hizo qué)
+    wiring.py                get_idempotency_repository, get_audit_log; puerto de identidad (get_current_actor y variantes)
     infrastructure/
+      audit.py               AuditEntryModel (tabla admin_audit_entries) y SqlAlchemyAuditLog
       db/                    Base declarativa, engine, SessionLocal, get_db
       idempotency.py         Modelo + repositorio de Idempotency-Key
       logging.py             contextvars, filtros (contexto, redacción de secretos), formato pretty/json
@@ -59,7 +61,6 @@ app/
         steam/               SteamClient (Web API), SteamGridDbClient
   workers/video_processing.py  main() del worker RQ y process_video_job(); usa media
 migrations/versions/         Alembic (MySQL)
-backoffice/src/              app/ (router, providers), layouts/, modules/<pantalla>/pages, shared/ (api, ui, types)
 ```
 
 ### Capas por módulo
@@ -207,8 +208,19 @@ sequenceDiagram
 ```
 
 - Procesado en el worker: tres `commit` (procesando, listo o fallido), para que el estado «procesando» se vea mientras FFmpeg trabaja.
-- Excepciones que guardan por su cuenta: idempotencia (reserva la clave al momento), auditoría de `admin` (debe quedar aunque la
-  operación falle).
+- Excepciones que guardan por su cuenta: idempotencia (reserva la clave al momento), auditoría del router `admin` (debe quedar
+  aunque la operación falle).
+
+### Auditoría (paso 1.3c-1)
+
+- Puerto `AuditLog` en `app/shared/domain/audit.py`; adaptador `SqlAlchemyAuditLog` en `app/shared/infrastructure/audit.py`,
+  que escribe en la tabla `admin_audit_entries` (mantiene el nombre; sin migración). `get_audit_log` en `app/shared/wiring.py`.
+- A diferencia del router `admin`, no hace `commit` propio: el caso de uso lo registra antes de su `commit()`, así que la
+  entrada solo existe si el cambio se guardó.
+- Lo usan los casos de uso de cuentas (`accounts/application/user_management.py` y `RegisterUser` con `actor`), tanto desde
+  `/users` y `/auth/register` como desde el backoffice. Acciones: `user.create`, `user.update` (con los valores antes y después),
+  `user.delete` y `user.password.set` (solo cuando un admin pone la contraseña de otro; nunca se guarda la contraseña).
+- `AdminAuditEntryModel` de `admin` es ahora otro nombre de `AuditEntryModel`, para no tocar el router `admin` ni `migrations/env.py`.
 
 ## Backoffice (Mateu)
 
@@ -769,8 +781,12 @@ Por orden de dependencia:
 3. **1.3** Configuración persistida (B-064): módulo `settings` y secretos cifrados. Se quitan las variables del `.env`. Es la primera pantalla del backoffice nuevo.
    - **1.3a** ✅ (2026-11-25) Módulo `settings`, pantallas generadas y piloto `InteractionsSettings.max_reactions_per_user`. Ver «Configuración persistida».
    - **1.3b** ✅ (2026-11-25) El resto de variables, módulo a módulo; mínimos y máximos opcionales en las subidas; CORS dinámico.
-   - **1.3c** Pantallas de operación en Mateu: usuarios, vídeos, cola y eventos del worker, auditoría. Es lo siguiente:
-     el backoffice viejo se borró el 2026-11-25 (decisión del usuario) y hasta entonces esas tareas solo se hacen por la API.
+   - **1.3c** Pantallas de operación en Mateu (B-117): el backoffice viejo se borró el 2026-11-25 (decisión del usuario) y hasta
+     tenerlas esas tareas solo se hacen por la API. Por partes:
+     - **1.3c-1** ✅ (2026-11-25) Usuarios: casos de uso de gestión de cuentas (sacados de las rutas `/users`), puerto `AuditLog`
+       y pantalla «Usuarios».
+     - **1.3c-2** ✅ (2026-11-25) Vídeos: pantalla `videos` (listado paginado en la base, búsqueda, filtros de estado y visibilidad, detalle con variantes); «Reprocesar» y «Borrar» sobre filas marcadas, solo super admin. Casos de uso `RetryVideoProcessing` (`media`) y `DeleteVideo` auditan `video.processing.retry` y `video.delete` (este solo si borra un super admin un clip ajeno). `Actor` lleva `name`.
+     - **1.3c-3** Cola y worker. **1.3c-4** Auditoría y panel.
 4. **1.4** Puerto `DistributedLock`, de momento solo con el adaptador de MySQL (B-096).
 5. **1.5** NATS, bus, outbox y relay, `processed_messages` y correlación (B-087).
 6. **1.6** Orquestador y scheduler (B-093 y B-066): flujos, pasos, reintentos y muertos.

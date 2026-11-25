@@ -84,7 +84,7 @@ docker compose -f docker-compose.dev.yml exec api alembic history
 ```
 
 - `migrations/env.py` toma la URL de `config.settings` (el `sqlalchemy.url` de `alembic.ini` es un placeholder).
-- Los modelos deben importarse en `migrations/env.py` para que el autogenerate los detecte.
+- Un módulo con modelos nuevos se añade a `app/bootstrap/models.py` (lo importa `migrations/env.py`); si falta, `tests/db/test_model_registry.py` falla. `alembic check` dice si los modelos y la base coinciden.
 - La API aplica `upgrade head` en cada arranque Docker.
 
 ## Backoffice

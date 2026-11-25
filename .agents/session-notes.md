@@ -4,6 +4,23 @@ Memoria de continuidad entre sesiones de trabajo. Añadir entradas nuevas arriba
 Aquí va el historial; el trabajo pendiente vive en `.agents/backlog.md`.
 No incluir datos privados (IPs, hostnames, dominios internos, credenciales).
 
+## 2026-11-25: paso 1.3c-1, pantalla «Usuarios»
+
+- `develop` sincronizado con el remoto antes de empezar (rebase sobre los dos commits de Sonar de devops y push).
+- Reglas de cuentas sacadas de las rutas `/users` a casos de uso (`accounts/application/user_management.py`: `ListUsers`, `GetUser`,
+  `UpdateUser`, `DeleteUser`, `ChangePassword`); `RegisterUser` acepta `actor` (comprueba el rango y audita). Contrato HTTP igual;
+  los tests de `/users` pasan sin tocarlos. Los tres tests de `_ensure_unique_username` se pasaron a `tests/accounts/test_user_management.py`
+  y el del 403 de `/auth/register` usa ahora el caso de uso real.
+- Puerto `AuditLog` en `shared` (tabla `admin_audit_entries`, sin migración); entra en la misma transacción que el cambio.
+- Pantalla «Usuarios» en el menú; `add_mateu(locale="es")`. Probada en Docker con navegador (alta, edición, borrado con
+  confirmación) y auditoría comprobada en MySQL; las cuentas de prueba se borraron después.
+- Hallazgos: B-118 (rodeado: prefijo en `NavigateTo`), B-119 (botones de Mateu en inglés) y B-120 (`migrations/env.py` sin los
+  modelos de `settings`: cuidado con `--autogenerate`).
+- 334 tests y 12 contratos.
+- Después, B-120 arreglado: `app/bootstrap/models.py` es el registro único de modelos (lo importan `migrations/env.py` y
+  `tests/db/conftest.py`); índice `ix_idempotency_records_user_id` declarado en el modelo. `alembic check` sin diferencias
+  contra MySQL. 335 tests. Siguiente: 1.3c-2 (vídeos).
+
 ## 2026-11-25: borrado del backoffice viejo y renombrado a Cliponomicon Polaris
 
 - Decisión del usuario (hablado con devops): borrar ya el backoffice viejo (React, `backoffice/`) aunque el nuevo aún no tenga

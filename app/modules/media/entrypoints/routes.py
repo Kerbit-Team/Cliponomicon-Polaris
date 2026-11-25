@@ -6,18 +6,21 @@ from fastapi.responses import FileResponse
 from app.shared.domain.actor import Actor
 from app.shared.wiring import (
     get_optional_current_actor,
-    get_unit_of_work,
     require_super_admin_actor,
 )
 from app.modules.media.domain.media import VideoProcessingStatus, VideoVariantType
 from app.modules.media.domain.ports import (
-    MediaProcessingRepository,
-    VideoProcessingQueue,
     VideoStorage,
 )
+from app.modules.media.application.retry_processing import (
+    ProcessingQueueUnavailableError,
+    RetryProcessingError,
+    RetryVideoNotFoundError,
+    RetryVideoProcessing,
+    VideoAlreadyProcessedError,
+)
 from app.modules.media.wiring import (
-    get_media_processing_repository,
-    get_video_processing_queue,
+    get_retry_video_processing,
     get_video_storage,
 )
 from app.modules.videos.application.errors import VideoNotFoundError, VideoPermissionError
@@ -25,8 +28,13 @@ from app.modules.videos.application.get_video import GetVideo
 from app.modules.videos.entrypoints.schemas import VideoDetailResponse
 from app.modules.videos.wiring import get_get_video
 from app.shared.infrastructure.logging import get_logger
-from app.shared.domain.unit_of_work import UnitOfWork
 
+
+_RETRY_ERROR_STATUS = {
+    RetryVideoNotFoundError: status.HTTP_404_NOT_FOUND,
+    VideoAlreadyProcessedError: status.HTTP_409_CONFLICT,
+    ProcessingQueueUnavailableError: status.HTTP_503_SERVICE_UNAVAILABLE,
+}
 
 router = APIRouter(tags=["videos"])
 logger = get_logger(__name__)
@@ -193,58 +201,13 @@ def get_video_thumbnail(
 def retry_video_processing(
     video_id: UUID,
     current_user: Actor = Depends(require_super_admin_actor),
-    media_repository: MediaProcessingRepository = Depends(get_media_processing_repository),
-    video_storage: VideoStorage = Depends(get_video_storage),
-    video_processing_queue: VideoProcessingQueue = Depends(get_video_processing_queue),
-    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
+    retry_processing: RetryVideoProcessing = Depends(get_retry_video_processing),
 ) -> VideoDetailResponse:
-    video = media_repository.get_by_id(video_id)
-    if video is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Video not found",
-        )
-    if video.processing_status == VideoProcessingStatus.READY:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Video processing is already complete",
-        )
-
     try:
-        video_storage.delete_processing_outputs(video_id)
-        reset_video = media_repository.reset_processing(video_id)
-        unit_of_work.commit()
-        if reset_video is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Video not found",
-            )
-        video_processing_queue.enqueue(video_id, force=True)
-    except HTTPException:
-        raise
-    except Exception as error:
-        logger.exception(
-            "Failed to retry video processing video_id=%s requested_by=%s "
-            "queue_backend=%s error_type=%s",
-            video_id,
-            current_user.id,
-            type(video_processing_queue).__name__,
-            type(error).__name__,
-        )
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Video processing queue is unavailable",
-        )
+        reset_video = retry_processing.execute(video_id, current_user)
+    except RetryProcessingError as error:
+        raise HTTPException(status_code=_RETRY_ERROR_STATUS[type(error)], detail=str(error)) from None
 
-    logger.info(
-        "Video processing retry enqueued video_id=%s requested_by=%s "
-        "previous_status=%s new_status=%s queue_backend=%s",
-        video_id,
-        current_user.id,
-        video.processing_status.value,
-        reset_video.processing_status.value,
-        type(video_processing_queue).__name__,
-    )
     return VideoDetailResponse.from_domain(
         reset_video,
         current_user=current_user,

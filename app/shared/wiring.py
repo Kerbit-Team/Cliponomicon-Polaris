@@ -6,6 +6,8 @@ from app.shared.domain.actor import Actor, Role, has_role_at_least
 from app.shared.domain.unit_of_work import UnitOfWork
 from app.shared.infrastructure.db.session import get_db
 from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
+from app.shared.domain.audit import AuditLog
+from app.shared.infrastructure.audit import SqlAlchemyAuditLog
 from app.shared.infrastructure.idempotency import IdempotencyRepository
 
 
@@ -13,6 +15,11 @@ def get_idempotency_repository(
     db: Session = Depends(get_db),
 ) -> IdempotencyRepository:
     return IdempotencyRepository(db)
+
+
+def get_audit_log(db: Session = Depends(get_db)) -> AuditLog:
+    # Same request session as the unit of work: the entry is saved with the change it describes.
+    return SqlAlchemyAuditLog(db)
 
 
 def get_unit_of_work(db: Session = Depends(get_db)) -> UnitOfWork:

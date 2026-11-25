@@ -131,7 +131,7 @@ Detalle y excepciones (p. ej. `admin` no tiene `domain/` ni `application/`) en `
 
 ## Checklist al cambiar
 
-- Modelos SQLAlchemy → migración Alembic nueva en `migrations/versions/` (revisar el autogenerate: MySQL).
+- Modelos SQLAlchemy → migración Alembic nueva en `migrations/versions/` (revisar el autogenerate: MySQL); un módulo de modelos nuevo se registra en `app/bootstrap/models.py`.
 - Variables de entorno (solo arranque y conexión) → `config/settings.py`, `.env.example` y `README.md`.
 - Ajustes del owner → campo en la sección del módulo (`public.py`), registrada en `app/bootstrap/settings_sections.py`;
   la tabla «Ajustes disponibles» del `README.md`; y un test con el fixture `configure`.

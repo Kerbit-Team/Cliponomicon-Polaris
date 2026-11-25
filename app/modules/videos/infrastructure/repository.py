@@ -169,6 +169,10 @@ class SqlAlchemyVideoRepository(VideoRepository):
             )
         if filters.edited is not None:
             conditions.append(VideoModel.edited.is_(filters.edited))
+        if filters.processing_status is not None:
+            conditions.append(VideoModel.processing_status == filters.processing_status)
+        if filters.registered_only is not None:
+            conditions.append(VideoModel.is_registered_only.is_(filters.registered_only))
         if filters.category_ids:
             conditions.append(
                 VideoModel.category_assignments.any(

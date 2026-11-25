@@ -23,6 +23,7 @@ from app.modules.accounts.application.oidc_login import (
 from app.modules.accounts.application.register import (
     RegisterUser,
     RegisterUserCommand,
+    RoleNotAllowedError,
     UsernameAlreadyExistsError,
     user_to_public,
 )
@@ -45,7 +46,7 @@ from app.modules.accounts.wiring import (
 )
 from app.modules.accounts.infrastructure.jwt_service import JwtService
 from app.modules.accounts.domain.ports import UserRepository
-from app.modules.accounts.domain.user import User, can_create_user_with_role
+from app.modules.accounts.domain.user import User
 from app.modules.accounts.wiring import get_user_repository
 from app.shared.infrastructure.logging import get_logger
 from app.modules.accounts.public import CorsSettings, OidcSettings
@@ -204,20 +205,17 @@ def register(
     current_user: User = Depends(require_admin),
     register_user: RegisterUser = Depends(get_register_user),
 ) -> UserResponse:
-    if not can_create_user_with_role(current_user.role, request.role):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not allowed to create a user with that role",
-        )
-
     try:
         user = register_user.execute(
             RegisterUserCommand(
                 username=request.username,
                 password=request.password,
                 role=request.role,
-            )
+            ),
+            actor=current_user,
         )
+    except RoleNotAllowedError as error:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(error))
     except UsernameAlreadyExistsError:
         logger.warning(
             "Register failed reason=username_exists requested_username=%s created_by=%s",

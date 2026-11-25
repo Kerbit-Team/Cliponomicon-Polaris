@@ -29,6 +29,9 @@ class VideoListFilters:
     created_from: date | None = None
     created_to: date | None = None
     edited: bool | None = None
+    # The value of media's VideoProcessingStatus ("pending", "ready"…); a plain string keeps domain free of media.
+    processing_status: str | None = None
+    registered_only: bool | None = None
     sort_by: str = VIDEO_LIST_DEFAULT_SORT_BY
     sort_direction: str = VIDEO_LIST_DEFAULT_SORT_DIRECTION
 

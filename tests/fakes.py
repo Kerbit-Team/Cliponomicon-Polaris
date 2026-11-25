@@ -253,6 +253,10 @@ class FakeVideoRepository:
             ]
         if filters.edited is not None:
             videos = [video for video in videos if video.edited is filters.edited]
+        if filters.processing_status is not None:
+            videos = [video for video in videos if video.processing_status.value == filters.processing_status]
+        if filters.registered_only is not None:
+            videos = [video for video in videos if video.is_registered_only is filters.registered_only]
         if filters.category_ids:
             category_ids = set(filters.category_ids)
             videos = [
@@ -1131,3 +1135,11 @@ class FakeUnitOfWork:
 
     def rollback(self) -> None:
         self.rollbacks += 1
+
+
+class FakeAuditLog:
+    def __init__(self) -> None:
+        self.entries: list = []
+
+    def record(self, entry) -> None:
+        self.entries.append(entry)

@@ -20,7 +20,8 @@ class IdempotencyRecordModel(Base):
         default=lambda: str(uuid4()),
     )
     scope: Mapped[str] = mapped_column(String(100), nullable=False)
-    user_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    # Index created by migration f2a6d9c8e1b3; declared here so Alembic does not try to drop it.
+    user_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
     key: Mapped[str] = mapped_column(String(255), nullable=False)
     request_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False)

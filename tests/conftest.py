@@ -10,10 +10,11 @@ from app.modules.settings.domain.section import is_secret_field, plain_value
 from app.modules.settings.infrastructure.cipher import FernetSecretCipher
 from app.modules.settings.wiring import settings_store
 from app.modules.videos.wiring import get_video_repository
-from app.shared.wiring import get_idempotency_repository, get_unit_of_work
+from app.shared.wiring import get_audit_log, get_idempotency_repository, get_unit_of_work
 from tests.factories import make_steam_game, make_user, make_video
 from tests.fakes import (
     FakeAccessTokenService,
+    FakeAuditLog,
     FakeIdempotencyRepository,
     FakeInteractionRepository,
     FakeMediaProcessingRepository,
@@ -155,8 +156,14 @@ def steamgriddb_client():
 
 
 @pytest.fixture
-def app(video_processing_queue, idempotency_repository, unit_of_work):
+def audit_log():
+    return FakeAuditLog()
+
+
+@pytest.fixture
+def app(video_processing_queue, idempotency_repository, unit_of_work, audit_log):
     app = create_app()
+    app.dependency_overrides[get_audit_log] = lambda: audit_log
     app.dependency_overrides[get_video_processing_queue] = lambda: video_processing_queue
     app.dependency_overrides[get_idempotency_repository] = lambda: idempotency_repository
     app.dependency_overrides[get_unit_of_work] = lambda: unit_of_work

@@ -2,6 +2,14 @@
 
 from pydantic import field_validator, model_validator
 
+from app.modules.media.application.retry_processing import (  # noqa: F401 (public: retry a clip's processing)
+    ProcessingQueueUnavailableError,
+    RetryProcessingError,
+    RetryVideoNotFoundError,
+    RetryVideoProcessing,
+    VideoAlreadyProcessedError,
+)
+from app.modules.media.domain.media import VideoProcessingStatus  # noqa: F401 (public: clip processing states)
 from app.modules.settings.public import Field, SecretStr, SettingsSection
 
 MB = 1024 * 1024
