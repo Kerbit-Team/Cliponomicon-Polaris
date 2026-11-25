@@ -1,0 +1,97 @@
+"""What other modules (and app.bootstrap) may use from media."""
+
+from pydantic import field_validator, model_validator
+
+from app.modules.settings.public import Field, SecretStr, SettingsSection
+
+MB = 1024 * 1024
+
+
+class UploadSettings(SettingsSection):
+    """What a clip file must meet to be accepted (decision 32a; before: MAX_VIDEO_*, VIDEO_ALLOWED_MIME_TYPES).
+
+    Each limit is optional: empty means no limit on that side.
+    """
+
+    section_key = "uploads"
+    section_title = "Subidas"
+
+    min_size_mb: int | None = Field(None, ge=1, title="Tamaño mínimo (MB)", description="Vacío: sin mínimo.")
+    max_size_mb: int | None = Field(500, ge=1, title="Tamaño máximo (MB)", description="Vacío: sin máximo.")
+    min_duration_seconds: int | None = Field(
+        None, ge=1, title="Duración mínima (segundos)", description="Vacío: sin mínimo."
+    )
+    max_duration_seconds: int | None = Field(
+        300, ge=1, title="Duración máxima (segundos)", description="Vacío: sin máximo."
+    )
+    allowed_mime_types: list[str] = Field(
+        ["video/mp4", "video/webm"],
+        min_length=1,
+        title="Tipos de vídeo admitidos",
+        description="Uno por línea, p. ej. video/mp4.",
+    )
+
+    @field_validator("allowed_mime_types")
+    @classmethod
+    def mime_types_are_video(cls, value: list[str]) -> list[str]:
+        cleaned = [item.strip().lower() for item in value if item.strip()]
+        for item in cleaned:
+            if not item.startswith("video/"):
+                raise ValueError(f"'{item}' no es un tipo de vídeo (debe empezar por video/)")
+        if not cleaned:
+            raise ValueError("hace falta al menos un tipo")
+        return cleaned
+
+    @model_validator(mode="after")
+    def minimum_not_above_maximum(self) -> "UploadSettings":
+        if self.min_size_mb is not None and self.max_size_mb is not None and self.min_size_mb > self.max_size_mb:
+            raise ValueError("el tamaño mínimo no puede ser mayor que el máximo")
+        if (
+            self.min_duration_seconds is not None
+            and self.max_duration_seconds is not None
+            and self.min_duration_seconds > self.max_duration_seconds
+        ):
+            raise ValueError("la duración mínima no puede ser mayor que la máxima")
+        return self
+
+    @property
+    def min_size_bytes(self) -> int | None:
+        return self.min_size_mb * MB if self.min_size_mb is not None else None
+
+    @property
+    def max_size_bytes(self) -> int | None:
+        return self.max_size_mb * MB if self.max_size_mb is not None else None
+
+
+class ProcessingSettings(SettingsSection):
+    """How the worker treats each processing job (decision 32a; before: VIDEO_PROCESSING_*)."""
+
+    section_key = "processing"
+    section_title = "Procesado"
+
+    max_retries: int = Field(
+        3, ge=0, le=10, title="Reintentos si falla", description="Veces que se reintenta un procesado que falla."
+    )
+    job_timeout_seconds: int = Field(
+        900,
+        ge=60,
+        le=14400,
+        title="Tiempo máximo por trabajo (segundos)",
+        description="Se aplica a los trabajos que entren en la cola a partir del cambio.",
+    )
+
+
+class DiscordSettings(SettingsSection):
+    """Message to a Discord channel when a public clip is ready (decision 32a; before: DISCORD_*, PUBLIC_CLIP_BASE_URL)."""
+
+    section_key = "discord"
+    section_title = "Aviso en Discord"
+
+    enabled: bool = Field(False, title="Activado")
+    webhook_url: SecretStr | None = Field(None, title="Webhook de Discord")
+    public_clip_base_url: str | None = Field(
+        None,
+        pattern=r"^https?://[^/]+",
+        title="URL pública de los clips",
+        description="Base de los enlaces que se publican, p. ej. https://api.example.com.",
+    )

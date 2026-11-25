@@ -19,6 +19,7 @@ from app.modules.accounts.wiring import get_jwt_service
 from app.modules.accounts.wiring import get_oidc_login
 from app.modules.accounts.domain.user import UserRole
 from app.modules.accounts.wiring import get_user_repository
+from app.modules.accounts.public import OidcSettings
 from config.settings import settings
 
 
@@ -108,13 +109,14 @@ def test_login_returns_token_for_valid_credentials(app, client, user_factory) ->
 
 @pytest.mark.http
 def test_oidc_authorize_and_callback_return_internal_token(
+    configure,
     app,
     client,
     monkeypatch,
     user_factory,
 ) -> None:
-    monkeypatch.setattr(settings, "oidc_enabled", True)
-    monkeypatch.setattr(settings, "oidc_redirect_uri", "https://api.example.com/auth/oidc/callback")
+    configure(OidcSettings, enabled=True)
+    configure(OidcSettings, redirect_uri="https://api.example.com/auth/oidc/callback")
     user = user_factory(username="alice")
     oidc_login = StubOidcLogin(
         result=LoginResult(
@@ -161,17 +163,14 @@ def test_oidc_authorize_and_callback_return_internal_token(
 
 @pytest.mark.http
 def test_oidc_authorize_and_callback_strip_configured_redirect_uri(
+    configure,
     app,
     client,
     monkeypatch,
     user_factory,
 ) -> None:
-    monkeypatch.setattr(settings, "oidc_enabled", True)
-    monkeypatch.setattr(
-        settings,
-        "oidc_redirect_uri",
-        " https://api.example.com/auth/oidc/callback ",
-    )
+    configure(OidcSettings, enabled=True)
+    configure(OidcSettings, redirect_uri=" https://api.example.com/auth/oidc/callback ")
     user = user_factory(username="alice")
     oidc_login = StubOidcLogin(
         result=LoginResult(
@@ -209,19 +208,16 @@ def test_oidc_authorize_and_callback_strip_configured_redirect_uri(
 
 @pytest.mark.http
 def test_oidc_authorize_and_get_callback_use_configured_redirect_uri(
+    configure,
     app,
     client,
     monkeypatch,
     user_factory,
 ) -> None:
-    monkeypatch.setattr(settings, "oidc_enabled", True)
-    monkeypatch.setattr(settings, "oidc_redirect_uri", "https://api.example.com/auth/oidc/callback")
-    monkeypatch.setattr(
-        settings,
-        "oidc_allowed_frontend_domains",
-        ["admin.example.com"],
-    )
-    monkeypatch.setattr(settings, "oidc_frontend_callback_path", "/login/oidc/callback")
+    configure(OidcSettings, enabled=True)
+    configure(OidcSettings, redirect_uri="https://api.example.com/auth/oidc/callback")
+    configure(OidcSettings, allowed_frontend_domains=["admin.example.com"])
+    configure(OidcSettings, frontend_callback_path="/login/oidc/callback")
     user = user_factory(username="alice")
     oidc_login = StubOidcLogin(
         result=LoginResult(
@@ -272,14 +268,15 @@ def test_oidc_authorize_and_get_callback_use_configured_redirect_uri(
 
 @pytest.mark.http
 def test_oidc_get_callback_redirects_to_frontend_with_error_when_login_fails(
+    configure,
     app,
     client,
     monkeypatch,
 ) -> None:
-    monkeypatch.setattr(settings, "oidc_enabled", True)
-    monkeypatch.setattr(settings, "oidc_redirect_uri", "https://api.example.com/auth/oidc/callback")
-    monkeypatch.setattr(settings, "oidc_allowed_frontend_domains", ["admin.example.com"])
-    monkeypatch.setattr(settings, "oidc_frontend_callback_path", "/login/oidc/callback")
+    configure(OidcSettings, enabled=True)
+    configure(OidcSettings, redirect_uri="https://api.example.com/auth/oidc/callback")
+    configure(OidcSettings, allowed_frontend_domains=["admin.example.com"])
+    configure(OidcSettings, frontend_callback_path="/login/oidc/callback")
     oidc_login = StubOidcLogin(error=OidcAuthenticationError("invalid code"))
     app.dependency_overrides[get_oidc_login] = lambda: oidc_login
 
@@ -306,14 +303,15 @@ def test_oidc_get_callback_redirects_to_frontend_with_error_when_login_fails(
 
 @pytest.mark.http
 def test_oidc_authorize_rejects_unallowed_return_domain(
+    configure,
     app,
     client,
     monkeypatch,
     user_factory,
 ) -> None:
-    monkeypatch.setattr(settings, "oidc_enabled", True)
-    monkeypatch.setattr(settings, "oidc_redirect_uri", "https://api.example.com/auth/oidc/callback")
-    monkeypatch.setattr(settings, "oidc_allowed_frontend_domains", ["admin.example.com"])
+    configure(OidcSettings, enabled=True)
+    configure(OidcSettings, redirect_uri="https://api.example.com/auth/oidc/callback")
+    configure(OidcSettings, allowed_frontend_domains=["admin.example.com"])
     app.dependency_overrides[get_oidc_login] = lambda: StubOidcLogin(
         result=LoginResult(
             access_token="oidc-token",
@@ -395,9 +393,6 @@ def test_refresh_returns_new_tokens_for_valid_refresh_token(
     user_repository,
 ) -> None:
     monkeypatch.setattr(settings, "secret_key", "test-secret")
-    monkeypatch.setattr(settings, "jwt_algorithm", "HS256")
-    monkeypatch.setattr(settings, "access_token_expire_minutes", 15)
-    monkeypatch.setattr(settings, "refresh_token_expire_days", 7)
     user = user_factory(username="alice")
     user_repository.add(user)
     jwt_service = JwtService()

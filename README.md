@@ -1,6 +1,6 @@
-# SpiderShare API
+# Cliponomicon Polaris API
 
-Backend de SpiderShare construido con FastAPI, SQLAlchemy, Alembic, MySQL, Redis y RQ. El proyecto esta organizado por modulos de negocio para mantener separadas las rutas HTTP, los casos de uso, el dominio y la infraestructura.
+Backend de Cliponomicon Polaris construido con FastAPI, SQLAlchemy, Alembic, MySQL, Redis y RQ. El proyecto esta organizado por modulos de negocio para mantener separadas las rutas HTTP, los casos de uso, el dominio y la infraestructura.
 
 ## Estado Actual
 
@@ -32,7 +32,7 @@ La API incluye:
 - FFmpeg para transcodificacion y miniaturas.
 - python-jose para JWT.
 - bcrypt para passwords.
-- Backoffice React + Vite + TypeScript en `backoffice/`.
+- Backoffice con Mateu (`mateu-ui`), servido por la propia API en `/backoffice`.
 - Pytest + HTTPX para tests.
 
 ## Arquitectura
@@ -76,7 +76,6 @@ app/
       jaimito_logging.py    Mensajes del worker Jaimito.
   workers/
     video_processing.py     Worker RQ de procesado de videos.
-backoffice/                  Frontend administrativo React/Vite.
 config/
   settings.py               Variables de entorno.
 migrations/
@@ -109,7 +108,7 @@ docker compose -f docker-compose.dev.yml exec api app create-superuser
 Servicios en desarrollo:
 
 - API: `http://localhost:8000`
-- Backoffice: `http://localhost:5173`
+- Backoffice: `http://localhost:8000/backoffice/`
 - Docs OpenAPI: `http://localhost:8000/docs`
 - MySQL: interno en la red Docker.
 - Redis: interno en la red Docker.
@@ -133,7 +132,6 @@ curl http://localhost:8000/version
 
 - `api`: ejecuta migraciones, seed de super admin y arranca Uvicorn.
 - `worker`: ejecuta `python -m app.workers.video_processing`.
-- `backoffice`: sirve el panel administrativo React ya compilado.
 - `redis`: cola RQ interna, sin puerto publicado en produccion.
 - `mysql`: base de datos con volumen persistente.
 - `video_storage`: volumen persistente para videos.
@@ -142,10 +140,9 @@ curl http://localhost:8000/version
 
 - `api`: ejecuta migraciones, seed de super admin y arranca Uvicorn.
 - `worker`: ejecuta `python -m app.workers.video_processing`.
-- `backoffice`: sirve el panel administrativo React ya compilado usando `BACKOFFICE_PROXY_API_BASE_URL`, por defecto `/api`.
 - `redis`: cola RQ interna.
 - `mysql`: base de datos con volumen persistente.
-- `nginx`: reverse proxy publico con HTTPS para API y backoffice.
+- `nginx`: reverse proxy publico con HTTPS para la API (y con ella el backoffice, en `/backoffice`).
 - `nginx-bootstrap`: Nginx temporal HTTP para emitir certificados iniciales.
 - `certbot`: emision y renovacion de certificados Let's Encrypt.
 
@@ -153,9 +150,8 @@ curl http://localhost:8000/version
 
 - Monta el codigo local en `/app`.
 - Arranca Uvicorn con `--reload`.
-- Publica API y backoffice solo en `127.0.0.1`.
+- Publica la API solo en `127.0.0.1`.
 - Mantiene MySQL y Redis internos a la red Docker.
-- Levanta el backoffice con Vite y hot reload.
 - Monta `./storage/videos`.
 
 Comandos utiles:
@@ -186,23 +182,20 @@ El reverse proxy vive en `docker-compose-reverse-proxy.yml`. Ese fichero incluye
 La topologia queda asi:
 
 ```text
-https://api.tudominio.com       -> nginx -> api:8000
-https://admin.tudominio.com     -> nginx -> backoffice:5173
-https://admin.tudominio.com/api -> nginx -> api:8000
+https://api.tudominio.com              -> nginx -> api:8000
+https://api.tudominio.com/backoffice/  -> nginx -> api:8000 (backoffice Mateu)
 ```
 
 Antes de levantarlo en produccion:
 
-1. Crea registros DNS `A` para `API_DOMAIN` y `BACKOFFICE_DOMAIN` apuntando a la IP publica del servidor.
+1. Crea un registro DNS `A` para `API_DOMAIN` apuntando a la IP publica del servidor.
 2. Abre los puertos `80` y `443` en firewall/proveedor.
 3. Configura `.env` o `stack.env` con tus dominios reales:
 
 ```env
 API_DOMAIN=api.tudominio.com
-BACKOFFICE_DOMAIN=admin.tudominio.com
 LETSENCRYPT_EMAIL=admin@tudominio.com
-APP_ROOT_PATH=/api
-BACKOFFICE_PROXY_API_BASE_URL=/api
+APP_ROOT_PATH=
 NGINX_HTTP_PORT=80
 NGINX_HTTPS_PORT=443
 NGINX_CLIENT_MAX_BODY_SIZE=600m
@@ -214,21 +207,13 @@ Para emitir certificados por primera vez, levanta el Nginx temporal de bootstrap
 docker compose -f docker-compose-reverse-proxy.yml --profile bootstrap up -d nginx-bootstrap
 ```
 
-Despues emite un certificado para cada dominio:
+Despues emite el certificado del dominio:
 
 ```bash
 docker compose -f docker-compose-reverse-proxy.yml run --rm certbot certonly \
   --webroot \
   -w /var/www/certbot \
   -d api.tudominio.com \
-  --email admin@tudominio.com \
-  --agree-tos \
-  --no-eff-email
-
-docker compose -f docker-compose-reverse-proxy.yml run --rm certbot certonly \
-  --webroot \
-  -w /var/www/certbot \
-  -d admin.tudominio.com \
   --email admin@tudominio.com \
   --agree-tos \
   --no-eff-email
@@ -248,30 +233,27 @@ docker compose -f docker-compose-reverse-proxy.yml run --rm certbot renew --webr
 docker compose -f docker-compose-reverse-proxy.yml exec nginx nginx -s reload
 ```
 
-Con el fichero de reverse proxy, Nginx publica `80` y `443`. API y backoffice mantienen sus puertos directos ligados a `127.0.0.1`; MySQL y Redis quedan internos a la red Docker.
+Con el fichero de reverse proxy, Nginx publica `80` y `443`. La API mantiene su puerto directo ligado a `127.0.0.1`; MySQL y Redis quedan internos a la red Docker.
 
 ## Variables de Entorno
 
 El proyecto lee `.env` en local y tambien `stack.env` si existe en Docker/Portainer.
 
+En el `.env` solo va lo necesario para arrancar, conectar y desplegar. Lo que se ajusta en el día a día
+(sesiones, OIDC, CORS, límites de subida, procesado, Discord, claves de Steam…) se cambia en el backoffice:
+ver [Configuración desde el backoffice](#configuración-desde-el-backoffice).
+
 Variables principales:
 
 | Variable | Uso |
 | --- | --- |
-| `APP_NAME` | Nombre de la aplicacion. |
-| `APP_VERSION` | Version devuelta por `/version`. |
 | `APP_ROOT_PATH` | Prefijo publico si la API se sirve bajo una subruta, por ejemplo `/api`. Vacio por defecto. |
 | `APP_ENV` | Entorno logico. `local`, `dev` o `development` activan logging DEBUG. |
-| `APP_DEBUG` | Flag de debug. |
 | `LOG_FORMAT` | `pretty` para desarrollo legible o `json` para logs estructurados. |
 | `LOG_LEVEL` | Nivel opcional: `DEBUG`, `INFO`, `WARNING`, `ERROR` o `CRITICAL`. |
 | `APP_HOST` | Host esperado para arranque local si se usa externamente. |
 | `APP_PORT` | Puerto local publicado por Docker para la API. |
-| `BACKOFFICE_PORT` | Puerto local publicado por Docker para el backoffice. |
-| `BACKOFFICE_API_BASE_URL` | URL base usada por el backoffice para llamar a la API. |
-| `BACKOFFICE_PROXY_API_BASE_URL` | URL base del backoffice cuando se compila para Nginx. Por defecto `/api`. |
 | `API_DOMAIN` | Dominio publico HTTPS de la API cuando se usa Nginx. |
-| `BACKOFFICE_DOMAIN` | Dominio publico HTTPS del backoffice cuando se usa Nginx. |
 | `LETSENCRYPT_EMAIL` | Email para emitir certificados Let's Encrypt. |
 | `NGINX_HTTP_PORT` | Puerto HTTP publicado por Nginx en produccion. Por defecto `80`. |
 | `NGINX_HTTPS_PORT` | Puerto HTTPS publicado por Nginx en produccion. Por defecto `443`. |
@@ -283,93 +265,38 @@ Variables principales:
 | `MYSQL_PASSWORD` | Password MySQL. |
 | `MYSQL_ROOT_PASSWORD` | Password root MySQL. |
 | `SECRET_KEY` | Clave para firmar JWT. Debe ser larga y secreta. |
-| `JWT_ALGORITHM` | Algoritmo JWT. Por defecto `HS256`. |
-| `ACCESS_TOKEN_EXPIRE_MINUTES` | Minutos de vida del token. |
-| `OIDC_ENABLED` | Activa login OIDC/SSO. |
-| `OIDC_ISSUER_URL` | Issuer del realm/proveedor OIDC. |
-| `OIDC_AUTHORIZATION_ENDPOINT` | Endpoint de autorizacion OIDC opcional; si se omite se deriva del issuer. |
-| `OIDC_TOKEN_ENDPOINT` | Endpoint de token OIDC opcional; si se omite se deriva del issuer. |
-| `OIDC_JWKS_URI` | JWKS OIDC opcional; si se omite se deriva del issuer. |
-| `OIDC_CLIENT_ID` | Client ID registrado en el proveedor OIDC. |
-| `OIDC_CLIENT_SECRET` | Client secret registrado en el proveedor OIDC. |
-| `OIDC_SCOPE` | Scopes solicitados al proveedor OIDC. |
-| `OIDC_REDIRECT_URI` | Callback publico de la API que debe registrarse en el proveedor OIDC, por ejemplo `https://api.example.com/auth/oidc/callback`. |
-| `OIDC_ALLOWED_FRONTEND_DOMAINS` | Dominios frontend autorizados para la vuelta final tras OIDC, separados por comas. Si se omite, se usan los dominios de `CORS_ALLOWED_ORIGINS`. |
-| `OIDC_FRONTEND_CALLBACK_PATH` | Ruta de callback que debe existir en cada frontend autorizado. Por defecto `/login/oidc/callback`. |
-| `OIDC_DEFAULT_ROLE` | Rol asignado a usuarios creados desde OIDC. |
-| `STEAM_WEB_API_KEY` | API key de Steam. Necesaria para consultar Steam real. |
-| `STEAM_WEB_API_BASE_URL` | URL base de Steam Web API. |
-| `STEAMGRIDDB_API_KEY` | Bearer token de SteamGridDB para buscar juegos e importar grids. |
-| `STEAMGRIDDB_API_BASE_URL` | URL base de SteamGridDB API v2. |
+| `ENCRYPTION_KEY` | Llave que cifra los ajustes secretos guardados desde el backoffice. Se crea con `app generate-key`. Ver [Configuración desde el backoffice](#configuración-desde-el-backoffice). |
 | `VIDEO_STORAGE_PATH` | Carpeta/volumen donde se guardan originales, variantes y miniaturas. |
-| `MAX_VIDEO_SIZE_BYTES` | Tamano maximo de subida. Por defecto `524288000` bytes. |
-| `MAX_VIDEO_DURATION_SECONDS` | Duracion maxima aceptada. Por defecto `300`. |
 | `MAX_BULK_VIDEO_UPLOADS` | Numero maximo de videos en subida bulk. Por defecto `5`. |
-| `MAX_VIDEO_REACTIONS_PER_USER` | Numero maximo de reacciones distintas por usuario y video. |
-| `VIDEO_ALLOWED_MIME_TYPES` | Lista JSON de MIME types permitidos. |
 | `REDIS_URL` | URL de Redis usada por API y worker. |
-| `VIDEO_PROCESSING_QUEUE_NAME` | Nombre de la cola RQ. |
-| `VIDEO_PROCESSING_MAX_ATTEMPTS` | Reintentos maximos por job. |
-| `VIDEO_PROCESSING_JOB_TIMEOUT_SECONDS` | Timeout maximo de cada job. |
 
 Ejemplo minimo:
 
 ```env
-APP_NAME=SpiderShare
-APP_VERSION=1.0.0
 APP_ROOT_PATH=
 APP_ENV=local
-APP_DEBUG=true
 LOG_FORMAT=pretty
 LOG_LEVEL=
 APP_PORT=8000
-BACKOFFICE_PORT=5173
-BACKOFFICE_API_BASE_URL=http://localhost:8000
-BACKOFFICE_PROXY_API_BASE_URL=/api
 
 API_DOMAIN=api.example.com
-BACKOFFICE_DOMAIN=admin.example.com
 LETSENCRYPT_EMAIL=admin@example.com
 NGINX_HTTP_PORT=80
 NGINX_HTTPS_PORT=443
 NGINX_CLIENT_MAX_BODY_SIZE=600m
 
-MYSQL_DATABASE=spidershare
-MYSQL_USER=spidershare
-MYSQL_PASSWORD=spidershare_password
+MYSQL_DATABASE=polaris
+MYSQL_USER=polaris
+MYSQL_PASSWORD=polaris_password
 MYSQL_ROOT_PASSWORD=root_password
-DATABASE_URL=mysql+pymysql://spidershare:spidershare_password@mysql:3306/spidershare
+DATABASE_URL=mysql+pymysql://polaris:polaris_password@mysql:3306/polaris
 
 SECRET_KEY=change-me-in-real-env
-JWT_ALGORITHM=HS256
-ACCESS_TOKEN_EXPIRE_MINUTES=15
-
-OIDC_ENABLED=false
-OIDC_ISSUER_URL=https://keycloak.tudominio.com/realms/cliponomicon
-OIDC_AUTHORIZATION_ENDPOINT=
-OIDC_TOKEN_ENDPOINT=
-OIDC_JWKS_URI=
-OIDC_CLIENT_ID=cliponomicon
-OIDC_CLIENT_SECRET=
-OIDC_SCOPE=openid profile email
-OIDC_REDIRECT_URI=https://api.example.com/auth/oidc/callback
-OIDC_ALLOWED_FRONTEND_DOMAINS=admin.example.com,www.example.com
-OIDC_FRONTEND_CALLBACK_PATH=/login/oidc/callback
-OIDC_DEFAULT_ROLE=user
+ENCRYPTION_KEY=change-me-in-real-env
 
 VIDEO_STORAGE_PATH=/app/storage/videos
-MAX_VIDEO_SIZE_BYTES=524288000
-MAX_VIDEO_DURATION_SECONDS=300
-MAX_VIDEO_REACTIONS_PER_USER=2
-VIDEO_ALLOWED_MIME_TYPES=["video/mp4","video/webm"]
 
 REDIS_URL=redis://redis:6379/0
-VIDEO_PROCESSING_QUEUE_NAME=video-processing
-VIDEO_PROCESSING_MAX_ATTEMPTS=3
-VIDEO_PROCESSING_JOB_TIMEOUT_SECONDS=900
-
-STEAM_WEB_API_KEY=
-STEAM_WEB_API_BASE_URL=https://api.steampowered.com
 ```
 
 ## Base de Datos y Migraciones
@@ -422,7 +349,7 @@ Fuera de Docker es lo mismo con `python -m app ...` desde la raíz del repositor
 
 | Orden | Para qué |
 | --- | --- |
-| `app generate-key` | Imprime una llave aleatoria para `SECRET_KEY` (y para `ENCRYPTION_KEY` cuando exista). |
+| `app generate-key` | Imprime una llave aleatoria para `SECRET_KEY` o `ENCRYPTION_KEY`. |
 | `app create-superuser` | Crea el primer `super_admin` de la instancia. |
 | `app reset-password <usuario>` | Pone una contraseña nueva a un usuario local. |
 
@@ -438,6 +365,7 @@ docker compose run --rm --no-deps api app generate-key
 ```
 
 Copiar el valor en `SECRET_KEY` del `.env`. Cambiar `SECRET_KEY` invalida todos los tokens emitidos.
+Ejecutarlo otra vez para `ENCRYPTION_KEY`: deben ser llaves distintas.
 
 ### `app create-superuser`
 
@@ -480,6 +408,90 @@ Requiere acceso a la máquina y a Docker, así que no da poderes nuevos a quien 
 
 El super admin que ya existe se conserva. `SUPER_ADMIN_USERNAME` y `SUPER_ADMIN_PASSWORD` ya no se usan:
 se pueden borrar del `.env` (si siguen, se ignoran).
+
+## Backoffice (Mateu)
+
+El backoffice lo sirve la propia API, hecho con [Mateu](https://github.com/miguelperezcolom/mateu):
+
+- URL: `http://localhost:8000/backoffice/` (en producción, `https://<API_DOMAIN>/backoffice/`).
+- Entran solo `admin` y `super_admin`, con su usuario y contraseña locales. El primero se crea con `app create-superuser`.
+- La sesión dura 15 minutos (lo que dura el token de acceso); después pide entrar otra vez. Salir: `/backoffice/logout`.
+- Pantallas:
+  - «Estado»: versión, si hay super admin y número de usuarios;
+  - «Configuración» (solo `super_admin`): un formulario por sección, con su historial. Ver abajo.
+- El backoffice viejo (React, en `backoffice/`) se retiró el 2026-11-25. Usuarios, vídeos, cola y auditoría se hacen por ahora
+  con la API (`/docs`, rutas `/users` y `/admin`) o el comando `app`, hasta que tengan su pantalla en Mateu.
+
+La imagen Docker ya trae la página (el renderizador `mateu-vaadin`, indicado en `MATEU_UI`). Fuera de Docker hay que
+descargarlo una vez y decir dónde está; sin `MATEU_UI` solo responde la API de Mateu, sin página:
+
+```bash
+curl -fLo /tmp/mateu-vaadin.jar https://repo1.maven.org/maven2/io/mateu/mateu-vaadin/3.0.6/mateu-vaadin-3.0.6.jar
+echo "78e68798e5c4ccd1d00be3c210ca3b696c9bf5faaa42998e0e2dcf18d8cf23d6  /tmp/mateu-vaadin.jar" | sha256sum -c
+MATEU_UI=/tmp/mateu-vaadin.jar uvicorn run:app --reload
+```
+
+La versión del jar debe ser la misma que la de `mateu-ui` en `requirements/base.txt`.
+
+## Configuración desde el backoffice
+
+Los ajustes de funcionamiento se cambian en el backoffice, menú «Configuración», y no en el `.env`.
+Solo puede verlos y cambiarlos un `super_admin`.
+
+- Cada sección es un formulario. Cada campo muestra su explicación y sus límites; un valor fuera de límites se rechaza
+  con un mensaje y no se guarda nada.
+- Se guarda solo lo que cambia respecto al valor por defecto, con quién y cuándo. Volver a poner el valor por defecto
+  borra el ajuste guardado.
+- Los cambios se aplican sin reiniciar: en el proceso que guarda, al momento; en los demás procesos, en menos de 60 segundos.
+- «Historial» lista los últimos cambios. Elegir una fila y pulsar «Restaurar» pone el valor que había antes de ese cambio
+  (la restauración también queda en el historial).
+- Los ajustes secretos (claves, contraseñas) se guardan cifrados con `ENCRYPTION_KEY`. En el formulario siempre salen vacíos,
+  con un campo que dice si están configurados; para cambiarlos se escribe el valor nuevo, y si se deja vacío no cambian.
+  Nunca salen en los logs.
+- **Guardar `ENCRYPTION_KEY` junto a los backups.** Si se pierde o se cambia, los secretos guardados no se pueden leer:
+  la aplicación usa su valor por defecto y avisa en los logs, y hay que volver a escribirlos en el backoffice.
+
+Ajustes disponibles:
+
+🔒 = secreto (cifrado, nunca se muestra).
+
+| Sección | Ajuste | Por defecto | Antes en el `.env` |
+| --- | --- | --- | --- |
+| Sesión | Duración del token de acceso, minutos (1–1440). También es lo que dura la sesión del backoffice | 15 | `ACCESS_TOKEN_EXPIRE_MINUTES` |
+| Sesión | Duración del token de refresco, días (1–365) | 7 | `REFRESH_TOKEN_EXPIRE_DAYS` |
+| Inicio de sesión OIDC | Activado | no | `OIDC_ENABLED` |
+| Inicio de sesión OIDC | Issuer; endpoints de autorización y token; JWKS (vacíos: se deducen del issuer) | vacío | `OIDC_ISSUER_URL`, `OIDC_AUTHORIZATION_ENDPOINT`, `OIDC_TOKEN_ENDPOINT`, `OIDC_JWKS_URI` |
+| Inicio de sesión OIDC | Client ID; client secret 🔒 | vacío | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` |
+| Inicio de sesión OIDC | Scopes | `openid profile email` | `OIDC_SCOPE` |
+| Inicio de sesión OIDC | Redirect URI (callback público de la API) | vacío | `OIDC_REDIRECT_URI` |
+| Inicio de sesión OIDC | Dominios del frontend, uno por línea (vacío: los orígenes de CORS) | vacío | `OIDC_ALLOWED_FRONTEND_DOMAINS` |
+| Inicio de sesión OIDC | Ruta de callback del frontend | `/login/oidc/callback` | `OIDC_FRONTEND_CALLBACK_PATH` |
+| Inicio de sesión OIDC | Rol de las cuentas nuevas: `user` o `admin` (nunca `super_admin`) | `user` | `OIDC_DEFAULT_ROLE` |
+| Inicio de sesión OIDC | Grupo de admins | vacío | `OIDC_ADMIN_GROUP` |
+| Acceso desde navegadores (CORS) | Orígenes permitidos, uno por línea, con `http://` o `https://` (vacío: sin CORS) | vacío | `CORS_ALLOWED_ORIGINS` |
+| Vídeos | Máximo de etiquetas por vídeo (0–50) | 6 | `MAX_VIDEO_TAGS` |
+| Subidas | Tamaño mínimo y máximo, en MB (vacío: sin límite en ese lado) | sin mínimo, máximo 500 | `MAX_VIDEO_SIZE_BYTES` (en bytes); el mínimo es nuevo |
+| Subidas | Duración mínima y máxima, en segundos (vacío: sin límite en ese lado) | sin mínimo, máximo 300 | `MAX_VIDEO_DURATION_SECONDS`; el mínimo es nuevo |
+| Subidas | Tipos de vídeo admitidos, uno por línea (`video/...`) | `video/mp4`, `video/webm` | `VIDEO_ALLOWED_MIME_TYPES` |
+| Procesado | Reintentos si falla (0–10) | 3 | `VIDEO_PROCESSING_MAX_ATTEMPTS` |
+| Procesado | Tiempo máximo por trabajo, segundos (60–14400) | 900 | `VIDEO_PROCESSING_JOB_TIMEOUT_SECONDS` |
+| Interacciones | Máximo de reacciones por usuario (1–20) | 2 | `MAX_VIDEO_REACTIONS_PER_USER` |
+| Aviso en Discord | Activado; webhook 🔒; URL pública de los clips | no; vacío; vacío | `DISCORD_WEBHOOK_ENABLED`, `DISCORD_WEBHOOK_URL`, `PUBLIC_CLIP_BASE_URL` |
+| Steam y SteamGridDB | Clave de Steam 🔒; URL de Steam; clave de SteamGridDB 🔒; URL de SteamGridDB | vacío; URL oficial; vacío; URL oficial | `STEAM_WEB_API_KEY`, `STEAM_WEB_API_BASE_URL`, `STEAMGRIDDB_API_KEY`, `STEAMGRIDDB_API_BASE_URL` |
+
+Notas:
+
+- Si un mínimo es mayor que su máximo, no se guarda.
+- Un cambio de duración de tokens afecta a los tokens nuevos; uno de tiempo máximo por trabajo, a los trabajos que entren
+  en la cola después.
+- El aviso de Discord ya no tiene respaldo: sin «URL pública de los clips» no se envía.
+- Ya no son configurables: `APP_NAME`, `APP_VERSION`, `JWT_ALGORITHM` y `VIDEO_PROCESSING_QUEUE_NAME` (fijos en el código)
+  y `APP_DEBUG` (no se usaba).
+
+Las variables que pasan al backoffice desaparecen del `.env`: si siguen en un `.env` antiguo, se ignoran.
+**Antes de actualizar, apuntar sus valores para volver a ponerlos en el backoffice.** Hasta entonces, la instancia usa los
+valores por defecto: OIDC, Steam y Discord quedan sin configurar y CORS sin orígenes (un frontend en otro dominio no podrá
+llamar a la API hasta que se añada su origen).
 
 ## Autenticacion y Roles
 
@@ -680,12 +692,12 @@ Campos relevantes:
 
 `POST /videos` recibe `multipart/form-data`:
 
-- `file`: `video/mp4` o `video/webm` por defecto.
+- `file`: `video/mp4` o `video/webm` por defecto; tipos, tamaño y duración se configuran en Configuración › Subidas.
 - `title`: requerido, maximo 255.
 - `description`: opcional, maximo 5000.
 - `is_registered_only`: boolean.
 - `category_ids`: lista de UUID.
-- `tags`: lista de strings, maximo configurado por `max_video_tags`.
+- `tags`: lista de strings, máximo configurado en Configuración › Vídeos.
 
 Flujo:
 

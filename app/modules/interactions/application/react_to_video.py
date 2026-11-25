@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from uuid import UUID
 
 from app.shared.domain.actor import Actor
@@ -8,7 +9,6 @@ from app.modules.videos.domain.ports import VideoRepository
 from app.modules.interactions.domain.interaction import VideoReaction
 from app.modules.videos.domain.video import can_favorite_or_react_to_video
 from app.shared.domain.unit_of_work import UnitOfWork
-from config.settings import settings
 
 
 class ReactToVideo:
@@ -17,10 +17,13 @@ class ReactToVideo:
         video_repository: VideoRepository,
         interaction_repository: InteractionRepository,
         unit_of_work: UnitOfWork,
+        max_reactions_per_user: Callable[[], int],
     ) -> None:
         self.video_repository = video_repository
         self.interaction_repository = interaction_repository
         self.unit_of_work = unit_of_work
+        # Read on every call: the owner can change it from the backoffice at any time.
+        self.max_reactions_per_user = max_reactions_per_user
 
     def get_counts(self, video_id: UUID, current_user: Actor | None) -> dict[str, int]:
         video = self.video_repository.get_by_id(video_id)
@@ -58,8 +61,9 @@ class ReactToVideo:
             current_user.id,
             reaction_type,
         )
-        if reaction_count >= settings.max_video_reactions_per_user and not has_reaction:
-            raise VideoReactionLimitError
+        limit = self.max_reactions_per_user()
+        if reaction_count >= limit and not has_reaction:
+            raise VideoReactionLimitError(limit)
 
         if has_reaction:
             reaction = self.interaction_repository.set_reaction(

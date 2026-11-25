@@ -20,7 +20,7 @@ Markdown que cualquier LLM puede adoptar.
 | Arquitecto / planificador | `architect.md` | Diseño, planes de mejora, decisiones, impacto entre módulos. |
 | Backend | `backend.md` | FastAPI, casos de uso, dominio, repositorios, migraciones. |
 | Media / worker | `media-worker.md` | Cola RQ, worker, FFmpeg/ffprobe, almacenamiento de vídeo. |
-| Frontend backoffice | `frontend.md` | React/Vite/TS del backoffice y contrato con `/admin`. |
+| Frontend backoffice | `frontend.md` | Pantallas del backoffice con Mateu (Python, en cada módulo). |
 | QA / tests | `qa.md` | Estrategia de pruebas, fakes, cobertura de regresiones. |
 | Seguridad | `security.md` | Auth, JWT/OIDC, permisos, subidas, secretos, privacidad. |
 | DevOps | `devops.md` | Docker Compose, Nginx y configuración; prepara lo que necesita la CI de devops (Jenkins). |

@@ -9,14 +9,22 @@ from app.shared.infrastructure.providers.steam.steam_client import SteamClient
 from app.shared.infrastructure.providers.steam.steamgriddb_client import SteamGridDbClient
 from app.shared.domain.unit_of_work import UnitOfWork
 from app.shared.wiring import get_unit_of_work
+from app.modules.settings.public import read_settings
+from app.modules.steam.public import SteamSettings
+
+
+def _secret(value) -> str | None:
+    return value.get_secret_value() if value is not None else None
 
 
 def get_steam_client() -> SteamClient:
-    return SteamClient()
+    config = read_settings(SteamSettings)
+    return SteamClient(api_key=_secret(config.steam_web_api_key), base_url=config.steam_web_api_base_url)
 
 
 def get_steamgriddb_client() -> SteamGridDbClient:
-    return SteamGridDbClient()
+    config = read_settings(SteamSettings)
+    return SteamGridDbClient(api_key=_secret(config.steamgriddb_api_key), base_url=config.steamgriddb_api_base_url)
 
 
 def get_steam_game_repository(

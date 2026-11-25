@@ -2,7 +2,7 @@ services:
   api:
     build:
       context: .
-    container_name: spidershare_api
+    container_name: polaris_api
     env_file:
       - path: stack.env
         required: false
@@ -19,7 +19,7 @@ services:
       redis:
         condition: service_healthy
     networks:
-      spidershare_network:
+      polaris_network:
     command: >
       sh -c "alembic -c /app/alembic.ini upgrade head &&
       uvicorn run:app --host 0.0.0.0 --port 8000 --reload
@@ -46,44 +46,24 @@ services:
       redis:
         condition: service_healthy
     networks:
-      spidershare_network:
+      polaris_network:
     command: python -m app.workers.video_processing
-
-  backoffice:
-    build:
-      context: ./backoffice
-      target: development
-    container_name: spidershare_backoffice
-    restart: unless-stopped
-    environment:
-      VITE_API_BASE_URL: ${BACKOFFICE_API_BASE_URL:-http://localhost:8000}
-    ports:
-      - "0.0.0.0:${BACKOFFICE_PORT:-5173}:5173"
-    volumes:
-      - ./backoffice:/app
-      - backoffice_node_modules:/app/node_modules
-    depends_on:
-      api:
-        condition: service_started
-    networks:
-      spidershare_network:
 
   redis:
     image: redis:7-alpine
-    container_name: spidershare_redis
+    container_name: polaris_redis
     restart: unless-stopped
     networks:
-      spidershare_network:
+      polaris_network:
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
 
-
   mysql:
     image: mysql:8.4
-    container_name: spidershare_mysql
+    container_name: polaris_mysql
     restart: unless-stopped
     env_file:
       - path: stack.env
@@ -91,14 +71,14 @@ services:
       - path: .env
         required: false
     environment:
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-spidershare}
-      MYSQL_USER: ${MYSQL_USER:-spidershare}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-spidershare_password}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-polaris}
+      MYSQL_USER: ${MYSQL_USER:-polaris}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-polaris_password}
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_password}
     volumes:
       - mysql_data:/var/lib/mysql
     networks:
-      spidershare_network:
+      polaris_network:
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-root_password}"]
       interval: 10s
@@ -107,8 +87,7 @@ services:
 
 volumes:
   mysql_data:
-  backoffice_node_modules:
 
 networks:
-  spidershare_network:
+  polaris_network:
     driver: bridge

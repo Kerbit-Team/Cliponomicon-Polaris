@@ -15,6 +15,8 @@ from app.modules.media.infrastructure.video_transcoder import FfmpegVideoTransco
 from app.shared.infrastructure.db.session import get_db
 from app.shared.domain.unit_of_work import UnitOfWork
 from app.shared.wiring import get_unit_of_work
+from app.modules.media.public import ProcessingSettings, UploadSettings
+from app.modules.settings.public import read_settings
 
 
 def get_media_processing_repository(
@@ -24,7 +26,7 @@ def get_media_processing_repository(
 
 
 def get_video_storage() -> VideoStorage:
-    return LocalVideoStorage()
+    return LocalVideoStorage(limits=read_settings(UploadSettings))
 
 
 def get_video_transcoder() -> VideoTranscoder:
@@ -32,7 +34,11 @@ def get_video_transcoder() -> VideoTranscoder:
 
 
 def get_video_processing_queue() -> VideoProcessingQueue:
-    return RqVideoProcessingQueue()
+    processing = read_settings(ProcessingSettings)
+    return RqVideoProcessingQueue(
+        max_retries=processing.max_retries,
+        job_timeout_seconds=processing.job_timeout_seconds,
+    )
 
 
 def get_process_video(

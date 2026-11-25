@@ -15,7 +15,17 @@ class VideoFileTooLargeError(VideoUploadError):
     limit_bytes: int | None = None
 
 
+@dataclass
+class VideoFileTooSmallError(VideoUploadError):
+    size_bytes: int | None = None
+    limit_bytes: int | None = None
+
+
 class VideoDurationTooLongError(VideoUploadError):
+    pass
+
+
+class VideoDurationTooShortError(VideoUploadError):
     pass
 
 

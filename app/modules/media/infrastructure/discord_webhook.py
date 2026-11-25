@@ -5,7 +5,6 @@ from urllib.request import Request, urlopen
 
 from app.modules.videos.domain.video import Video
 from app.modules.media.domain.media import VideoProcessingStatus
-from config.settings import settings
 
 
 class DiscordWebhookError(Exception):
@@ -22,14 +21,15 @@ class DiscordWebhookNotifier:
     def __init__(
         self,
         *,
-        enabled: bool | None = None,
+        enabled: bool = False,
         webhook_url: str | None = None,
         public_clip_base_url: str | None = None,
         timeout_seconds: int = 10,
     ) -> None:
-        self.enabled = settings.discord_webhook_enabled if enabled is None else enabled
-        self.webhook_url = settings.discord_webhook_url if webhook_url is None else webhook_url
-        self.public_clip_base_url = public_clip_base_url or _default_public_clip_base_url()
+        # Values come from DiscordSettings (backoffice); the worker builds a notifier per job.
+        self.enabled = enabled
+        self.webhook_url = webhook_url
+        self.public_clip_base_url = _valid_base_url(public_clip_base_url)
         self.timeout_seconds = timeout_seconds
 
     def notify_video_ready(self, video: Video) -> DiscordWebhookResult:
@@ -61,7 +61,7 @@ class DiscordWebhookNotifier:
             data=data,
             headers={
                 "Content-Type": "application/json",
-                "User-Agent": "SpiderShare/discord-webhook",
+                "User-Agent": "Cliponomicon-Polaris/discord-webhook",
             },
             method="POST",
         )
@@ -78,8 +78,7 @@ class DiscordWebhookNotifier:
             raise DiscordWebhookError("Discord webhook request failed") from error
 
 
-def _default_public_clip_base_url() -> str | None:
-    base_url = settings.public_clip_base_url or settings.backoffice_api_base_url
+def _valid_base_url(base_url: str | None) -> str | None:
     if not base_url:
         return None
 

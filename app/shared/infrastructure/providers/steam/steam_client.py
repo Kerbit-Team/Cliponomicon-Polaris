@@ -4,7 +4,6 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urlencode, urlparse
 from urllib.request import Request, urlopen
 
-from config.settings import settings
 
 
 class SteamApiConfigurationError(Exception):
@@ -21,11 +20,12 @@ class SteamClient:
     def __init__(
         self,
         api_key: str | None = None,
-        base_url: str | None = None,
+        base_url: str = "https://api.steampowered.com",
         timeout_seconds: int = 10,
     ) -> None:
-        self.api_key = api_key or settings.steam_web_api_key
-        self.base_url = (base_url or settings.steam_web_api_base_url).rstrip("/")
+        # Key and URL come from the steam settings section, passed in by steam/wiring.py.
+        self.api_key = api_key
+        self.base_url = base_url.rstrip("/")
         self.timeout_seconds = timeout_seconds
 
     def get_player_summary(self, steam_id_or_vanity: str) -> dict:
@@ -100,7 +100,7 @@ class SteamClient:
             f"{self.base_url}{path}?{query}",
             headers={
                 "Accept": "application/json",
-                "User-Agent": "SpiderShare Steam Integration",
+                "User-Agent": "Cliponomicon-Polaris Steam Integration",
             },
         )
 

@@ -6,10 +6,13 @@ from uuid import UUID
 
 from app.modules.media.application.errors import (
     VideoDurationTooLongError,
+    VideoDurationTooShortError,
     VideoFileEmptyError,
     VideoFileTooLargeError,
+    VideoFileTooSmallError,
     VideoUnsupportedMimeTypeError,
 )
+from app.modules.media.public import UploadSettings
 from app.modules.media.domain.ports import VideoStorage
 from app.modules.media.domain.media import VideoVariantType
 from config.settings import settings
@@ -18,8 +21,10 @@ from config.settings import settings
 class LocalVideoStorage(VideoStorage):
     chunk_size = 1024 * 1024
 
-    def __init__(self, root_path: str | None = None) -> None:
+    def __init__(self, root_path: str | None = None, limits: UploadSettings | None = None) -> None:
         self.root_path = Path(root_path or settings.video_storage_path)
+        # Limits come from the backoffice (UploadSettings), passed in by media/wiring.py per request.
+        self.limits = limits or UploadSettings()
 
     def save_original(
         self,
@@ -42,12 +47,14 @@ class LocalVideoStorage(VideoStorage):
                     if self._is_too_large(bytes_written):
                         raise VideoFileTooLargeError(
                             size_bytes=bytes_written,
-                            limit_bytes=settings.max_video_size_bytes,
+                            limit_bytes=self.limits.max_size_bytes,
                         )
                     target.write(chunk)
 
             if bytes_written == 0:
                 raise VideoFileEmptyError()
+            if self.limits.min_size_bytes is not None and bytes_written < self.limits.min_size_bytes:
+                raise VideoFileTooSmallError(size_bytes=bytes_written, limit_bytes=self.limits.min_size_bytes)
 
             self._validate_duration(target_path)
         except Exception:
@@ -88,22 +95,23 @@ class LocalVideoStorage(VideoStorage):
         return None
 
     def _validate_content_type(self, content_type: str | None) -> None:
-        if content_type not in settings.video_allowed_mime_types:
+        if content_type not in self.limits.allowed_mime_types:
             raise VideoUnsupportedMimeTypeError()
 
     def _is_too_large(self, bytes_written: int) -> bool:
-        return (
-            settings.max_video_size_bytes is not None
-            and bytes_written > settings.max_video_size_bytes
-        )
+        return self.limits.max_size_bytes is not None and bytes_written > self.limits.max_size_bytes
 
     def _validate_duration(self, path: Path) -> None:
+        if self.limits.min_duration_seconds is None and self.limits.max_duration_seconds is None:
+            return
         duration = self._probe_duration_seconds(path)
-        if duration is None or settings.max_video_duration_seconds is None:
+        if duration is None:
             return
 
-        if duration > settings.max_video_duration_seconds:
+        if self.limits.max_duration_seconds is not None and duration > self.limits.max_duration_seconds:
             raise VideoDurationTooLongError()
+        if self.limits.min_duration_seconds is not None and duration < self.limits.min_duration_seconds:
+            raise VideoDurationTooShortError()
 
     def _probe_duration_seconds(self, path: Path) -> float | None:
         try:

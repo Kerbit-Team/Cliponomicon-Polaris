@@ -48,7 +48,9 @@ from app.modules.accounts.domain.ports import UserRepository
 from app.modules.accounts.domain.user import User, can_create_user_with_role
 from app.modules.accounts.wiring import get_user_repository
 from app.shared.infrastructure.logging import get_logger
-from config.settings import settings
+from app.modules.accounts.public import CorsSettings, OidcSettings
+from app.modules.settings.public import read_settings
+from config.settings import JWT_ALGORITHM, settings
 
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -77,7 +79,7 @@ async def _login_request_from_http_request(request: Request) -> LoginRequest:
 
 
 def _ensure_oidc_enabled() -> None:
-    if not settings.oidc_enabled:
+    if not read_settings(OidcSettings).enabled:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="OIDC login is not enabled",
@@ -104,7 +106,9 @@ def _normalized_domain(value: str) -> str:
 def _allowed_frontend_domains() -> set[str]:
     return {
         normalized
-        for domain in (settings.oidc_allowed_frontend_domains or settings.cors_allowed_origins)
+        for domain in (
+            read_settings(OidcSettings).allowed_frontend_domains or read_settings(CorsSettings).allowed_origins
+        )
         if (normalized := _normalized_domain(domain))
     }
 
@@ -141,7 +145,7 @@ def _create_oidc_state(return_to: str | None = None) -> str:
             **frontend_state,
         },
         settings.secret_key,
-        algorithm=settings.jwt_algorithm,
+        algorithm=JWT_ALGORITHM,
     )
 
 
@@ -150,7 +154,7 @@ def _validate_oidc_state(state: str) -> dict:
         return jwt.decode(
             state,
             settings.secret_key,
-            algorithms=[settings.jwt_algorithm],
+            algorithms=[JWT_ALGORITHM],
             audience=OIDC_STATE_AUDIENCE,
         )
     except JWTError:
@@ -161,7 +165,7 @@ def _validate_oidc_state(state: str) -> dict:
 
 
 def _oidc_redirect_uri() -> str:
-    configured_redirect_uri = settings.oidc_redirect_uri
+    configured_redirect_uri = read_settings(OidcSettings).redirect_uri
     if configured_redirect_uri and configured_redirect_uri.strip():
         return configured_redirect_uri.strip()
 
@@ -173,7 +177,7 @@ def _oidc_redirect_uri() -> str:
 
 def _oidc_frontend_callback_uri(frontend_origin: str | None = None) -> str:
     if frontend_origin and frontend_origin.strip():
-        callback_path = settings.oidc_frontend_callback_path
+        callback_path = read_settings(OidcSettings).frontend_callback_path
         if not callback_path.startswith("/"):
             callback_path = f"/{callback_path}"
 

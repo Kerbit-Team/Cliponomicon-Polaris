@@ -86,36 +86,11 @@ def test_discord_webhook_posts_public_clip_url(monkeypatch, video_factory) -> No
 
 
 @pytest.mark.unit
-def test_discord_webhook_uses_backoffice_api_base_url_by_default(
-    monkeypatch,
-    video_factory,
-) -> None:
-    requests = []
-
-    def fake_urlopen(request, timeout):
-        requests.append(request)
-        return FakeDiscordResponse()
-
-    monkeypatch.setattr(
-        "app.modules.media.infrastructure.discord_webhook.urlopen",
-        fake_urlopen,
-    )
-    monkeypatch.setattr(
-        "app.modules.media.infrastructure.discord_webhook.settings.public_clip_base_url",
-        None,
-    )
-    monkeypatch.setattr(
-        "app.modules.media.infrastructure.discord_webhook.settings.backoffice_api_base_url",
-        "https://api.example.com",
-    )
+def test_discord_webhook_skips_without_public_clip_base_url(video_factory) -> None:
     video = video_factory(processing_status=VideoProcessingStatus.READY)
-    notifier = DiscordWebhookNotifier(
-        enabled=True,
-        webhook_url="https://discord.example/webhook",
-    )
+    notifier = DiscordWebhookNotifier(enabled=True, webhook_url="https://discord.example/webhook")
 
     result = notifier.notify_video_ready(video)
 
-    assert result.sent is True
-    payload = json.loads(requests[0].data.decode("utf-8"))
-    assert payload["content"] == f"@{video.owner.username}\nhttps://api.example.com/clip/{video.id}/h264"
+    assert result.sent is False
+    assert result.reason == "missing_public_clip_base_url"

@@ -29,8 +29,10 @@ from app.modules.interactions.domain.ports import InteractionRepository
 from app.modules.videos.application.delete_video import DeleteVideo
 from app.modules.media.application.errors import (
     VideoDurationTooLongError,
+    VideoDurationTooShortError,
     VideoFileEmptyError,
     VideoFileTooLargeError,
+    VideoFileTooSmallError,
     VideoUnsupportedMimeTypeError,
     VideoUploadError,
 )
@@ -67,7 +69,8 @@ from app.modules.interactions.wiring import get_interaction_repository, get_reac
 from app.shared.infrastructure.idempotency import IdempotencyRepository
 from app.shared.infrastructure.logging import get_logger
 from app.shared.domain.unit_of_work import UnitOfWork
-from config.settings import settings
+from app.modules.settings.public import read_settings
+from app.modules.videos.public import VideosSettings
 
 
 router = APIRouter(tags=["videos"])
@@ -98,10 +101,7 @@ def _map_video_error(error: Exception) -> HTTPException:
     if isinstance(error, VideoReactionLimitError):
         return HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                "A user can only react "
-                f"{settings.max_video_reactions_per_user} times to the same video"
-            ),
+            detail=str(error),
         )
 
     raise error
@@ -117,6 +117,20 @@ def _map_video_upload_error(error: VideoUploadError) -> HTTPException:
                 "limit_bytes": error.limit_bytes,
             },
         )
+    if isinstance(error, VideoFileTooSmallError):
+        return HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "message": "Video file is too small",
+                "size_bytes": error.size_bytes,
+                "limit_bytes": error.limit_bytes,
+            },
+        )
+    if isinstance(error, VideoDurationTooShortError):
+        return HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Video duration is too short",
+        )
     if isinstance(error, VideoDurationTooLongError):
         return HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -125,7 +139,7 @@ def _map_video_upload_error(error: VideoUploadError) -> HTTPException:
     if isinstance(error, VideoUnsupportedMimeTypeError):
         return HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Video must be mp4 or webm",
+            detail="Video type is not allowed",
         )
     if isinstance(error, VideoFileEmptyError):
         return HTTPException(
@@ -141,7 +155,7 @@ def _map_video_upload_error(error: VideoUploadError) -> HTTPException:
 
 def _normalize_tag_ids(tag_ids: list[UUID]) -> list[UUID]:
     normalized_tag_ids = list(dict.fromkeys(tag_ids))
-    if len(normalized_tag_ids) > settings.max_video_tags:
+    if len(normalized_tag_ids) > read_settings(VideosSettings).max_tags_per_video:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Too many tags",

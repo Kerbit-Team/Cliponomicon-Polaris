@@ -8,5 +8,6 @@ cryptography==50.0.2
 python-jose[cryptography]==3.5.0
 bcrypt==5.0.0
 python-multipart==0.0.34
+mateu-ui==3.0.6
 redis==8.2.0
 rq==3.0.0

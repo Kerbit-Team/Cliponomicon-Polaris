@@ -1,0 +1,14 @@
+"""What other modules (and app.bootstrap) may use from videos."""
+
+from app.modules.settings.public import Field, SettingsSection
+
+
+class VideosSettings(SettingsSection):
+    """Rules of a clip's metadata (decision 32a; before: MAX_VIDEO_TAGS)."""
+
+    section_key = "videos"
+    section_title = "Vídeos"
+
+    max_tags_per_video: int = Field(
+        6, ge=0, le=50, title="Máximo de etiquetas por vídeo", description="0: los vídeos no pueden llevar etiquetas."
+    )

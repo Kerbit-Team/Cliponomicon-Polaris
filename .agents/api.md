@@ -33,7 +33,7 @@ En el OpenAPI, el enum de roles se llama `Role` desde el paso 0.6 (antes `UserRo
 | Método | Ruta | Acceso | Notas |
 | --- | --- | --- | --- |
 | GET | `/health` | Público | `{"status":"ok"}` |
-| GET | `/version` | Público | `APP_VERSION` |
+| GET | `/version` | Público | `APP_VERSION` (constante de `config/settings.py`) |
 
 ## Auth (`/auth`)
 
@@ -70,7 +70,7 @@ En el OpenAPI, el enum de roles se llama `Role` desde el paso 0.6 (antes `UserRo
 
 | Método | Ruta | Acceso | Notas |
 | --- | --- | --- | --- |
-| POST | `/videos` | Auth | multipart: `file`, `title`, `description?`, `is_registered_only`, `edited`, `source_created_at?`, `category_ids[]`, `tag_ids[]`. Cabecera opcional `Idempotency-Key`. 201 con estado `pending`. |
+| POST | `/videos` | Auth | multipart: `file`, `title`, `description?`, `is_registered_only`, `edited`, `source_created_at?`, `category_ids[]`, `tag_ids[]`. Cabecera opcional `Idempotency-Key`. 201 con estado `pending`. Límites en Configuración › Subidas: 400 `Video type is not allowed`, 400 `{message: "Video file is too small", size_bytes, limit_bytes}`, 400 `Video duration is too short` / `is too long`, 413 si es demasiado grande. Máximo de etiquetas en Configuración › Vídeos (422). |
 | GET | `/videos` | Opcional | Filtros: `title`, `category_ids`, `tag_ids`, `owner_id`, `created_date` / `created_from` / `created_to` (`dd/mm/aaaa`), `edited`, `sort_by` (`created_at`, `source_created_at`, `updated_at`, `title`, `favorite_count`, `duration_seconds`), `sort_direction` (`asc`/`desc`), `limit` 1..100 (20), `offset`. |
 | GET | `/videos/{video_id}` | Opcional | Incluye `is_owner`, `can_edit`, `can_delete`, `is_favorite`, `reactions`. |
 | PATCH | `/videos/{video_id}` | Auth | Propietario, admin o super_admin. |
@@ -112,7 +112,7 @@ En el OpenAPI, el enum de roles se llama `Role` desde el paso 0.6 (antes `UserRo
 | DELETE | `/interactions/videos/{video_id}/favorite` | Auth | 204. |
 | GET | `/interactions/me/video-favorites` | Auth | Paginado. |
 | GET | `/interactions/videos/{video_id}/reactions` | Opcional | Conteos por tipo. |
-| POST | `/interactions/videos/{video_id}/reactions` | Auth | 409 al superar `MAX_VIDEO_REACTIONS_PER_USER`. |
+| POST | `/interactions/videos/{video_id}/reactions` | Auth | 409 al superar el máximo de reacciones (configuración «Interacciones», por defecto 2); el `detail` dice el límite. |
 | DELETE | `/interactions/videos/{video_id}/reactions` | Auth | 204. |
 
 ## Admin (`/admin`)
@@ -140,7 +140,7 @@ En el OpenAPI, el enum de roles se llama `Role` desde el paso 0.6 (antes `UserRo
 
 | Código | Cuándo |
 | --- | --- |
-| 400 | Payload inválido, MIME no permitido, `Idempotency-Key` vacía, `state` OIDC inválido o dominio de retorno no permitido. |
+| 400 | Payload inválido, tipo de vídeo no permitido, vídeo demasiado pequeño, corto o largo, `Idempotency-Key` vacía, `state` OIDC inválido o dominio de retorno no permitido. |
 | 401 | Falta token, token inválido/caducado, usuario inexistente o inactivo (en rutas protegidas). |
 | 403 | Sin permiso; usuario inactivo en login. |
 | 404 | Recurso inexistente o fichero no disponible. |

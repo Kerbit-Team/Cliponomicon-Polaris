@@ -14,7 +14,7 @@ volúmenes, puertos o arranque de servicios.
 ## Contexto a leer
 
 `.agents/development.md`, `.agents/architecture.md` (Despliegue), los ficheros compose, `Dockerfile`,
-`backoffice/Dockerfile`, `backoffice/nginx.conf`, `deploy/nginx/`.
+`deploy/nginx/`.
 
 ## Responsabilidades
 

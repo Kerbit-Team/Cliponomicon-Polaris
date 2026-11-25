@@ -5,13 +5,14 @@ Leer este archivo y `.agents/` antes de cambiar código.
 
 ## Qué es
 
-Backend de **SpiderShare** (proyecto Cliponomicon, repositorio `polaris`): API para subir,
+Backend de **Cliponomicon Polaris** (repositorio `polaris`; antes se llamaba SpiderShare): API para subir,
 procesar y compartir clips de vídeo de juegos, con usuarios y roles, categorías ligadas a
 Steam/SteamGridDB, favoritos, reacciones y un backoffice de operación.
 
 - API: FastAPI + SQLAlchemy 2 + Alembic + MySQL 8.4.
 - Procesado asíncrono: Redis 7 + RQ, worker `jaimito_worker`, FFmpeg/ffprobe.
-- Backoffice: React 18 + Vite + TypeScript + TanStack Query, en `backoffice/`.
+- Backoffice: Mateu (`mateu-ui`), servido por la API en `/backoffice`; pantallas en `entrypoints/backoffice.py` de cada módulo.
+  El backoffice viejo (React, `backoffice/`) se borró el 2026-11-25.
 - Despliegue: Docker Compose (dev, producción y producción con Nginx + Certbot).
 
 ## Alcance
@@ -55,7 +56,7 @@ DATABASE_URL="sqlite+pysqlite:///:memory:" SECRET_KEY=test python -m pytest -m "
 # Normas de dependencias entre módulos y capas (también las debe ejecutar la CI)
 lint-imports
 
-# Stack de desarrollo completo (API con --reload, worker, backoffice Vite, MySQL, Redis)
+# Stack de desarrollo completo (API con --reload y backoffice en /backoffice, worker, MySQL, Redis)
 docker compose -f docker-compose.dev.yml up --build
 
 # Nueva migración (dentro del contenedor api)
@@ -64,8 +65,6 @@ docker compose -f docker-compose.dev.yml exec api alembic revision --autogenerat
 # Comando de administración (generate-key, create-superuser, reset-password); fuera de Docker: python -m app
 docker compose -f docker-compose.dev.yml exec api app --help
 
-# Backoffice
-cd backoffice && npm install && npm run dev   # npm run build / npm run lint
 ```
 
 `config/settings.py` exige `DATABASE_URL` y `SECRET_KEY`; sin ellas ni siquiera se importa la app.
@@ -73,14 +72,16 @@ cd backoffice && npm install && npm run dev   # npm run build / npm run lint
 ## Arquitectura en una línea por capa
 
 Módulos (tras la fase 0): `accounts` (usuarios, auth, OIDC), `videos` (el clip), `media` (ficheros, FFmpeg, cola,
-procesado), `catalog` (categorías y tags), `interactions` (favoritos y reacciones), `steam` y `admin` (se retira en el 1.10).
+procesado), `catalog` (categorías y tags), `interactions` (favoritos y reacciones), `settings` (configuración editable desde el backoffice),
+`steam` y `admin` (se retira en el 1.10).
 `app/shared` solo tiene lo genérico: db, unidad de trabajo, `Actor`, logging e idempotencia; no depende de ningún módulo.
 
 Cada módulo de `app/modules/<modulo>/` sigue una arquitectura hexagonal ligera:
 
 - `domain/`: dataclasses, enums, reglas de permisos puras y puertos (`ABC`). Sin FastAPI ni SQLAlchemy.
 - `application/`: casos de uso (`UploadVideo`, `LoginUser`, …) con método `execute`; reciben puertos (y el `UnitOfWork`) por constructor.
-- `entrypoints/`: routers FastAPI, schemas Pydantic y traducción de errores de aplicación a `HTTPException`.
+- `entrypoints/`: las interfaces del módulo: routers FastAPI y schemas Pydantic (con la traducción de errores a `HTTPException`),
+  órdenes de consola (`cli.py`) y pantallas del backoffice (`backoffice.py`, Mateu, con `@eyes_only` por rol). Todas llaman a los mismos casos de uso.
 - `infrastructure/`: modelos SQLAlchemy, mappers modelo↔dominio, repositorios, clientes externos, cola RQ.
 - `wiring.py`: funciones `get_*` para `Depends` que construyen adaptadores concretos.
 
@@ -96,6 +97,9 @@ Detalle y excepciones (p. ej. `admin` no tiene `domain/` ni `application/`) en `
   Lo que no se puede deshacer (ficheros, cola, avisos) va después del `commit`. Excepciones: idempotencia y auditoría de `admin`.
 - Identidad en las rutas: fuera de `accounts` y `admin`, usar `get_current_actor` y variantes de `app/shared/wiring.py`,
   que devuelven un `Actor` (id, rol). No importar `User` ni `accounts.wiring` desde otros módulos.
+- Parámetros de funcionamiento (límites, integraciones, claves): no van al `.env`. Se declaran como campo de la sección
+  de configuración del módulo (clase `SettingsSection` en su `public.py`, registrada en `app/bootstrap/settings_sections.py`)
+  y se leen con `read_settings(Seccion)` en cada uso, no al importar. Detalle en `.agents/architecture.md` › Configuración persistida.
 - Nuevas dependencias externas: definir puerto en `domain/ports.py`, adaptador en `infrastructure/`
   o `app/shared/infrastructure/providers/`, y proveer `get_*` en `wiring.py` para poder sustituirlo en tests.
 - Logging con `get_logger(__name__)` y formato `clave=valor` en el mensaje; el contexto
@@ -128,7 +132,9 @@ Detalle y excepciones (p. ej. `admin` no tiene `domain/` ni `application/`) en `
 ## Checklist al cambiar
 
 - Modelos SQLAlchemy → migración Alembic nueva en `migrations/versions/` (revisar el autogenerate: MySQL).
-- Variables de entorno → `config/settings.py`, `.env.example`, `README.md` y, si es segura, `SAFE_CONFIG_FIELDS` en `app/modules/admin/entrypoints/routes.py`.
+- Variables de entorno (solo arranque y conexión) → `config/settings.py`, `.env.example` y `README.md`.
+- Ajustes del owner → campo en la sección del módulo (`public.py`), registrada en `app/bootstrap/settings_sections.py`;
+  la tabla «Ajustes disponibles» del `README.md`; y un test con el fixture `configure`.
 - Endpoints → schemas, tests HTTP, `.agents/api.md` y tipos/servicios del backoffice si los consume.
 - Procesado de vídeo → probar el ciclo `pending → processing → ready|failed` y `/stream`, `/thumbnail`, `/download`.
 - Al terminar una sesión de trabajo relevante, actualizar `.agents/session-notes.md`.

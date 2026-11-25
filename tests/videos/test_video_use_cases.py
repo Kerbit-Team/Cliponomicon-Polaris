@@ -213,7 +213,7 @@ def test_react_to_video_sets_changes_counts_and_removes_reaction(
     user = user_factory()
     other_user = user_factory()
     video = video_repository.add(video_factory())
-    react_to_video = ReactToVideo(video_repository, FakeInteractionRepository(video_repository), FakeUnitOfWork())
+    react_to_video = ReactToVideo(video_repository, FakeInteractionRepository(video_repository), FakeUnitOfWork(), lambda: 2)
 
     react_to_video.set(video.id, "like", user)
     react_to_video.set(video.id, "like", other_user)
@@ -233,7 +233,7 @@ def test_react_to_video_allows_two_user_reactions_but_blocks_third(
 ) -> None:
     user = user_factory()
     video = video_repository.add(video_factory())
-    react_to_video = ReactToVideo(video_repository, FakeInteractionRepository(video_repository), FakeUnitOfWork())
+    react_to_video = ReactToVideo(video_repository, FakeInteractionRepository(video_repository), FakeUnitOfWork(), lambda: 2)
 
     react_to_video.set(video.id, "🔥", user)
     react_to_video.set(video.id, "😂", user)

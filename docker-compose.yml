@@ -2,7 +2,7 @@ services:
   api:
     build:
       context: .
-    container_name: spidershare_api
+    container_name: polaris_api
     env_file:
       - path: stack.env
         required: false
@@ -40,23 +40,9 @@ services:
         condition: service_healthy
     command: python -m app.workers.video_processing
 
-  backoffice:
-    build:
-      context: ./backoffice
-      target: production
-      args:
-        VITE_API_BASE_URL: ${BACKOFFICE_API_BASE_URL:-http://localhost:8000}
-    container_name: spidershare_backoffice
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:${BACKOFFICE_PORT:-5173}:5173"
-    depends_on:
-      api:
-        condition: service_started
-
   redis:
     image: redis:7-alpine
-    container_name: spidershare_redis
+    container_name: polaris_redis
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
@@ -66,7 +52,7 @@ services:
 
   mysql:
     image: mysql:8.4
-    container_name: spidershare_mysql
+    container_name: polaris_mysql
     restart: unless-stopped
     env_file:
       - path: stack.env
@@ -74,9 +60,9 @@ services:
       - path: .env
         required: false
     environment:
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-spidershare}
-      MYSQL_USER: ${MYSQL_USER:-spidershare}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-spidershare_password}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-polaris}
+      MYSQL_USER: ${MYSQL_USER:-polaris}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-polaris_password}
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_password}
     volumes:
       - mysql_data:/var/lib/mysql

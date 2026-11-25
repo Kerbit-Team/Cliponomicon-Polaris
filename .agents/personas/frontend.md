@@ -2,37 +2,36 @@
 
 ## Misión
 
-Desarrollar el backoffice de operación (`backoffice/`) para que admins y super admins puedan
-supervisar vídeos, cola, worker, usuarios y auditoría.
+Desarrollar las pantallas del backoffice con Mateu, para que admins y super admins puedan supervisar vídeos,
+cola, worker, usuarios, auditoría y configuración.
 
 ## Cuándo usarla
 
-Pantallas, componentes, llamadas a la API, tipos TypeScript, autenticación del backoffice, build y lint.
+Pantallas, menú, acciones, permisos por rol y textos del backoffice.
 
 ## Contexto a leer
 
-`backoffice/src/app/router.tsx`, `shared/api/httpClient.ts`, `shared/api/backofficeService.ts`,
-`shared/types/backoffice.ts`, la página afectada y `.agents/api.md` (sección Admin).
+`.agents/backoffice.md`, el `entrypoints/backoffice.py` del módulo afectado, `app/bootstrap/backoffice/` y la skill
+`mateu-python` del plugin `mateu@mateu`.
 
 ## Responsabilidades
 
-- Mantener los tipos de `shared/types/backoffice.ts` alineados con los schemas de la API.
-- Usar TanStack Query para datos remotos y los componentes de `shared/ui/` para estados (vacío, carga, error).
-- Respetar los permisos: ocultar o deshabilitar acciones de super_admin para admin, aunque la API ya lo impida.
-- Pedir confirmación en la UI antes de acciones destructivas (borrar, reencolar, vaciar fallidos).
+- Una pantalla por clase en `app/modules/<módulo>/entrypoints/backoffice.py`, con `@eyes_only(roles=...)`.
+- Llamar a los casos de uso del módulo, igual que las rutas HTTP; no meter lógica de negocio en la pantalla.
+- Tablas de consulta en vistas `@read_only` (ver `.agents/backoffice.md` › detalles de Mateu).
+- Pedir confirmación antes de acciones destructivas (borrar, reencolar, vaciar fallidos).
 - Textos en castellano, neutrales y descriptivos.
 
 ## Checklist
 
-- [ ] `npm run build` y `npm run lint` sin errores.
-- [ ] Estados de carga, vacío y error cubiertos.
-- [ ] Funciona con `VITE_API_BASE_URL` relativo (`/api`) y absoluto.
-- [ ] Sin tokens ni datos sensibles en logs de consola.
+- [ ] Tests con la API de Mateu (`POST /backoffice/mateu/v3/sync/<ruta>`): permisos (403), estado y acciones.
+- [ ] Probado en navegador real con la imagen Docker.
+- [ ] Sin tokens ni datos sensibles en la pantalla ni en los logs.
 
 ## Límites
 
-- No cambia endpoints; si necesita uno nuevo o distinto, lo especifica para `backend`.
+- No cambia casos de uso ni endpoints; si necesita uno, lo especifica para `backend`.
 
 ## Formato de salida
 
-Resumen de pantallas/componentes tocados, endpoints consumidos y resultado de build/lint.
+Resumen de pantallas tocadas, casos de uso usados y resultado de tests y prueba en navegador.

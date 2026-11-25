@@ -1,0 +1,162 @@
+from contextlib import contextmanager
+from types import SimpleNamespace
+
+import pytest
+
+from app.modules.accounts.application.login import LoginUser
+from app.modules.accounts.domain.user import UserRole
+from app.modules.accounts.entrypoints import backoffice as accounts_backoffice
+from app.modules.accounts.entrypoints.backoffice_auth import SESSION_COOKIE
+from app.modules.accounts.wiring import get_login_user
+from config.settings import APP_VERSION
+from tests.fakes import FakeAccessTokenService, FakePasswordHasher, FakeUnitOfWork, FakeUserRepository
+
+SYNC = "/backoffice/mateu/v3/sync"
+
+
+def view_state(response) -> dict:
+    return response.json()["fragments"][0]["state"]
+
+
+@pytest.fixture
+def backoffice(app, client, user_factory, monkeypatch):
+    """Users by role; the session cookie holds 'token-<username>'."""
+    users = FakeUserRepository(
+        [
+            user_factory(username="root", role=UserRole.SUPER_ADMIN),
+            user_factory(username="boss", role=UserRole.ADMIN),
+            user_factory(username="ana", role=UserRole.USER),
+            user_factory(username="gone", role=UserRole.ADMIN, is_active=False),
+        ]
+    )
+
+    def resolve(token: str):
+        user = users.get_by_username(token.removeprefix("token-"))
+        return user if user is not None and user.is_active else None
+
+    app.state.backoffice_user_resolver = resolve
+
+    @contextmanager
+    def fake_services():
+        yield SimpleNamespace(user_repository=users)
+
+    monkeypatch.setattr(accounts_backoffice, "_open_accounts_services", fake_services)
+
+    def sync(route: str, action: str = "", *, as_user: str | None = None, state: dict | None = None):
+        client.cookies.clear()
+        if as_user is not None:
+            client.cookies.set(SESSION_COOKIE, f"token-{as_user}", path="/backoffice")
+        return client.post(
+            f"{SYNC}/{route}",
+            json={"route": route, "actionId": action, "componentState": state or {}},
+        )
+
+    def use_login(token_for: str | None = None):
+        access_tokens = FakeAccessTokenService(token=f"token-{token_for}" if token_for else "token")
+        app.dependency_overrides[get_login_user] = lambda: LoginUser(
+            users, FakePasswordHasher(), access_tokens, FakeUnitOfWork()
+        )
+
+    return SimpleNamespace(users=users, sync=sync, use_login=use_login)
+
+
+@pytest.mark.http
+@pytest.mark.parametrize("as_user", [None, "ana", "gone", "nobody"])
+def test_status_view_is_refused_without_an_admin_session(backoffice, as_user) -> None:
+    assert backoffice.sync("status", as_user=as_user).status_code == 403
+
+
+@pytest.mark.http
+@pytest.mark.parametrize("as_user", ["root", "boss"])
+def test_status_view_shows_accounts_overview_to_admins(backoffice, as_user) -> None:
+    response = backoffice.sync("status", as_user=as_user)
+
+    assert response.status_code == 200
+    assert "Estado de la instancia" in response.text
+    assert view_state(response) == {
+        "version": APP_VERSION,
+        "hasSuperAdmin": True,
+        "totalUsers": 4,
+        "activeUsers": 3,
+    }
+
+
+@pytest.mark.http
+def test_status_view_refresh_reloads_data(backoffice, user_factory) -> None:
+    backoffice.users.add(user_factory(username="new"))
+
+    response = backoffice.sync("status", "refresh", as_user="root", state={"totalUsers": 0})
+
+    assert response.status_code == 200
+    assert view_state(response)["totalUsers"] == 5
+
+
+@pytest.mark.http
+def test_undeclared_action_is_refused(backoffice) -> None:
+    assert backoffice.sync("status", "dropTables", as_user="root").status_code == 403
+
+
+@pytest.mark.http
+def test_login_page_keeps_only_backoffice_continue_paths(client) -> None:
+    page = client.get("/backoffice/login", params={"continue": "http://testserver/backoffice/status"})
+    assert page.status_code == 200
+    assert 'value="/backoffice/status"' in page.text
+
+    for evil in ["https://evil.example/backoffice/x", "//evil.example/x", "/videos", "javascript:alert(1)"]:
+        page = client.get("/backoffice/login", params={"continue": evil})
+        assert 'value="/backoffice/"' in page.text, evil
+
+
+@pytest.mark.http
+def test_login_sets_httponly_cookie_and_redirects(backoffice, client) -> None:
+    backoffice.use_login(token_for="boss")
+
+    response = client.post(
+        "/backoffice/login",
+        data={"username": "boss", "password": "password", "continue": "/backoffice/status"},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/backoffice/status"
+    cookie = response.headers["set-cookie"]
+    assert f"{SESSION_COOKIE}=token-boss" in cookie
+    assert "HttpOnly" in cookie
+    assert "Path=/backoffice" in cookie
+    assert "SameSite=strict" in cookie
+    assert "Max-Age=900" in cookie
+
+
+@pytest.mark.http
+def test_login_rejects_wrong_password(backoffice, client) -> None:
+    backoffice.use_login()
+
+    response = client.post("/backoffice/login", data={"username": "boss", "password": "wrong"}, follow_redirects=False)
+
+    assert response.status_code == 401
+    assert "incorrectos" in response.text
+    assert "set-cookie" not in response.headers
+
+
+@pytest.mark.http
+def test_login_refuses_users_without_backoffice_access(backoffice, client) -> None:
+    backoffice.use_login()
+
+    response = client.post("/backoffice/login", data={"username": "ana", "password": "password"}, follow_redirects=False)
+
+    assert response.status_code == 403
+    assert "set-cookie" not in response.headers
+
+
+@pytest.mark.http
+def test_logout_clears_the_cookie(client) -> None:
+    response = client.get("/backoffice/logout", follow_redirects=False)
+
+    assert response.status_code == 303
+    assert f'{SESSION_COOKIE}=""' in response.headers["set-cookie"]
+
+
+@pytest.mark.http
+def test_api_routes_are_not_affected(client) -> None:
+    assert client.get("/health").json() == {"status": "ok"}
+    assert "/backoffice/login" not in client.get("/openapi.json").text

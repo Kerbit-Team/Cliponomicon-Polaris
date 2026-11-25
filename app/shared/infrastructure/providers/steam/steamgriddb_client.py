@@ -3,7 +3,6 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
-from config.settings import settings
 
 
 class SteamGridDbConfigurationError(Exception):
@@ -20,11 +19,12 @@ class SteamGridDbClient:
     def __init__(
         self,
         api_key: str | None = None,
-        base_url: str | None = None,
+        base_url: str = "https://www.steamgriddb.com/api/v2",
         timeout_seconds: int = 10,
     ) -> None:
-        self.api_key = api_key or settings.steamgriddb_api_key
-        self.base_url = (base_url or settings.steamgriddb_api_base_url).rstrip("/")
+        # Key and URL come from the steam settings section, passed in by steam/wiring.py.
+        self.api_key = api_key
+        self.base_url = base_url.rstrip("/")
         self.timeout_seconds = timeout_seconds
 
     def search_games(self, term: str) -> list[dict]:
@@ -74,7 +74,7 @@ class SteamGridDbClient:
             headers={
                 "Accept": "application/json",
                 "Authorization": f"Bearer {self.api_key}",
-                "User-Agent": "SpiderShare SteamGridDB Integration",
+                "User-Agent": "Cliponomicon-Polaris SteamGridDB Integration",
             },
         )
 

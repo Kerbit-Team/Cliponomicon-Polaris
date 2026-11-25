@@ -3,9 +3,13 @@ from contextlib import asynccontextmanager
 from time import perf_counter
 
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 from starlette.requests import Request
 
+from app.bootstrap.backoffice.mount import mount_backoffice
+from app.bootstrap.cors import SettingsCORSMiddleware
+from app.modules.accounts.public import CorsSettings
+from app.modules.settings.public import read_settings
+from app.bootstrap.settings_sections import register_settings_sections
 from app.modules.admin.entrypoints.routes import router as admin_router
 from app.shared.wiring import get_current_actor, get_optional_current_actor
 from app.modules.accounts.entrypoints.auth_routes import router as auth_router
@@ -40,7 +44,7 @@ from app.shared.infrastructure.logging import (
     set_user_role,
     set_username,
 )
-from config.settings import settings
+from config.settings import APP_NAME, APP_VERSION, settings
 
 
 logger = get_logger(__name__)
@@ -92,10 +96,11 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 def create_app() -> FastAPI:
     configure_logging()
+    register_settings_sections()
     app = FastAPI(
         lifespan=_lifespan,
-        title="SpiderShare",
-        version=settings.app_version,
+        title=APP_NAME,
+        version=APP_VERSION,
         description="API for cliponomicon videos and clips.",
         root_path=settings.app_root_path,
         contact={
@@ -108,14 +113,10 @@ def create_app() -> FastAPI:
     app.dependency_overrides[get_current_actor] = get_current_actor_from_user
     app.dependency_overrides[get_optional_current_actor] = get_optional_current_actor_from_user
 
-    if settings.cors_allowed_origins:
-        app.add_middleware(
-            CORSMiddleware,
-            allow_origins=settings.cors_allowed_origins,
-            allow_credentials=True,
-            allow_methods=["*"],
-            allow_headers=["*"],
-        )
+    app.add_middleware(
+        SettingsCORSMiddleware,
+        allowed_origins=lambda: read_settings(CorsSettings).allowed_origins,
+    )
 
     @app.middleware("http")
     async def request_logging_middleware(request: Request, call_next):
@@ -190,7 +191,7 @@ def create_app() -> FastAPI:
 
     @app.get("/version")
     def version() -> dict[str, str]:
-        return {"version": settings.app_version}
+        return {"version": APP_VERSION}
 
     app.include_router(auth_router)
     app.include_router(admin_router)
@@ -201,5 +202,6 @@ def create_app() -> FastAPI:
     app.include_router(catalog_router)
     app.include_router(tags_router)
     app.include_router(interactions_router)
+    mount_backoffice(app)
 
     return app

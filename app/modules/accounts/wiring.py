@@ -16,6 +16,8 @@ from app.modules.accounts.infrastructure.jwt_service import JwtService
 from app.modules.accounts.infrastructure.oidc_provider import KeycloakOidcProvider
 from app.modules.accounts.domain.ports import UserRepository
 from app.modules.accounts.domain.user import User, UserRole, has_role_at_least
+from app.modules.accounts.public import OidcSettings, SessionSettings
+from app.modules.settings.public import read_settings
 from app.modules.accounts.infrastructure.repository import SqlAlchemyUserRepository
 from app.shared.domain.actor import Actor
 from app.shared.infrastructure.db.session import SessionLocal, get_db
@@ -28,7 +30,6 @@ from app.shared.infrastructure.logging import (
 )
 from app.shared.wiring import get_unit_of_work, oauth2_scheme, optional_oauth2_scheme
 from app.shared.domain.unit_of_work import UnitOfWork
-from config.settings import settings
 
 
 def get_user_repository(db: Session = Depends(get_db)) -> UserRepository:
@@ -47,7 +48,11 @@ def _remember_authenticated_user(request: Request, user: User) -> None:
 
 
 def get_jwt_service() -> JwtService:
-    return JwtService()
+    session = read_settings(SessionSettings)
+    return JwtService(
+        access_token_minutes=session.access_token_minutes,
+        refresh_token_days=session.refresh_token_days,
+    )
 
 
 def get_password_hasher() -> PasswordHasher:
@@ -72,7 +77,7 @@ def get_login_user(
 
 
 def get_oidc_provider() -> OidcProvider:
-    return KeycloakOidcProvider()
+    return KeycloakOidcProvider(read_settings(OidcSettings))
 
 
 def get_oidc_login(
@@ -81,13 +86,14 @@ def get_oidc_login(
     oidc_provider: OidcProvider = Depends(get_oidc_provider),
     unit_of_work: UnitOfWork = Depends(get_unit_of_work),
 ) -> OidcLogin:
+    oidc = read_settings(OidcSettings)
     return OidcLogin(
         user_repository,
         jwt_service,
         oidc_provider,
         unit_of_work,
-        default_role=UserRole(settings.oidc_default_role),
-        admin_group=settings.oidc_admin_group,
+        default_role=UserRole(oidc.default_role.value),
+        admin_group=oidc.admin_group,
     )
 
 
@@ -200,30 +206,58 @@ def get_optional_current_actor_from_user(
 
 
 @dataclass(frozen=True)
-class ConsoleCommands:
+class AccountsServices:
     user_repository: UserRepository
     create_superuser: CreateSuperuser
     reset_password: ResetPassword
+    jwt_service: JwtService
 
 
 @contextmanager
-def open_console_commands(
+def open_accounts_services(
     session_factory: Callable[[], Session] | None = None,
-) -> Iterator[ConsoleCommands]:
-    """Build the console use cases on a session of their own.
+) -> Iterator[AccountsServices]:
+    """Build the accounts use cases on a session of their own.
 
     Why it exists:
-        The ``app`` command and the startup check run outside a request, so
-        they cannot use ``Depends``. This opens one session for the whole
-        command and closes it at the end. Tests pass their own ``session_factory``.
+        The ``app`` command, the startup check and the backoffice identity run
+        outside a FastAPI dependency, so they cannot use ``Depends``. This opens
+        one session for the whole job and closes it at the end. Tests pass their
+        own ``session_factory``.
     """
     factory = session_factory or SessionLocal
     with factory() as session:
         user_repository = SqlAlchemyUserRepository(session)
         password_hasher = PasswordHasher()
         unit_of_work = SqlAlchemyUnitOfWork(session)
-        yield ConsoleCommands(
+        yield AccountsServices(
             user_repository=user_repository,
             create_superuser=CreateSuperuser(user_repository, password_hasher, unit_of_work),
             reset_password=ResetPassword(user_repository, password_hasher, unit_of_work),
+            jwt_service=get_jwt_service(),
         )
+
+
+def resolve_user_from_access_token(
+    token: str,
+    session_factory: Callable[[], Session] | None = None,
+) -> User | None:
+    """Return the active user an access token belongs to, or None.
+
+    Why it exists:
+        The backoffice reads the token from its cookie in a middleware, outside
+        ``Depends``, so it cannot use ``get_current_user``. It applies the same
+        rules: a valid access token, an existing user and an active account.
+    """
+    with open_accounts_services(session_factory) as services:
+        try:
+            payload = services.jwt_service.decode_access_token(token)
+            user_id = UUID(payload["sub"])
+        except (JWTError, KeyError, ValueError):
+            return None
+
+        user = services.user_repository.get_by_id(user_id)
+
+    if user is None or not user.is_active:
+        return None
+    return user

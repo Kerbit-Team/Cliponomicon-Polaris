@@ -8,21 +8,32 @@ from jose import JWTError, jwt
 
 from app.modules.accounts.application.oidc_login import OidcAuthenticationError, OidcIdentity
 from app.shared.infrastructure.logging import get_logger
-from config.settings import settings
+from app.modules.accounts.public import OidcSettings
 
 
 logger = get_logger(__name__)
 
 
 class KeycloakOidcProvider:
+    """OIDC sign-in against Keycloak (or any provider with the same endpoints).
+
+    Why it exists:
+        The configuration comes from the backoffice (``OidcSettings``) and is
+        passed in on every request by ``accounts/wiring.py``, so a change applies
+        without restarting.
+    """
+
+    def __init__(self, config: OidcSettings) -> None:
+        self.config = config
+
     def authorization_url(self, *, state: str, redirect_uri: str) -> str:
-        authorization_endpoint = _authorization_endpoint()
+        authorization_endpoint = _authorization_endpoint(self.config)
         query = urlencode(
             {
                 "response_type": "code",
-                "client_id": _required(settings.oidc_client_id, "OIDC_CLIENT_ID"),
+                "client_id": _required(self.config.client_id, "OIDC client ID"),
                 "redirect_uri": redirect_uri,
-                "scope": settings.oidc_scope,
+                "scope": self.config.scope,
                 "state": state,
             }
         )
@@ -57,12 +68,12 @@ class KeycloakOidcProvider:
                 "grant_type": "authorization_code",
                 "code": code,
                 "redirect_uri": redirect_uri,
-                "client_id": _required(settings.oidc_client_id, "OIDC_CLIENT_ID"),
-                "client_secret": _required(settings.oidc_client_secret, "OIDC_CLIENT_SECRET"),
+                "client_id": _required(self.config.client_id, "OIDC client ID"),
+                "client_secret": _required(_secret(self.config.client_secret), "OIDC client secret"),
             }
         ).encode("utf-8")
         request = Request(
-            _token_endpoint(),
+            _token_endpoint(self.config),
             data=data,
             headers={"Content-Type": "application/x-www-form-urlencoded"},
             method="POST",
@@ -102,8 +113,8 @@ class KeycloakOidcProvider:
                 token,
                 key,
                 algorithms=[header.get("alg", "RS256")],
-                audience=settings.oidc_client_id,
-                issuer=_issuer_url(),
+                audience=self.config.client_id,
+                issuer=_issuer_url(self.config),
                 access_token=access_token,
             )
         except JWTError as error:
@@ -116,7 +127,7 @@ class KeycloakOidcProvider:
 
     def _jwks_key(self, kid: str | None) -> dict[str, Any]:
         try:
-            with urlopen(_jwks_uri(), timeout=10) as response:
+            with urlopen(_jwks_uri(self.config), timeout=10) as response:
                 jwks = json.loads(response.read().decode("utf-8"))
         except Exception as error:
             raise OidcAuthenticationError("OIDC JWKS lookup failed") from error
@@ -150,23 +161,27 @@ def _required(value: str | None, name: str) -> str:
     return value
 
 
-def _issuer_url() -> str:
-    return _required(settings.oidc_issuer_url, "OIDC_ISSUER_URL").rstrip("/")
+def _secret(value) -> str | None:
+    return value.get_secret_value() if value is not None else None
 
 
-def _authorization_endpoint() -> str:
-    if settings.oidc_authorization_endpoint:
-        return settings.oidc_authorization_endpoint
-    return f"{_issuer_url()}/protocol/openid-connect/auth"
+def _issuer_url(config: OidcSettings) -> str:
+    return _required(config.issuer_url, "OIDC issuer").rstrip("/")
 
 
-def _token_endpoint() -> str:
-    if settings.oidc_token_endpoint:
-        return settings.oidc_token_endpoint
-    return f"{_issuer_url()}/protocol/openid-connect/token"
+def _authorization_endpoint(config: OidcSettings) -> str:
+    if config.authorization_endpoint:
+        return config.authorization_endpoint
+    return f"{_issuer_url(config)}/protocol/openid-connect/auth"
 
 
-def _jwks_uri() -> str:
-    if settings.oidc_jwks_uri:
-        return settings.oidc_jwks_uri
-    return f"{_issuer_url()}/protocol/openid-connect/certs"
+def _token_endpoint(config: OidcSettings) -> str:
+    if config.token_endpoint:
+        return config.token_endpoint
+    return f"{_issuer_url(config)}/protocol/openid-connect/token"
+
+
+def _jwks_uri(config: OidcSettings) -> str:
+    if config.jwks_uri:
+        return config.jwks_uri
+    return f"{_issuer_url(config)}/protocol/openid-connect/certs"

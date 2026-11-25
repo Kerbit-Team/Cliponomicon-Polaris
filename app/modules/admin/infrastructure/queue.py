@@ -13,7 +13,9 @@ except ImportError:  # pragma: no cover - depends on RQ version
     StartedJobRegistry = None
 
 from app.modules.admin.entrypoints.schemas import AdminQueueJobResponse
-from config.settings import settings
+from app.modules.media.public import ProcessingSettings
+from app.modules.settings.public import read_settings
+from config.settings import VIDEO_PROCESSING_QUEUE_NAME, settings
 
 
 class AdminQueueInspector:
@@ -36,7 +38,7 @@ class AdminQueueInspector:
 class RqAdminQueueInspector(AdminQueueInspector):
     def __init__(self, redis_url: str | None = None, queue_name: str | None = None) -> None:
         self.connection = Redis.from_url(redis_url or settings.redis_url)
-        self.queue = Queue(queue_name or settings.video_processing_queue_name, connection=self.connection)
+        self.queue = Queue(queue_name or VIDEO_PROCESSING_QUEUE_NAME, connection=self.connection)
 
     def summary(self) -> dict:
         try:
@@ -108,7 +110,7 @@ class RqAdminQueueInspector(AdminQueueInspector):
                 video_id,
                 job_id=job_id,
                 retry=getattr(job, "retry", None),
-                job_timeout=settings.video_processing_job_timeout_seconds,
+                job_timeout=read_settings(ProcessingSettings).job_timeout_seconds,
             )
         except Exception:
             return None

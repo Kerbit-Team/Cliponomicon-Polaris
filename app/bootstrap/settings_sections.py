@@ -1,0 +1,25 @@
+"""Every configuration section of the instance (decision 32a). A module's new section goes here."""
+
+from app.modules.accounts.public import CorsSettings, OidcSettings, SessionSettings
+from app.modules.interactions.public import InteractionsSettings
+from app.modules.media.public import DiscordSettings, ProcessingSettings, UploadSettings
+from app.modules.settings.public import register_sections
+from app.modules.steam.public import SteamSettings
+from app.modules.videos.public import VideosSettings
+
+# Menu order of the backoffice «Configuración» group.
+SETTINGS_SECTIONS = (
+    SessionSettings,
+    OidcSettings,
+    CorsSettings,
+    VideosSettings,
+    UploadSettings,
+    ProcessingSettings,
+    InteractionsSettings,
+    DiscordSettings,
+    SteamSettings,
+)
+
+
+def register_settings_sections() -> None:
+    register_sections(*SETTINGS_SECTIONS)

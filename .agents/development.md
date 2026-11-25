@@ -13,8 +13,13 @@ cp .env.example .env
 ```
 
 Variables mínimas para que la app importe: `DATABASE_URL` y `SECRET_KEY`. El resto tiene valores por
-defecto en `config/settings.py`. Listas (`CORS_ALLOWED_ORIGINS`, `OIDC_ALLOWED_FRONTEND_DOMAINS`) van separadas
-por comas; `VIDEO_ALLOWED_MIME_TYPES` en JSON.
+defecto en `config/settings.py`. `ENCRYPTION_KEY` solo hace falta para guardar ajustes secretos.
+Sesiones, OIDC, CORS, límites, procesado, Discord y Steam se configuran en el backoffice (Configuración), no en el `.env`.
+
+Los parámetros que ya se editan en el backoffice (módulo `settings`) no están en el `.env`. En los tests, el fixture
+`stored_settings` de `tests/conftest.py` (automático) aísla el almacén de configuración: sin nada guardado, cada test ve
+los valores por defecto. Para probar otro valor, usar el fixture `configure`:
+`configure(UploadSettings, max_size_mb=1)` (los secretos se pasan en claro y se cifran solos).
 
 `.env` y `stack.env` no se versionan. `.env.example` debe contener solo placeholders.
 
@@ -27,7 +32,7 @@ docker compose -f docker-compose.dev.yml exec api sh
 docker compose -f docker-compose.dev.yml down
 ```
 
-- API: `http://localhost:8000` (OpenAPI en `/docs`). Backoffice: `http://localhost:5173`.
+- API: `http://localhost:8000` (OpenAPI en `/docs`). Backoffice (Mateu): `http://localhost:8000/backoffice/`.
 - El código está montado en `/app`; Uvicorn recarga con cambios en `app/` y `config/`.
 - **El worker no recarga**: reiniciar `worker` tras cambiar código de procesado
   (`docker compose -f docker-compose.dev.yml restart worker`).
@@ -84,16 +89,8 @@ docker compose -f docker-compose.dev.yml exec api alembic history
 
 ## Backoffice
 
-```bash
-cd backoffice
-npm install
-VITE_API_BASE_URL=http://localhost:8000 npm run dev
-npm run build    # tsc -b && vite build
-npm run lint
-```
-
-`VITE_API_BASE_URL` se fija en build; en el compose con proxy es `/api`. La API debe incluir el origen
-del backoffice en `CORS_ALLOWED_ORIGINS` cuando están en orígenes distintos.
+Lo sirve la API (Mateu) en `/backoffice`; no tiene build propio. Pantallas en `app/modules/<módulo>/entrypoints/backoffice.py`,
+menú en `app/bootstrap/backoffice/shell.py`. Ver `.agents/backoffice.md`.
 
 ## Ramas y remoto
 
@@ -104,5 +101,5 @@ del backoffice en `CORS_ALLOWED_ORIGINS` cuando están en orígenes distintos.
 
 ## Versionado
 
-- `APP_VERSION` (por defecto `1.2.0` en `settings.py`) se expone en `/version`.
+- `APP_VERSION` (constante en `config/settings.py`, ya no se lee del `.env`) se expone en `/version`.
 - `CHANGELOG.md` solo documenta hasta 1.1.0.

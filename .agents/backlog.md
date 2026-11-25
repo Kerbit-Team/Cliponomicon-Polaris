@@ -14,7 +14,7 @@ Lista única de mejoras, deudas y bugs conocidos del backend. Sustituye al antig
   los sustituidos por V2, `[-] … Sustituido por B-NNN`.
 - Las ideas nuevas se añaden al final de su prioridad con el siguiente id libre.
 
-Siguiente id libre: **B-110**
+Siguiente id libre: **B-112**
 
 Requisitos de V2 sin trabajo de backend o sin definir, que no se apuntan aquí: RF-01 (SSO, ya hecho),
 RF-07 (server meshing, de momento solo una idea), RF-10 (página del clip, solo frontend), RNF-05 (OmniPOV, sin definir),
@@ -28,6 +28,14 @@ V2, bases técnicas (las necesitan muchos otros requisitos):
   - Diseño acordado (decisión 32): secciones Pydantic por módulo con defaults en código, solo cambios en MySQL con historial, y secretos cifrados con `ENCRYPTION_KEY`, de solo escritura en el backoffice.
   - Principio acordado: todo parámetro funcional u operativo se edita desde el backoffice. En el `.env` solo queda lo de arranque y conexión (`DATABASE_URL`, `NATS_URL`, `REDIS_URL`, `SECRET_KEY`, `ENCRYPTION_KEY`).
   - Incluir retenciones y topes de los streams de JetStream.
+  - Avance: 1.3a hecho (2026-11-25): módulo `settings`, pantallas de formulario e historial, `ENCRYPTION_KEY` y piloto
+    `MAX_VIDEO_REACTIONS_PER_USER` (ya fuera del `.env`). Falta 1.3b: el resto del inventario. Para eso el formulario tendrá que
+    admitir listas (`CORS_ALLOWED_ORIGINS`, `VIDEO_ALLOWED_MIME_TYPES`, dominios OIDC); hoy solo `int`, `float`, `bool`, `str` y secretos.
+    CORS se aplica en un middleware al arrancar: pasarlo al backoffice exige leerlo en cada petición.
+  - Hecho 1.3b (2026-11-25): todo el inventario «pasa al backoffice», en 9 secciones. Mínimo y máximo opcionales de tamaño
+    y duración (decisión del usuario). CORS con middleware propio. Constantes: `APP_NAME`, `APP_VERSION`, `JWT_ALGORITHM`,
+    `VIDEO_PROCESSING_QUEUE_NAME`; `APP_DEBUG` borrado. `BACKOFFICE_API_BASE_URL` se quedó para el build del backoffice viejo y se fue con él
+    (2026-11-25). SMTP, backups, modo demo y JetStream declararán su sección cuando existan (principio de arriba).
   - Inventario de variables actuales (`config/settings.py`), para el aviso del changelog. Clasificación propuesta, a revisar al implementar:
     - Se quedan en el `.env` (arranque, conexión, despliegue):
       - `DATABASE_URL`, `REDIS_URL`, `NATS_URL` (nueva), `SECRET_KEY`, `ENCRYPTION_KEY` (nueva);
@@ -66,6 +74,7 @@ V2, bases técnicas (las necesitan muchos otros requisitos):
     - refresh token en cookie `httpOnly` por defecto, con modo `body` opcional para dominios distintos;
     - access token en memoria.
   - Al crear las sesiones, que `app reset-password` (paso 1.1) revoque todas las del usuario (decisión 31).
+  - El backoffice (paso 1.2) guarda en su cookie el token de acceso, que caduca a los 15 minutos. Pasarlo a la sesión con renovación.
 - [ ] B-068 [SEC][V2 RF-03] ACL:
   - Reglas en base de datos por usuario, con alcance de instancia, categoría, tag y clip.
   - Precedencia: la regla de clip gana a la de categoría o tag; entre categoría y tag gana el bloqueo; sin reglas, el clip es público.
@@ -160,7 +169,7 @@ el proyecto también sirve para aprender y enseñar arquitectura):
   - Sustituir el router `admin` y el backoffice actual por una SPA genérica que pinta vistas, formularios y acciones a partir de metadatos que expone el backend, al estilo de Mateu.
   - Cada módulo describiría sus propias vistas de administración.
   - Framework: Mateu, construido por el equipo de backend. Es solo para administración, pero incluye también las funciones comunes, para que un admin lo pueda usar y comprobar todo sin el frontend.
-  - Empezar con una prueba de concepto del servidor Python de Mateu.
+  - ~~Empezar con una prueba de concepto del servidor Python de Mateu.~~ Hecho en el paso 1.2 (2026-11-25): base con login, identidad, menú y la vista «Estado de la instancia». Configuración hecha en el 1.3. El backoffice viejo (React) se borró el 2026-11-25 por decisión del usuario; faltan las pantallas de operación (B-117, paso 1.3c).
   - Diseño aparte de la lógica del backend: `.agents/backoffice.md`.
   - Afecta a B-014–B-016, B-025, B-029–B-033, B-048 y B-056, que habrá que revisar cuando se diseñe.
 - [ ] B-089 [WORKER] Retirar RQ cuanto antes:
@@ -210,6 +219,14 @@ V2, interacciones y funcionalidades con pocas dependencias:
 - [ ] B-107 [ARQ] Hallazgo de 0.7: la idempotencia y la auditoría de `admin` hacen `commit` sobre la misma sesión de la petición, así que también guardan lo que el caso de uso tenga pendiente. Darles su propia sesión cuando se rehagan (la auditoría desaparece con `admin`, 1.10).
 - [ ] B-108 [MEJORA] Pendiente de la fase 0: en `videos`, `media`, `catalog` e `interactions` las variables siguen llamándose `current_user` aunque ahora son un `Actor`. Renombrarlas a `current_actor` (cosmético, sin cambio de contrato).
 - [ ] B-109 [TESTS] Pendiente de la fase 0: los tests de `catalog`, `interactions` y `media` siguen en `tests/videos/`, `tests/http/` y `tests/shared/`. Repartirlos en carpetas por módulo, como `tests/accounts/`.
+- [ ] B-110 [BACKOFFICE] Login del backoffice con OIDC: hoy `/backoffice/login` solo admite cuentas locales. Reutilizar el flujo de `/auth/oidc` para que acabe dejando la cookie del backoffice.
+- [ ] B-111 [HALLAZGO][BACKOFFICE] Backoffice detrás de un prefijo: Mateu sirve sus ficheros en `/assets` y la subida en `/mateu/v3/upload`, en la raíz. Con `APP_ROOT_PATH` o un proxy que añada prefijo (p. ej. `/api` en el dominio del backoffice viejo) habría que probar `public_base_path`/`forwarded_prefix_trusted` de `add_mateu`. En el dominio de la API (`/` → api) funciona.
+- [ ] B-112 [HALLAZGO][CALIDAD] `ruff` marca como sin usar `UserModel` en `admin/infrastructure/read_model.py` y `VideoProcessingErrorModel` en `app/workers/video_processing.py`. Puede que estén para registrar modelos en SQLAlchemy (relaciones por nombre): comprobarlo antes de quitarlos, o dejarlos con `# noqa: F401` y el motivo.
+- [ ] B-113 [HALLAZGO][BACKOFFICE] Mateu corta las etiquetas largas de los campos numéricos («Máximo de reacciones po…»): el campo es estrecho. Mirar si hay marcador de ancho o de disposición, o usar títulos más cortos y dejar el detalle en la ayuda.
+- [ ] B-114 [BACKOFFICE] Borrar un ajuste secreto: hoy un secreto vacío significa «no cambiar», así que solo se puede reemplazar. Añadir una acción «Quitar» (vuelve al valor por defecto, queda en el historial) o restaurar desde el historial un cambio anterior a la primera escritura.
+- [ ] B-115 [HALLAZGO][PRIVACIDAD] El historial de Git conserva una IP interna en `.env.example` (commit `c2b562d`, líneas `OIDC_REDIRECT_URI` y `OIDC_ALLOWED_FRONTEND_DOMAINS`). En el 1.3b esas líneas se quitan del fichero, pero siguen en el historial. Decide el usuario si reescribir el historial antes de publicar.
+- [ ] B-116 [HALLAZGO][MEDIA] Con tipos de vídeo configurables, `LocalVideoStorage._file_suffix` guarda como `.mp4` todo lo que no sea `.webm` (p. ej. `video/quicktime`). FFmpeg lo procesa por contenido, pero la descarga del original sale con extensión equivocada. Guardar la extensión según el tipo o el nombre original.
+- [ ] B-117 [BACKOFFICE] Pantallas de operación en Mateu (paso 1.3c), que hacía el backoffice viejo borrado el 2026-11-25: usuarios (listar, crear, editar, activar), vídeos (listar, moderar, reprocesar, borrar), cola y eventos del worker, auditoría. Mientras tanto, solo por la API (`/users`, `/admin`) o el comando `app`. Al terminar, se puede retirar el router `admin` (1.10).
 - [ ] B-070 [API][V2 RF-02/RNF-02] Vistos y no vistos:
   - Tabla usuario-clip con estado y metadatos de visualización: fecha, dispositivo y origen (carrusel, elección directa, búsqueda, enlace externo/Discord, marcado manual…).
   - Se crea en la primera visualización autenticada y se actualiza en las siguientes; las visitas anónimas no la generan.
@@ -370,7 +387,7 @@ Anteriores a V2:
 - [ ] B-054 [API] Ficheros vacíos: `app/bootstrap/{container,extension,routes}.py`, `config/env.py` y `users/application/user_service.py`. Eliminarlos o darles uso.
 - [ ] B-055 [API] `ReactToVideo.set` tiene dos ramas idénticas: simplificar.
 - [ ] B-056 [API] Caso de uso para `admin`: el módulo no tiene `domain/` ni `application/`. Valorar extraer la lógica de las rutas (retry, requeue, edición de usuarios).
-- [ ] B-057 [API] Configuración inyectada: casos de uso como `ReactToVideo` leen `config.settings` directamente; pasarla por constructor. Conviene hacerlo junto con B-064.
+- [x] B-057 [API] Configuración inyectada (hecho en el 1.3b: el `wiring.py` lee la sección y la pasa por constructor): casos de uso como `ReactToVideo` leen `config.settings` directamente; pasarla por constructor. Conviene hacerlo junto con B-064.
 - [ ] B-058 [API] Asociación opcional entre vídeos y juegos de Steam (`steam_games`).
 - [ ] B-059 [API] Subida por chunks, por si los límites actuales de fichero o proxy se quedan cortos.
 - [ ] B-060 [TESTS] Tests de integración de punta a punta con Redis y MySQL reales y el worker ejecutando FFmpeg.

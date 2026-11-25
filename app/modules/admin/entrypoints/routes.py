@@ -52,28 +52,11 @@ from config.settings import settings
 router = APIRouter(prefix="/admin", tags=["admin"])
 
 
+# Only what still comes from .env; the rest is edited in the new backoffice (step 1.3).
 SAFE_CONFIG_FIELDS: tuple[tuple[str, str], ...] = (
-    ("app_name", "Aplicacion"),
-    ("app_version", "Aplicacion"),
     ("app_env", "Aplicacion"),
-    ("app_debug", "Aplicacion"),
     ("log_level", "Logging"),
     ("log_format", "Logging"),
-    ("jwt_algorithm", "Auth"),
-    ("access_token_expire_minutes", "Auth"),
-    ("oidc_enabled", "Auth"),
-    ("oidc_scope", "Auth"),
-    ("oidc_frontend_callback_path", "Auth"),
-    ("oidc_default_role", "Auth"),
-    ("max_video_size_bytes", "Videos"),
-    ("max_video_duration_seconds", "Videos"),
-    ("max_video_tags", "Videos"),
-    ("max_video_reactions_per_user", "Videos"),
-    ("video_allowed_mime_types", "Videos"),
-    ("video_processing_queue_name", "Procesamiento"),
-    ("video_processing_max_attempts", "Procesamiento"),
-    ("video_processing_job_timeout_seconds", "Procesamiento"),
-    ("discord_webhook_enabled", "Integraciones"),
 )
 
 

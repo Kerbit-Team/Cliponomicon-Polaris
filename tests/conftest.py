@@ -4,6 +4,11 @@ from fastapi.testclient import TestClient
 from app.bootstrap.app_factory import create_app
 from app.modules.interactions.wiring import get_interaction_repository
 from app.modules.media.wiring import get_media_processing_repository, get_video_processing_queue
+from app.bootstrap.cli import generate_key
+from app.modules.settings.domain.model import StoredValue
+from app.modules.settings.domain.section import is_secret_field, plain_value
+from app.modules.settings.infrastructure.cipher import FernetSecretCipher
+from app.modules.settings.wiring import settings_store
 from app.modules.videos.wiring import get_video_repository
 from app.shared.wiring import get_idempotency_repository, get_unit_of_work
 from tests.factories import make_steam_game, make_user, make_video
@@ -25,6 +30,43 @@ from tests.fakes import (
     FakeVideoTagRepository,
     FakeVideoTranscoder,
 )
+
+
+TEST_CIPHER = FernetSecretCipher(generate_key())
+
+
+@pytest.fixture(autouse=True)
+def stored_settings(monkeypatch):
+    """Settings the owner changed, for this test only (empty = code defaults). Never touches a database."""
+    values: list = []
+    monkeypatch.setattr(settings_store, "_loader", lambda: list(values))
+    monkeypatch.setattr(settings_store, "_cipher_factory", lambda: TEST_CIPHER)
+    settings_store.invalidate()
+    yield values
+    settings_store.invalidate()
+
+
+@pytest.fixture
+def configure(stored_settings):
+    """Change settings for one test: ``configure(UploadSettings, max_size_mb=1)``.
+
+    Values are given as Python values (enums, lists, plain strings for secrets),
+    as the owner would leave them in the backoffice.
+    """
+
+    def apply(section, **values) -> None:
+        for key, value in values.items():
+            assert key in section.model_fields, f"{section.__name__} has no field {key}"
+            secret = is_secret_field(section, key)
+            if secret:
+                stored = TEST_CIPHER.encrypt(plain_value(value))
+            else:
+                stored = section.model_construct(**{key: value}).model_dump(mode="json", include={key})[key]
+            stored_settings[:] = [row for row in stored_settings if (row.section, row.key) != (section.section_key, key)]
+            stored_settings.append(StoredValue(section.section_key, key, stored, secret))
+        settings_store.invalidate()
+
+    return apply
 
 
 @pytest.fixture

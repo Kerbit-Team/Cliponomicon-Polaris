@@ -20,7 +20,6 @@ from app.modules.interactions.wiring import (
     get_interaction_repository,
     get_react_to_video,
 )
-from config.settings import settings
 
 
 router = APIRouter(prefix="/interactions", tags=["interactions"])
@@ -34,7 +33,7 @@ def _map_video_error(error: Exception) -> HTTPException:
     if isinstance(error, VideoReactionLimitError):
         return HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"A user can only react {settings.max_video_reactions_per_user} times to the same video",
+            detail=str(error),
         )
     raise error
 

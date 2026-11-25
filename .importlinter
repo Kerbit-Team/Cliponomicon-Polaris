@@ -203,6 +203,20 @@ ignore_imports =
     app.modules.media.infrastructure.repository -> app.modules.videos.infrastructure.models
     app.modules.media.infrastructure.repository -> app.modules.videos.infrastructure.repository
 
+[importlinter:contract:boundary-settings]
+name = settings: desde fuera solo se usa su public.py
+type = protected
+protected_modules =
+    app.modules.settings.domain
+    app.modules.settings.application
+    app.modules.settings.entrypoints
+    app.modules.settings.infrastructure
+    app.modules.settings.wiring
+allowed_importers =
+    app.modules.settings
+    app.modules.*.wiring
+    app.bootstrap
+
 [importlinter:contract:layers]
 name = capas de cada módulo
 type = layers
@@ -212,6 +226,7 @@ containers =
     app.modules.catalog
     app.modules.interactions
     app.modules.media
+    app.modules.settings
     app.modules.steam
     app.modules.videos
 layers =

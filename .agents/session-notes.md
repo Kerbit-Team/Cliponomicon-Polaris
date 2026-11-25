@@ -4,6 +4,84 @@ Memoria de continuidad entre sesiones de trabajo. Añadir entradas nuevas arriba
 Aquí va el historial; el trabajo pendiente vive en `.agents/backlog.md`.
 No incluir datos privados (IPs, hostnames, dominios internos, credenciales).
 
+## 2026-11-25: borrado del backoffice viejo y renombrado a Cliponomicon Polaris
+
+- Decisión del usuario (hablado con devops): borrar ya el backoffice viejo (React, `backoffice/`) aunque el nuevo aún no tenga
+  pantallas de usuarios, vídeos, cola ni auditoría. Se hacen ahora (paso 1.3c, B-117). El router `admin` sigue hasta el 1.10.
+- Quitados: carpeta `backoffice/`, servicio `backoffice` de los tres compose, el bloque de `BACKOFFICE_DOMAIN` en Nginx y
+  las variables `BACKOFFICE_*` del `.env.example` y del README. El `.env` local del usuario no se toca (preferencia suya).
+- Renombrado a «Cliponomicon Polaris»: `APP_NAME`, título de la API, `User-Agent`, contenedores `polaris_*` (el worker sigue
+  `jaimito_worker`), red `polaris_network`, valores por defecto de MySQL `polaris` y documentación. Los volúmenes no cambian
+  de nombre, así que los datos se conservan; el `.env` del usuario sigue con su base `spidershare` y manda.
+- `CHANGELOG.md` no se ha tocado.
+- Stack de desarrollo: la primera vez se añadió `ENCRYPTION_KEY` al final del `.env` (sin tocar el resto).
+- Siguiente: 1.3c.
+
+## 2026-11-25: fase 1, paso 1.3b (resto de variables al backoffice)
+
+- Plan aprobado por el usuario, con un cambio suyo: tamaño y duración con mínimo y máximo, los dos opcionales (vacío = sin límite).
+- Formulario: admite `X | None` (campo vacío), `list[str]` (un valor por línea) y `Enum` (desplegable), en `field_adapter`.
+- Secciones nuevas: Sesión, Inicio de sesión OIDC, CORS (`accounts`); Vídeos (`videos`); Subidas, Procesado, Aviso en Discord
+  (`media`); Steam y SteamGridDB (`steam`). Claves y client secret, cifrados.
+- La infraestructura ya no lee `config.settings` para esto: el `wiring.py` lee la sección en cada `get_*` y pasa los valores.
+  CORS: `app/bootstrap/cors.py` lo lee en cada petición. El worker lee Discord y Procesado.
+- Contrato HTTP: subida demasiado pequeña (400 con tamaño y límite) y demasiado corta (400) son nuevos; el MIME no admitido
+  dice ahora `Video type is not allowed`. OIDC no admite `super_admin` como rol por defecto. Discord sin «URL pública» no envía
+  (ya no usa `BACKOFFICE_API_BASE_URL`).
+- `config/settings.py` queda con arranque y conexión; `APP_NAME`, `APP_VERSION`, `JWT_ALGORITHM`, `VIDEO_PROCESSING_QUEUE_NAME`
+  pasan a constantes; `APP_DEBUG` se borra. `admin` `SAFE_CONFIG_FIELDS` queda en `app_env`, `log_level`, `log_format`.
+- Tests: fixture `configure` en `tests/conftest.py`. 300 tests en verde; `lint-imports` 12 contratos y 78 excepciones.
+- Docker con MySQL, Redis y navegador: CORS cambia sin reiniciar, la clave de Steam se guarda cifrada, el mínimo de 1 MB
+  rechaza un fichero de 2 KB, un tipo no admitido da 400, el worker arranca y lee su configuración.
+- Backlog: B-064 hecho; nuevos B-114 (borrar un secreto), B-115 (IP interna en el historial de Git) y B-116 (extensión del
+  original con tipos nuevos). Siguiente id libre: B-117.
+- Aviso para devops y owners: 30 variables pasan al backoffice y 5 dejan de leerse (lista en el README › Configuración desde el backoffice).
+  Hay que meter a mano en el backoffice OIDC, CORS, Steam y Discord tras actualizar.
+- Pendiente de commit (1.2, 1.3a y 1.3b).
+- Siguiente: 1.4 (`DistributedLock`). Luego cambió: ver la entrada de arriba.
+
+## 2026-11-25: fase 1, paso 1.3a (configuración persistida)
+
+- El usuario eligió partir el 1.3: 1.3a (módulo y pantalla, con un ajuste piloto) y 1.3b (el resto de variables).
+- Módulo nuevo `app/modules/settings` (decisión 32): secciones Pydantic en el `public.py` de cada módulo, solo los cambios en
+  MySQL con historial, secretos cifrados con `ENCRYPTION_KEY` (Fernet), almacén en memoria por proceso (60 s o al guardar).
+  - Migración `b3c5d7e9f1a2`: tablas `setting_values` y `setting_changes` (`changed_at` con microsegundos para ordenar bien).
+  - Pantallas generadas por sección: formulario y, aparte, historial de solo lectura con «Restaurar». Solo `super_admin`.
+    La identidad del backoffice lleva ahora el claim `sub`.
+  - Piloto: `InteractionsSettings.max_reactions_per_user` (1–20, defecto 2). `MAX_VIDEO_REACTIONS_PER_USER` sale del `.env`,
+    de `config/settings.py` y de la configuración segura de `admin`. `ReactToVideo` recibe una función y lo lee en cada uso.
+    El mensaje de 409 dice el límite.
+  - Contrato nuevo `boundary-settings` en `.importlinter` y `settings` en el de capas.
+  - Tests: fixture automático `stored_settings` en `tests/conftest.py`; unitarios del almacén y el cifrado, `db` de guardar,
+    restaurar y secretos, y de las pantallas con la app completa.
+- Comprobado: 271 tests en verde; `lint-imports` 12 contratos y 78 excepciones (ninguna nueva); `ruff` limpio en lo tocado.
+  En Docker con MySQL 8.4 y navegador real: migración, cambiar el límite a 3/4 en el backoffice y ver que la API lo aplica
+  sin reiniciar, historial y restaurar al valor por defecto.
+- Arreglos durante la prueba: tras guardar, `Navigate` salía de `/backoffice` (404); la tabla del historial salía editable.
+- Backlog: B-064 avanza; nuevos B-112 (imports que `ruff` ve sin usar, fuera de esta tarea) y B-113 (etiquetas cortadas). Siguiente id libre: B-114.
+- Aviso para devops: nueva variable `ENCRYPTION_KEY` (`app generate-key`), secreta y distinta de `SECRET_KEY`; guardarla con los
+  backups. Desaparece `MAX_VIDEO_REACTIONS_PER_USER`. La migración se aplica sola al arrancar.
+- Pendiente de commit (junto con el 1.2 si el usuario quiere).
+- Siguiente: 1.3b.
+
+## 2026-11-25: fase 1, paso 1.2 (base del backoffice con Mateu)
+
+- El usuario instaló el plugin de skills `mateu@mateu` y decidió que todos sus backoffices se hacen con Mateu.
+- Prueba en sucio fuera del repo y después la base en el repo (opción A: base ahora, pantallas de lo existente hasta el 1.10):
+  - `mateu-ui==3.0.6`; el `Dockerfile` descarga `mateu-vaadin-3.0.6.jar` con checksum sha256 y fija `MATEU_UI`;
+  - lo sirve la API bajo `/backoffice` (decisión del usuario: «otra interfaz como la API»);
+  - pantallas por módulo en `entrypoints/backoffice.py`; `app/bootstrap/backoffice/` con `shell.py` (menú) y `mount.py`;
+  - login propio en `accounts/entrypoints/backoffice_auth.py` (`LoginUser`, solo admin y super_admin) con cookie httpOnly
+    del token de acceso (15 min, hasta B-067) y control de `continue`; middleware que pone `request.state.mateu_identity`;
+  - primera vista: «Estado de la instancia» en `accounts` (versión, super admin, usuarios); cubre el «estado de la instancia» del 1.1;
+  - `open_console_commands` pasa a llamarse `open_accounts_services` y suma `resolve_user_from_access_token`.
+- Comprobado: 246 tests en verde, `lint-imports` con 11 contratos y 78 excepciones; en la imagen Docker con navegador real:
+  redirección al login sin sesión, error con contraseña mala, entrada correcta, vista pintada y `/health` intacto.
+- Backlog: B-090 avanza; nuevos B-110 (login OIDC en el backoffice) y B-111 (prefijos y `/assets` en la raíz). Siguiente id libre: B-112.
+- Aviso para devops: imagen +1,3 MB y una descarga de Maven Central al construir; nada cambia en compose ni en variables.
+- Pendiente de commit. Mensaje propuesto: `feat: add Mateu backoffice base served by the API under /backoffice`.
+- Siguiente: paso 1.3 (configuración persistida, B-064), primera pantalla real.
+
 ## 2026-11-25: fase 1, paso 1.1 (comando `app`)
 
 - La fase 0 ya tiene los commits del usuario.

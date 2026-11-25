@@ -29,7 +29,9 @@ from app.modules.media.infrastructure.discord_webhook import (
     DiscordWebhookNotifier,
 )
 from app.modules.media.infrastructure.video_transcoder import FfmpegVideoTranscoder
-from config.settings import settings
+from app.modules.media.public import DiscordSettings, ProcessingSettings
+from app.modules.settings.public import read_settings
+from config.settings import VIDEO_PROCESSING_QUEUE_NAME, settings
 
 logger = get_logger(__name__)
 jaimito_logger = JaimitoWorkerLogger(logger)
@@ -50,7 +52,12 @@ def _enqueue_pending_videos(
 
 def _notify_discord_video_ready(video, *, job_id: str) -> None:
     try:
-        result = DiscordWebhookNotifier().notify_video_ready(video)
+        discord = read_settings(DiscordSettings)
+        result = DiscordWebhookNotifier(
+            enabled=discord.enabled,
+            webhook_url=discord.webhook_url.get_secret_value() if discord.webhook_url else None,
+            public_clip_base_url=discord.public_clip_base_url,
+        ).notify_video_ready(video)
     except DiscordWebhookError as error:
         logger.warning(
             "Discord webhook failed video_id=%s reason=%s",
@@ -183,30 +190,30 @@ def main() -> None:
     configure_logging()
     worker_name_token = set_worker_name("jaimito_worker")
     redis_connection = Redis.from_url(settings.redis_url)
-    queue = Queue(settings.video_processing_queue_name, connection=redis_connection)
+    queue = Queue(VIDEO_PROCESSING_QUEUE_NAME, connection=redis_connection)
     safe_redis_url = _safe_url(settings.redis_url)
     jaimito_logger.waking_up(
-        queue_name=settings.video_processing_queue_name,
+        queue_name=VIDEO_PROCESSING_QUEUE_NAME,
         redis_url=safe_redis_url,
     )
     _record_worker_event(
         event_type="jaimito.worker.waking_up",
         message="Worker waking up",
         metadata={
-            "queue": settings.video_processing_queue_name,
+            "queue": VIDEO_PROCESSING_QUEUE_NAME,
             "redis_url": safe_redis_url,
         },
     )
     redis_connection.ping()
-    jaimito_logger.redis_ready(queue_name=settings.video_processing_queue_name)
+    jaimito_logger.redis_ready(queue_name=VIDEO_PROCESSING_QUEUE_NAME)
     _record_worker_event(
         event_type="jaimito.worker.redis_ready",
         message="Redis is ready",
-        metadata={"queue": settings.video_processing_queue_name},
+        metadata={"queue": VIDEO_PROCESSING_QUEUE_NAME},
     )
     logger.info(
         "event=video.worker.started queue=%s redis_url=%s",
-        settings.video_processing_queue_name,
+        VIDEO_PROCESSING_QUEUE_NAME,
         safe_redis_url,
     )
     with SessionLocal() as db:
@@ -214,36 +221,38 @@ def main() -> None:
             SqlAlchemyMediaProcessingRepository(db),
             RqVideoProcessingQueue(
                 redis_url=settings.redis_url,
-                queue_name=settings.video_processing_queue_name,
+                queue_name=VIDEO_PROCESSING_QUEUE_NAME,
+                max_retries=read_settings(ProcessingSettings).max_retries,
+                job_timeout_seconds=read_settings(ProcessingSettings).job_timeout_seconds,
             ),
         )
     logger.info(
         "event=video.pending_jobs.reconciled count=%s queue=%s",
         pending_count,
-        settings.video_processing_queue_name,
+        VIDEO_PROCESSING_QUEUE_NAME,
     )
     _record_worker_event(
         event_type="video.pending_jobs.reconciled",
         message="Pending video processing jobs reconciled",
         metadata={
             "count": pending_count,
-            "queue": settings.video_processing_queue_name,
+            "queue": VIDEO_PROCESSING_QUEUE_NAME,
         },
     )
     try:
-        jaimito_logger.waiting_for_jobs(queue_name=settings.video_processing_queue_name)
+        jaimito_logger.waiting_for_jobs(queue_name=VIDEO_PROCESSING_QUEUE_NAME)
         _record_worker_event(
             event_type="jaimito.worker.waiting",
             message="Worker waiting for jobs",
-            metadata={"queue": settings.video_processing_queue_name},
+            metadata={"queue": VIDEO_PROCESSING_QUEUE_NAME},
         )
         Worker([queue], connection=redis_connection).work()
     finally:
-        jaimito_logger.shutting_down(queue_name=settings.video_processing_queue_name)
+        jaimito_logger.shutting_down(queue_name=VIDEO_PROCESSING_QUEUE_NAME)
         _record_worker_event(
             event_type="jaimito.worker.shutting_down",
             message="Worker shutting down",
-            metadata={"queue": settings.video_processing_queue_name},
+            metadata={"queue": VIDEO_PROCESSING_QUEUE_NAME},
         )
         reset_worker_name(worker_name_token)
 

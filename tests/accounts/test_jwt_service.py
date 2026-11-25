@@ -12,9 +12,6 @@ def test_jwt_service_creates_decodable_access_token(
     user_factory,
 ) -> None:
     monkeypatch.setattr(settings, "secret_key", "test-secret")
-    monkeypatch.setattr(settings, "jwt_algorithm", "HS256")
-    monkeypatch.setattr(settings, "access_token_expire_minutes", 15)
-    monkeypatch.setattr(settings, "refresh_token_expire_days", 7)
     user = user_factory(username="alice", role=UserRole.ADMIN)
     jwt_service = JwtService()
 
@@ -38,7 +35,6 @@ def test_jwt_service_creates_decodable_access_token(
 @pytest.mark.unit
 def test_jwt_service_raises_for_invalid_token(monkeypatch) -> None:
     monkeypatch.setattr(settings, "secret_key", "test-secret")
-    monkeypatch.setattr(settings, "jwt_algorithm", "HS256")
     jwt_service = JwtService()
 
     with pytest.raises(JWTError):
@@ -48,7 +44,6 @@ def test_jwt_service_raises_for_invalid_token(monkeypatch) -> None:
 @pytest.mark.unit
 def test_jwt_service_rejects_wrong_token_type(monkeypatch, user_factory) -> None:
     monkeypatch.setattr(settings, "secret_key", "test-secret")
-    monkeypatch.setattr(settings, "jwt_algorithm", "HS256")
     user = user_factory(username="alice")
     jwt_service = JwtService()
 

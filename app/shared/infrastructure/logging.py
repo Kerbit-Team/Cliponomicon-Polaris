@@ -140,7 +140,7 @@ def configure_logging() -> None:
 
 
 def get_logger(name: str) -> logging.Logger:
-    """Return a logger governed by SpiderShare's central logging policy."""
+    """Return a logger governed by the application's central logging policy."""
     return logging.getLogger(name)
 
 

@@ -55,7 +55,7 @@ class ConsoleIO:
 def open_console_commands(session_factory: Callable[[], Session] | None = None):
     # Imported here because wiring loads config.settings, which needs DATABASE_URL and
     # SECRET_KEY; that way `app generate-key` works before the .env exists.
-    from app.modules.accounts.wiring import open_console_commands as _open
+    from app.modules.accounts.wiring import open_accounts_services as _open
 
     return _open(session_factory)
 

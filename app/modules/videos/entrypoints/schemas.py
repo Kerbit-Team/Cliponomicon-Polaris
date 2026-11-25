@@ -21,7 +21,8 @@ from app.modules.media.domain.media import (
     VideoVariant,
     VideoVariantType,
 )
-from config.settings import settings
+from app.modules.settings.public import read_settings
+from app.modules.videos.public import VideosSettings
 
 
 class VideoOwnerResponse(BaseModel):
@@ -260,7 +261,7 @@ class BulkVideoUploadItemRequest(BaseModel):
     @classmethod
     def tag_ids_must_fit_limit(cls, value: list[UUID]) -> list[UUID]:
         tag_ids = list(dict.fromkeys(value))
-        if len(tag_ids) > settings.max_video_tags:
+        if len(tag_ids) > read_settings(VideosSettings).max_tags_per_video:
             raise ValueError("too many tags")
         return tag_ids
 
@@ -297,7 +298,7 @@ class VideoUpdateRequest(BaseModel):
             return value
 
         tag_ids = list(dict.fromkeys(value))
-        if len(tag_ids) > settings.max_video_tags:
+        if len(tag_ids) > read_settings(VideosSettings).max_tags_per_video:
             raise ValueError("too many tags")
         return tag_ids
 

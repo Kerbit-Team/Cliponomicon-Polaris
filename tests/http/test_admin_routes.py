@@ -199,7 +199,7 @@ def test_admin_config_returns_safe_configuration_only(app, client, user_factory)
     payload = response.json()
     keys = {entry["key"] for entry in payload}
     assert "app_env" in keys
-    assert "max_video_size_bytes" in keys
+    assert "max_video_size_bytes" not in keys  # edited in the new backoffice since step 1.3b
     assert "database_url" not in keys
     assert "secret_key" not in keys
     assert "super_admin_password" not in keys

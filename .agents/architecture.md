@@ -10,8 +10,8 @@ Los flujos detallados en Mermaid están en [Flujos actuales](#flujos-actuales).
   el **mismo volumen** de vídeos (`VIDEO_STORAGE_PATH`, por defecto `/app/storage/videos`).
 - Al arrancar, `api` ejecuta `alembic upgrade head` y después Uvicorn. Si no hay `super_admin`, avisa en los logs
   y arranca igual; se crea con `app create-superuser` (ver [Comando `app`](#comando-app)).
-- `backoffice` es una SPA estática (Nginx en producción, Vite en desarrollo) que llama a la API
-  con `VITE_API_BASE_URL` (fijada en build time).
+- El backoffice (Mateu) lo sirve la propia `api` en `/backoffice`; no hay contenedor aparte. El viejo (React, `backoffice/`)
+  se borró el 2026-11-25.
 
 ## Estructura del código
 
@@ -22,15 +22,23 @@ app/
   bootstrap/
     app_factory.py           FastAPI, CORS, middleware de logging/request_id, /health, /version, routers
     cli.py                   Comando de consola `app` (`python -m app`): generate-key y órdenes de los módulos
+    backoffice/              Backoffice Mateu bajo /backoffice: shell.py (menú) y mount.py (add_mateu, identidad, login)
+    settings_sections.py     Lista de las secciones de configuración de todos los módulos
     container.py, extension.py, routes.py   (vacíos)
   modules/
     accounts/  (antes auth + users) domain (User, roles, permisos), application (login, register,
-               oidc_login, password_hasher), entrypoints (auth_routes: /auth/*, user_routes: /users/*),
+               oidc_login, password_hasher, superuser, overview), entrypoints (auth_routes: /auth/*,
+               user_routes: /users/*, cli: órdenes de consola, backoffice: vistas Mateu, backoffice_auth: login),
                infrastructure (jwt, keycloak, modelo, mapper, repositorio)
     catalog/   domain (VideoCategory, VideoTag, puertos), infrastructure (tablas video_categories y
                video_tags), entrypoints (catalog_routes: /category/*, tag_routes: /tags/*)
     interactions/ domain (VideoFavorite, VideoReaction, InteractionRepository), application (FavoriteVideo,
-               ReactToVideo), infrastructure (tablas video_favorites y video_reactions), entrypoints (/interactions/*)
+               ReactToVideo), infrastructure (tablas video_favorites y video_reactions), entrypoints (/interactions/*),
+               public (InteractionsSettings)
+    settings/  configuración persistida: domain (SettingsSection, valores, cambios, puertos), application
+               (SectionRegistry, SettingsStore, UpdateSettings, RestoreSetting), infrastructure (tablas
+               setting_values y setting_changes, cifrado Fernet), entrypoints (backoffice: formulario e historial
+               generados por sección), public (SettingsSection, Field, SecretStr, read_settings, register_sections)
     media/     domain (variantes, errores y estado de procesado, puertos de almacenamiento, FFmpeg y cola),
                application (ProcessVideo), infrastructure (tablas video_variants y video_processing_errors,
                LocalVideoStorage, FfmpegVideoTranscoder, cola RQ, aviso a Discord), entrypoints (ficheros:
@@ -80,13 +88,12 @@ Desviaciones a tener en cuenta:
   - «Mis favoritos» cruza tablas de `interactions` y `videos` (B-099);
   - `videos` lee el nombre del dueño de la tabla `users` (B-104).
 - `steam` es usado desde `catalog/entrypoints/catalog_routes.py` (SteamGridDB) vía `steam/wiring.py`.
-- `ReactToVideo` y otros leen `config.settings` directamente en lugar de recibir la configuración.
 
 ## Autenticación y autorización
 
 - **JWT HS256** firmado con `SECRET_KEY` (`python-jose`).
-  - Access token: `sub`, `username`, `role`, `type=access`, caduca a `ACCESS_TOKEN_EXPIRE_MINUTES` (15).
-  - Refresh token: `sub`, `type=refresh`, caduca a `REFRESH_TOKEN_EXPIRE_DAYS` (7). Sin estado en servidor:
+  - Access token: `sub`, `username`, `role`, `type=access`, caduca a los minutos de Configuración › Sesión (15 por defecto).
+  - Refresh token: `sub`, `type=refresh`, caduca a los días de Configuración › Sesión (7 por defecto). Sin estado en servidor:
     no hay revocación ni rotación con lista negra.
 - `get_current_user` / `get_optional_current_user` (`accounts/wiring.py`) decodifican, cargan el usuario y
   rechazan inexistentes o inactivos. Rellenan el contexto de logging y `request.state.authenticated_user`.
@@ -102,13 +109,13 @@ Desviaciones a tener en cuenta:
   - `can_create_user_with_role`: super_admin crea admin/user, admin crea user; nadie crea super_admin.
   - `can_manage_user`: solo se gestiona a rangos estrictamente inferiores (más uno mismo, con límites).
 - Login local: solo usuarios con `auth_provider=local`; contraseñas con bcrypt.
-- **OIDC (Keycloak)** cuando `OIDC_ENABLED=true`:
+- **OIDC (Keycloak)** cuando está activado en Configuración › Inicio de sesión OIDC (`OidcSettings`; los nombres de abajo son sus campos):
   1. `GET /auth/oidc/authorize?return_to=...` → genera `state` (JWT firmado, aud `oidc-login`, 10 min,
-     con `frontend_origin` validado contra `OIDC_ALLOWED_FRONTEND_DOMAINS` o, en su defecto, CORS).
-  2. El proveedor redirige a `OIDC_REDIRECT_URI` (`GET /auth/oidc/callback`).
+     con `frontend_origin` validado contra `allowed_frontend_domains` o, en su defecto, los orígenes de CORS).
+  2. El proveedor redirige a `redirect_uri` (`GET /auth/oidc/callback`).
   3. La API canjea el `code`, busca usuario por `oidc_subject` o lo crea (username derivado de email/nombre,
-     rol `OIDC_DEFAULT_ROLE`, o `admin` si pertenece a `OIDC_ADMIN_GROUP` **solo al crearse**).
-  4. Redirige 303 a `<frontend_origin><OIDC_FRONTEND_CALLBACK_PATH>?access_token=...&refresh_token=...`.
+     rol `default_role` (`user` o `admin`), o `admin` si pertenece a `admin_group` **solo al crearse**).
+  4. Redirige 303 a `<frontend_origin><frontend_callback_path>?access_token=...&refresh_token=...`.
   - Existe también `POST /auth/oidc/callback` para que un cliente canjee el `code` por JSON.
   - No hay enlace entre cuenta local y OIDC (backlog B-019).
 
@@ -119,7 +126,7 @@ Desviaciones a tener en cuenta:
 - Ver: público si `is_registered_only=false`; si es `true`, cualquier usuario autenticado.
 - Editar metadata: propietario, admin o super_admin.
 - Borrar: propietario o super_admin.
-- Favorito/reacción: autenticado y con permiso de ver. Máximo `MAX_VIDEO_REACTIONS_PER_USER` tipos distintos.
+- Favorito/reacción: autenticado y con permiso de ver. Máximo de tipos distintos configurable en el backoffice (sección «Interacciones», por defecto 2).
 
 ### Flujo de subida (`POST /videos`)
 
@@ -146,7 +153,7 @@ Desviaciones a tener en cuenta:
        primero en `processing_tmp/<id>/` y luego los mueve a `variants/<id>/` y `thumbnails/<id>/`.
    - Éxito → `mark_processed` (`ready`, variantes, dimensiones, `source_created_at` de los metadatos del fichero si existe; si no, conserva el enviado al subir).
    - Error → `mark_failed` (`failed`) + fila en `video_processing_errors`; se relanza para que RQ
-     reintente hasta `VIDEO_PROCESSING_MAX_ATTEMPTS`.
+     reintente las veces de Configuración › Procesado.
 3. Si queda `ready` y no es `is_registered_only`, notifica a Discord (opcional, fallos no bloqueantes).
 4. Cada paso se persiste en `worker_events` para el backoffice.
 
@@ -203,6 +210,64 @@ sequenceDiagram
 - Excepciones que guardan por su cuenta: idempotencia (reserva la clave al momento), auditoría de `admin` (debe quedar aunque la
   operación falle).
 
+## Backoffice (Mateu)
+
+Lo sirve la propia API bajo `/backoffice`; cada módulo pone sus pantallas en `entrypoints/backoffice.py`.
+Detalle, login y diagrama en `.agents/backoffice.md` › Cómo está hecho.
+
+## Configuración persistida
+
+Implementa la decisión 32 (paso 1.3a). Lo que el owner ajusta desde el backoffice vive en el módulo `settings`, no en el `.env`.
+
+- **Secciones:** cada módulo declara la suya en su `public.py` como subclase de `SettingsSection` (Pydantic, inmutable):
+  `section_key`, `section_title` y un campo por ajuste con `Field(default, ge/le, title, description)`; los secretos son
+  `SecretStr | None`. `app/bootstrap/settings_sections.py` las lista y `create_app` las registra.
+- **Leer:** `read_settings(InteractionsSettings).max_reactions_per_user`, en cada uso (no al importar ni en el constructor),
+  para que el cambio se aplique sin reiniciar. El caso de uso recibe una función (`lambda: read_settings(...).campo`) desde `wiring.py`.
+- **Almacén en memoria** (`SettingsStore`, uno por proceso): carga todo de `setting_values` la primera vez y cada 60 s;
+  el proceso que guarda lo invalida al momento. Las lecturas no tocan MySQL. Si la carga falla, usa los valores por defecto,
+  lo registra y reintenta a los 5 s. Un valor guardado que ya no es válido (p. ej. el límite cambió en el código) o un secreto
+  que no se puede descifrar se ignoran con un aviso en el log y se usa el valor por defecto de ese campo.
+- **Guardar** (`UpdateSettings`): valida la sección entera; solo registra lo que cambia; si el valor es el por defecto, borra
+  la fila; cada cambio va a `setting_changes` con el autor (`sub` y nombre de la identidad del backoffice). Un secreto vacío
+  significa «no cambiar». **Restaurar** (`RestoreSetting`) pone el valor de antes de un cambio y lo apunta como cambio nuevo.
+- **Secretos:** Fernet con `ENCRYPTION_KEY` (distinta de `SECRET_KEY`). Sin llave, guardar un secreto da error claro; el resto
+  de ajustes funciona igual. Ni el formulario ni el historial ni los logs muestran su valor.
+- **Backoffice:** `settings/entrypoints/backoffice.py` genera, por sección, el formulario (`settings/<key>`) y el historial
+  (`settings/<key>/history`, solo lectura), los dos con `@eyes_only(roles=["super_admin"])`. Etiqueta = `title`, ayuda =
+  `description`. Tipos admitidos (`field_adapter`): `int`, `float`, `bool`, `str`, `X | None` (campo que puede quedar vacío),
+  `list[str]` (caja de texto, un valor por línea), `Enum` (desplegable) y secretos. Otro tipo falla al arrancar.
+- **Cómo llega a la infraestructura:** los adaptadores no leen la configuración; la reciben al construirse. El `wiring.py`
+  del módulo hace `read_settings(...)` en cada `get_*` (una vez por petición) y les pasa los valores: `JwtService`
+  (duraciones), `KeycloakOidcProvider` (la sección entera), `LocalVideoStorage` (`UploadSettings`), `RqVideoProcessingQueue`
+  (reintentos y tiempo), `SteamClient`/`SteamGridDbClient` (clave y URL). El worker hace lo mismo con Discord y la cola.
+- **CORS:** `app/bootstrap/cors.py` (`SettingsCORSMiddleware`) lee `CorsSettings` en cada petición y delega en el
+  `CORSMiddleware` de Starlette, que guarda mientras los orígenes no cambien. Sin orígenes no añade cabeceras.
+- **Secciones actuales** (`app/bootstrap/settings_sections.py`, en el orden del menú): `accounts` (Sesión, Inicio de sesión
+  OIDC, CORS), `videos` (Vídeos), `media` (Subidas, Procesado, Aviso en Discord), `interactions` (Interacciones) y `steam`
+  (Steam y SteamGridDB). En el `.env` (`config.settings.Settings`) solo queda arranque y conexión; `APP_NAME`,
+  `APP_VERSION`, `JWT_ALGORITHM` y `VIDEO_PROCESSING_QUEUE_NAME` son constantes del mismo fichero.
+- **Pendiente:** la señal de recarga por NATS (paso 1.5); hasta entonces, los otros procesos tardan hasta 60 s.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant SA as super_admin
+    participant BO as Formulario (backoffice)
+    participant UC as UpdateSettings
+    participant DB as MySQL (setting_values / setting_changes)
+    participant ST as SettingsStore (memoria)
+    participant API as Caso de uso (p. ej. ReactToVideo)
+    SA->>BO: cambia un valor y pulsa Guardar
+    BO->>UC: execute(sección, valores, autor)
+    UC->>UC: valida con la clase Pydantic
+    UC->>DB: guarda o borra el valor + fila de historial (commit)
+    UC->>ST: invalidate()
+    API->>ST: read_settings(Sección)
+    ST->>DB: recarga (solo si está invalidado o han pasado 60 s)
+    ST-->>API: sección con el valor nuevo
+```
+
 ## Comando `app`
 
 - `app/__main__.py` → `app/bootstrap/cli.py` (`argparse`). La imagen instala `/usr/local/bin/app`, que ejecuta `python -m app`.
@@ -231,6 +296,8 @@ sequenceDiagram
 | `idempotency_records` | Idempotencia de subidas: scope+user+key únicos, hash, estado, respuesta guardada. |
 | `worker_events` | Eventos operativos del worker y backoffice (tipo, nivel, video_id, job_id, metadata JSON). |
 | `admin_audit_entries` | Auditoría de acciones administrativas (actor, acción, entidad, resultado, metadata). |
+| `setting_values` | Ajustes cambiados respecto al valor por defecto: (`section`, `key`) → `value` JSON `{"v": ...}`, `encrypted`, quién y cuándo. |
+| `setting_changes` | Historial de ajustes: antes y después (NULL = por defecto; cifrados si son secretos), autor, `restored_from_id`, `changed_at` con microsegundos. |
 
 Los IDs son UUID guardados como `String(36)`.
 
@@ -242,24 +309,19 @@ Los IDs son UUID guardados como `String(36)`.
   `user_id`, `username`, `user_role`, `user_agent`, `worker`, `job_id`, `video_id`.
 - `SensitiveDataFilter` redacta `token=`, `password=`, `Bearer ...`, etc.
 - `LOG_FORMAT=pretty|json`; nivel por `LOG_LEVEL` o DEBUG si `APP_ENV` es local/dev.
-- Backoffice consume `worker_events` (`/admin/worker/events`, `/admin/worker/logs`), cola RQ
-  (`/admin/queue/jobs`) y auditoría (`/admin/audit`).
+- El router `admin` expone `worker_events` (`/admin/worker/events`, `/admin/worker/logs`), cola RQ
+  (`/admin/queue/jobs`) y auditoría (`/admin/audit`). Lo usaba el backoffice viejo; queda hasta el 1.10.
 
-## Backoffice
-
-- Rutas: `/login`, `/login/oidc/callback`, y bajo `RequireAuth` + `AppShell`: dashboard, config, videos,
-  videos/:id, worker/queue, worker/events, worker/logs, users, users/:id, audit.
-- `shared/api/httpClient.ts`: `fetch` con bearer de `localStorage`; ante 401 intenta `/auth/refresh` una vez.
-- `shared/api/backofficeService.ts` agrupa las llamadas a `/admin/*` y `/auth/*`; tipos en `shared/types/backoffice.ts`.
-- Datos con TanStack Query; gráficas con Recharts; iconos lucide-react.
 
 ## Despliegue
 
 | Fichero | Uso |
 | --- | --- |
-| `docker-compose.dev.yml` | Código montado, `--reload`, Vite con HMR, puertos publicados en `0.0.0.0`. |
-| `docker-compose.yml` | Producción simple: API y backoffice en `127.0.0.1`, MySQL/Redis internos. |
-| `docker-compose-reverse-proxy.yml` | Producción con Nginx (TLS, `API_DOMAIN`, `BACKOFFICE_DOMAIN`, `/api` en el backoffice), Certbot y perfil `bootstrap`. |
+| `docker-compose.dev.yml` | Código montado, `--reload`, puerto de la API publicado en `0.0.0.0`. |
+| `docker-compose.yml` | Producción simple: API (con el backoffice) en `127.0.0.1`, MySQL/Redis internos. |
+| `docker-compose-reverse-proxy.yml` | Producción con Nginx (TLS, solo `API_DOMAIN`), Certbot y perfil `bootstrap`. |
+
+Contenedores `polaris_*` (salvo `jaimito_worker`) en la red `polaris_network`; volúmenes `mysql_data` y `video_storage`.
 
 Los compose leen `stack.env` (Portainer) y `.env` si existen.
 
@@ -273,16 +335,15 @@ Diagramas del comportamiento de `develop` a 2026-11-24 (tras la fase 0). Si el c
 flowchart LR
     subgraph Clientes
         FE["Frontend público<br/>(otro repositorio)"]
-        BO["Backoffice SPA<br/>React + Vite"]
+        BO["Navegador<br/>backoffice Mateu"]
         DC["Discord<br/>(abre /clip)"]
     end
 
-    NGX["nginx<br/>TLS, API_DOMAIN, BACKOFFICE_DOMAIN<br/>(solo compose reverse-proxy)"]
+    NGX["nginx<br/>TLS, API_DOMAIN<br/>(solo compose reverse-proxy)"]
 
     subgraph Stack["Docker Compose"]
-        API["api<br/>FastAPI + Uvicorn :8000<br/>migraciones + seed al arrancar"]
+        API["api<br/>FastAPI + Uvicorn :8000<br/>migraciones al arrancar<br/>backoffice Mateu en /backoffice"]
         WK["worker jaimito_worker<br/>RQ Worker + FFmpeg"]
-        BOC["backoffice<br/>nginx estático :5173"]
         DB[("mysql 8.4")]
         RD[("redis 7<br/>cola RQ")]
         VOL[["volumen video_storage"]]
@@ -296,11 +357,9 @@ flowchart LR
     end
 
     FE -->|HTTPS + Bearer| NGX
-    BO -->|HTTPS + Bearer| NGX
+    BO -->|HTTPS + cookie de sesión| NGX
     DC -->|GET /clip/id/h264| NGX
-    NGX -->|/ y /api| API
-    NGX --> BOC
-    BOC -. sirve la SPA .-> BO
+    NGX -->|/ y /backoffice| API
 
     API -->|SQLAlchemy / PyMySQL| DB
     API -->|enqueue / inspección de registros| RD
@@ -443,18 +502,18 @@ sequenceDiagram
     participant UR as UserRepository
 
     B->>API: GET /auth/oidc/authorize?return_to=...
-    API->>API: valida el dominio de return_to (OIDC_ALLOWED_FRONTEND_DOMAINS o CORS)
+    API->>API: valida el dominio de return_to (allowed_frontend_domains o CORS)
     API->>API: state = JWT firmado (aud oidc-login, 10 min, frontend_origin, return_to)
     API-->>B: {authorization_url, state}
     B->>KC: redirección a authorization_url
     KC-->>B: login del usuario
-    KC->>API: GET /auth/oidc/callback?code&state (OIDC_REDIRECT_URI)
+    KC->>API: GET /auth/oidc/callback?code&state (redirect_uri)
     API->>API: valida state
     API->>OL: execute(code)
     OL->>KC: canje code → tokens y verificación con JWKS
     OL->>UR: get_by_oidc_subject
     alt no existe
-        OL->>UR: create (username único, rol por defecto, o admin si está en OIDC_ADMIN_GROUP)
+        OL->>UR: create (username único, rol por defecto, o admin si está en admin_group)
     else existe
         OL->>UR: update claims (nombre, email, grupos)
     end
@@ -462,7 +521,7 @@ sequenceDiagram
     OL->>UR: update(last_login_at)
     OL->>OL: UnitOfWork.commit()
     OL-->>API: access + refresh
-    API-->>B: 303 a frontend_origin + OIDC_FRONTEND_CALLBACK_PATH?access_token&refresh_token&return_to
+    API-->>B: 303 a frontend_origin + frontend_callback_path?access_token&refresh_token&return_to
     Note over B: Alternativa: POST /auth/oidc/callback {code, state} → tokens en JSON
 ```
 
@@ -548,7 +607,7 @@ sequenceDiagram
     else error
         PV->>DB: mark_failed + video_processing_errors + commit
         J->>DB: worker_event video.processing.failed
-        J-->>RD: excepción → RQ reintenta hasta VIDEO_PROCESSING_MAX_ATTEMPTS
+        J-->>RD: excepción → RQ reintenta (Configuración › Procesado)
     end
 ```
 
@@ -706,15 +765,19 @@ Fuera de la fase 0: `admin` y el backoffice actual, los módulos nuevos vacíos,
 Por orden de dependencia:
 
 1. **1.1** ✅ (2026-11-25) El comando `app`, con `generate-key`, `create-superuser` y `reset-password` (B-065).
-2. **1.2** Base del backoffice nuevo con Mateu (B-090). Ver `backoffice.md` › Fases.
+2. **1.2** ✅ (2026-11-25) Base del backoffice nuevo con Mateu (B-090). Ver `backoffice.md` › Fases.
 3. **1.3** Configuración persistida (B-064): módulo `settings` y secretos cifrados. Se quitan las variables del `.env`. Es la primera pantalla del backoffice nuevo.
+   - **1.3a** ✅ (2026-11-25) Módulo `settings`, pantallas generadas y piloto `InteractionsSettings.max_reactions_per_user`. Ver «Configuración persistida».
+   - **1.3b** ✅ (2026-11-25) El resto de variables, módulo a módulo; mínimos y máximos opcionales en las subidas; CORS dinámico.
+   - **1.3c** Pantallas de operación en Mateu: usuarios, vídeos, cola y eventos del worker, auditoría. Es lo siguiente:
+     el backoffice viejo se borró el 2026-11-25 (decisión del usuario) y hasta entonces esas tareas solo se hacen por la API.
 4. **1.4** Puerto `DistributedLock`, de momento solo con el adaptador de MySQL (B-096).
 5. **1.5** NATS, bus, outbox y relay, `processed_messages` y correlación (B-087).
 6. **1.6** Orquestador y scheduler (B-093 y B-066): flujos, pasos, reintentos y muertos.
 7. **1.7** Supervisor (B-088).
 8. **1.8** Procesado de vídeo en el orquestador y retirada de RQ (B-089).
 9. **1.9** Sesiones y tokens (B-067 y B-003): tabla de sesiones, rotación, cookie y código OIDC de un solo uso.
-10. **1.10** Retirar el router `admin` y el backoffice viejo, cuando el nuevo cubra lo que hacían.
+10. **1.10** Retirar el router `admin`, cuando las pantallas de Mateu cubran lo que hacía (el backoffice viejo ya no existe).
 
 ### Fase 2: funcionalidades de V2
 
