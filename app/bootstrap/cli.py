@@ -9,6 +9,7 @@ from collections.abc import Callable, Sequence
 from sqlalchemy.orm import Session
 
 from app.modules.accounts.entrypoints.cli import CommandError, ConsoleIO
+from app.bootstrap.worker_cli import register_commands as register_worker_commands
 from app.modules.accounts.entrypoints.cli import register_commands as register_accounts_commands
 
 KEY_BYTES = 32
@@ -45,6 +46,7 @@ def build_parser() -> argparse.ArgumentParser:
     key.set_defaults(handler=_generate_key_command)
 
     register_accounts_commands(subparsers)
+    register_worker_commands(subparsers)
     return parser
 
 

@@ -1,0 +1,131 @@
+"""Backoffice screens «Auditoría» and «Estado» (step 1.3c-4), driven with Mateu's test client."""
+
+from contextlib import contextmanager
+from datetime import datetime
+from uuid import uuid4
+
+import pytest
+from mateu_ui.testing import MateuTest
+from mateu_ui.uidl import Identity
+
+from app.bootstrap.backoffice import status as status_backoffice
+from app.modules.accounts.domain.user import UserRole
+from app.modules.accounts.entrypoints.backoffice_auth import SESSION_COOKIE
+from app.modules.media.public import QueueJob, VideoProcessingStatus
+from app.modules.videos.application.list_videos import ListVideos
+from app.shared.domain.audit import AuditRecord
+from app.shared.entrypoints import audit_backoffice
+from tests.factories import make_user, make_video
+from tests.fakes import FakeAuditTrail, FakeProcessingQueueAdmin, FakeUserRepository, FakeVideoRepository
+
+ADMIN = make_user(username="boss", role=UserRole.ADMIN)
+
+
+def _identity(user=ADMIN) -> Identity:
+    return Identity(roles=(user.role.value,), name=user.username, claims={"sub": str(user.id)})
+
+
+def _record(id, actor, action, entity_type, entity_id, result, hour, metadata=None) -> AuditRecord:
+    return AuditRecord(id, "a", actor, action, entity_type, entity_id, result, metadata, datetime(2026, 11, 26, hour))
+
+
+@pytest.fixture
+def audit_screen(monkeypatch):
+    trail = FakeAuditTrail(
+        [
+            _record("r1", "root", "user.update", "user", "u-1", "success", 10,
+                    {"changes": {"role": {"before": "user", "after": "admin"}}}),
+            _record("r2", "root", "queue.job.requeue", "queue_job", "job-9", "failed", 11, {"reason": "not_found"}),
+            _record("r3", "boss", "video.delete", "video", "v-7", "success", 12),
+        ]
+    )
+
+    @contextmanager
+    def opener():
+        yield trail
+
+    monkeypatch.setattr(audit_backoffice, "_open_audit_trail", opener)
+    return lambda: MateuTest(audit_backoffice).open("/audit", _identity())
+
+
+def ids(screen) -> list[str]:
+    return [row["id"] for row in screen.listing().rows]
+
+
+@pytest.mark.http
+@pytest.mark.parametrize("route", ["audit", "status"])
+def test_screens_are_refused_to_regular_users(app, client, route) -> None:
+    ana = make_user(username="ana")
+    app.state.backoffice_user_resolver = lambda token: ana
+    client.cookies.set(SESSION_COOKIE, "token-ana", path="/backoffice")
+
+    response = client.post(f"/backoffice/mateu/v3/sync/{route}", json={"route": route, "actionId": "", "componentState": {}})
+
+    assert response.status_code == 403
+
+
+@pytest.mark.http
+def test_audit_lists_newest_first_with_spanish_labels(audit_screen) -> None:
+    screen = audit_screen()
+
+    assert ids(screen) == ["r3", "r2", "r1"]
+    row = screen.listing().rows[1]
+    assert (row["actor"], row["action"], row["entity"], row["result"]) == ("root", "queue.job.requeue", "Job job-9", "Fallido")
+    assert [button.label for button in screen.buttons] == []  # read only: no create, delete or bulk action
+
+
+@pytest.mark.http
+def test_audit_search_and_filters(audit_screen) -> None:
+    assert ids(audit_screen().listing().search("boss")) == ["r3"]
+    assert ids(audit_screen().listing().filter("result", "FAILED")) == ["r2"]
+    assert ids(audit_screen().listing().filter("entityType", "USER")) == ["r1"]
+
+
+@pytest.mark.http
+def test_audit_detail_shows_the_changes(audit_screen) -> None:
+    detail = next(row for row in audit_screen().listing().rows if row["id"] == "r1").open()
+
+    assert detail.field("action").value == "user.update"
+    assert '"after": "admin"' in detail.field("metadata").value
+
+
+@pytest.mark.http
+def test_status_panel_joins_the_figures_of_every_module(monkeypatch) -> None:
+    owner = make_user(username="ana")
+    videos = FakeVideoRepository(
+        [
+            make_video(owner_id=owner.id, owner_username="ana", title="Roto", processing_status=VideoProcessingStatus.FAILED),
+            make_video(owner_id=owner.id, owner_username="ana", title="Bien", processing_status=VideoProcessingStatus.READY),
+            make_video(owner_id=owner.id, owner_username="ana", title="Espera"),
+        ]
+    )
+    queue = FakeProcessingQueueAdmin([QueueJob("j1", str(uuid4()), "queued", 0, None), QueueJob("j2", "-", "failed", 1, None)])
+    users = FakeUserRepository([owner, ADMIN])
+
+    def load(actor):
+        return status_backoffice.gather_overview(actor, users, ListVideos(videos), queue.summary)
+
+    monkeypatch.setattr(status_backoffice, "_load_overview", load)
+
+    screen = MateuTest(status_backoffice).open("/status", _identity())
+
+    names = ("totalUsers", "hasSuperAdmin", "pending", "ready", "failed", "redis", "workers", "queuedJobs", "failedJobs")
+    assert {name: screen.field(name).value for name in names} == {
+        "totalUsers": 2, "hasSuperAdmin": False, "pending": 1, "ready": 1, "failed": 1,
+        "redis": "Responde", "workers": 1, "queuedJobs": 1, "failedJobs": 1,
+    }
+    assert [row["title"] for row in screen.state["recentFailures"]] == ["Roto"]
+
+    queue.reachable = False
+    refreshed = next(button for button in screen.buttons if button.label == "Refrescar").press()
+    assert refreshed.field("redis").value == "No responde (ConnectionError)"
+
+
+@pytest.mark.http
+def test_menu_has_the_audit_screen_and_the_status_home(quiet_status_panel) -> None:
+    from app.bootstrap.backoffice.shell import build_shell
+    from app.modules.accounts.entrypoints import backoffice as accounts_backoffice
+
+    shell = MateuTest(build_shell([]), accounts_backoffice, audit_backoffice, status_backoffice).open("/", _identity())
+
+    assert {"Estado", "Auditoría"} <= set(shell.menu)

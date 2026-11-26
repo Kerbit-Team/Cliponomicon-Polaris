@@ -6,7 +6,6 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.modules.admin.entrypoints.schemas import (
-    AdminAuditEntryResponse,
     AdminDashboardResponse,
     AdminDashboardTotalsResponse,
     AdminProcessingErrorResponse,
@@ -19,10 +18,7 @@ from app.modules.admin.entrypoints.schemas import (
     AdminVideoVariantResponse,
     AdminWorkerEventResponse,
 )
-from app.modules.admin.infrastructure.models import (
-    AdminAuditEntryModel,
-    WorkerEventModel,
-)
+from app.modules.media.public import WorkerEvent, WorkerEventFilters, WorkerEventLog
 from app.modules.accounts.infrastructure.models import UserModel
 from app.modules.videos.domain.ports import VIDEO_LIST_DEFAULT_SORT_BY
 from app.modules.media.domain.media import VideoProcessingStatus
@@ -93,13 +89,6 @@ class AdminReadModel:
     def get_user(self, user_id: UUID) -> AdminUserDetailResponse | None:
         raise NotImplementedError
 
-    def audit_entries(
-        self,
-        *,
-        limit: int = 100,
-        offset: int = 0,
-    ) -> list[AdminAuditEntryResponse]:
-        raise NotImplementedError
 
     def raw_logs(
         self,
@@ -111,26 +100,24 @@ class AdminReadModel:
 
 
 class SqlAlchemyAdminReadModel(AdminReadModel):
-    def __init__(self, session: Session, queue_inspector) -> None:
+    def __init__(self, session: Session, queue_inspector, worker_event_log: WorkerEventLog) -> None:
         self.session = session
         self.queue_inspector = queue_inspector
+        self.worker_event_log = worker_event_log
 
     def dashboard(self) -> AdminDashboardResponse:
-        queue_summary = self.queue_inspector.summary()
+        queue = self.queue_inspector.summary()
         counts = self._video_status_counts()
+        if not queue.reachable:
+            worker_status, worker_detail = "warning", "Queue unavailable"
+        else:
+            worker_status = "ok" if queue.started or queue.queued or queue.failed == 0 else "warning"
+            worker_detail = f"{queue.queued} queued, {queue.started} active, {queue.failed} failed"
         services = [
             AdminServiceStatusResponse(name="API", status="ok", detail="Responding"),
             AdminServiceStatusResponse(name="MySQL", status="ok", detail="Session ready"),
-            AdminServiceStatusResponse(
-                name="Redis",
-                status=queue_summary["redis_status"],
-                detail=queue_summary["redis_detail"],
-            ),
-            AdminServiceStatusResponse(
-                name="Worker",
-                status=queue_summary["worker_status"],
-                detail=queue_summary["worker_detail"],
-            ),
+            AdminServiceStatusResponse(name="Redis", status="ok" if queue.reachable else "down", detail=queue.detail),
+            AdminServiceStatusResponse(name="Worker", status=worker_status, detail=worker_detail),
         ]
 
         return AdminDashboardResponse(
@@ -140,9 +127,9 @@ class SqlAlchemyAdminReadModel(AdminReadModel):
                 processing=counts[VideoProcessingStatus.PROCESSING.value],
                 ready=counts[VideoProcessingStatus.READY.value],
                 failed=counts[VideoProcessingStatus.FAILED.value],
-                queued_jobs=queue_summary["queued_jobs"],
-                active_jobs=queue_summary["active_jobs"],
-                failed_jobs=queue_summary["failed_jobs"],
+                queued_jobs=queue.queued,
+                active_jobs=queue.started,
+                failed_jobs=queue.failed,
             ),
             services=services,
             recent_failures=self.list_videos(
@@ -263,50 +250,18 @@ class SqlAlchemyAdminReadModel(AdminReadModel):
         limit: int = 100,
         offset: int = 0,
     ) -> list[AdminWorkerEventResponse]:
-        statement = (
-            select(WorkerEventModel)
-            .order_by(WorkerEventModel.created_at.desc())
-            .limit(limit)
-            .offset(offset)
+        filters = WorkerEventFilters(
+            video_id=video_id,
+            job_id=job_id,
+            level=level,
+            event_type=event_type,
+            worker_name=worker_name,
+            search=search,
+            created_from=created_from,
+            created_to=created_to,
         )
-        conditions = []
-        if video_id is not None:
-            conditions.append(WorkerEventModel.video_id == str(video_id))
-        if job_id:
-            conditions.append(WorkerEventModel.job_id == job_id)
-        if level:
-            conditions.append(WorkerEventModel.level == level)
-        if event_type:
-            conditions.append(WorkerEventModel.event_type == event_type)
-        if worker_name:
-            conditions.append(WorkerEventModel.worker_name == worker_name)
-        if search:
-            pattern = f"%{search}%"
-            conditions.append(
-                WorkerEventModel.event_type.ilike(pattern)
-                | WorkerEventModel.message.ilike(pattern)
-            )
-        if created_from is not None:
-            conditions.append(WorkerEventModel.created_at >= created_from)
-        if created_to is not None:
-            conditions.append(WorkerEventModel.created_at <= created_to)
-        if conditions:
-            statement = statement.where(*conditions)
-
-        return [
-            AdminWorkerEventResponse(
-                id=model.id,
-                event_type=model.event_type,
-                level=model.level,
-                message=model.message,
-                video_id=UUID(model.video_id) if model.video_id is not None else None,
-                job_id=model.job_id,
-                worker_name=model.worker_name,
-                metadata=model.metadata_json,
-                created_at=model.created_at,
-            )
-            for model in self.session.scalars(statement).all()
-        ]
+        page = self.worker_event_log.list(filters, limit=limit, offset=offset)
+        return [_worker_event_response(event) for event in page.items]
 
     def users(
         self,
@@ -358,53 +313,24 @@ class SqlAlchemyAdminReadModel(AdminReadModel):
             recent_videos=recent_videos,
         )
 
-    def audit_entries(
-        self,
-        *,
-        limit: int = 100,
-        offset: int = 0,
-    ) -> list[AdminAuditEntryResponse]:
-        statement = (
-            select(AdminAuditEntryModel)
-            .order_by(AdminAuditEntryModel.created_at.desc())
-            .limit(limit)
-            .offset(offset)
-        )
-        return [
-            AdminAuditEntryResponse(
-                id=model.id,
-                actor_username=model.actor_username,
-                action=model.action,
-                entity=f"{model.entity_type}:{model.entity_id}",
-                result=model.result,
-                created_at=model.created_at,
-            )
-            for model in self.session.scalars(statement).all()
-        ]
-
     def raw_logs(
         self,
         *,
         limit: int = 200,
         offset: int = 0,
     ) -> list[AdminRawLogLineResponse]:
-        statement = (
-            select(WorkerEventModel)
-            .order_by(WorkerEventModel.created_at.desc())
-            .limit(limit)
-            .offset(offset)
-        )
+        page = self.worker_event_log.list(WorkerEventFilters(), limit=limit, offset=offset)
         return [
             AdminRawLogLineResponse(
                 line=(
-                    f"event={model.event_type} level={model.level} "
-                    f"worker={model.worker_name} video_id={model.video_id or '-'} "
-                    f"job_id={model.job_id or '-'} message=\"{model.message}\""
+                    f"event={event.event_type} level={event.level} "
+                    f"worker={event.worker_name} video_id={event.video_id or '-'} "
+                    f"job_id={event.job_id or '-'} message=\"{event.message}\""
                 ),
                 source="worker_events",
-                created_at=model.created_at,
+                created_at=event.created_at,
             )
-            for model in self.session.scalars(statement).all()
+            for event in page.items
         ]
 
     def _user_summary(self, model: UserModel, video_count: int) -> AdminUserResponse:
@@ -472,3 +398,17 @@ class SqlAlchemyAdminReadModel(AdminReadModel):
                 else None
             ),
         )
+
+
+def _worker_event_response(event: WorkerEvent) -> AdminWorkerEventResponse:
+    return AdminWorkerEventResponse(
+        id=event.id,
+        event_type=event.event_type,
+        level=event.level,
+        message=event.message,
+        video_id=event.video_id,
+        job_id=event.job_id,
+        worker_name=event.worker_name,
+        metadata=event.metadata,
+        created_at=event.created_at,
+    )

@@ -59,6 +59,8 @@ class UploadVideo:
                     tag_ids=command.tag_ids,
                 )
             )
+            video.announce_created()
+            self.unit_of_work.track(video)
             self.unit_of_work.commit()
             return video
         except Exception:

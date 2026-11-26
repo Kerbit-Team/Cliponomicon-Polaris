@@ -1,6 +1,9 @@
 """What other modules (and app.bootstrap) may use from videos."""
 
 from app.modules.settings.public import Field, SettingsSection
+from app.modules.videos.domain.events import ClipCreated, ClipDeleted
+
+__all__ = ["ClipCreated", "ClipDeleted", "VideosSettings"]
 
 
 class VideosSettings(SettingsSection):

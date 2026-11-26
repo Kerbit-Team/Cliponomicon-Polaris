@@ -3,6 +3,8 @@ from datetime import datetime
 from uuid import UUID
 
 from app.shared.domain.actor import Actor, Role
+from app.shared.domain.events import RecordsEvents
+from app.modules.videos.domain.events import ClipCreated, ClipDeleted
 from app.modules.catalog.domain.catalog import VideoCategory, VideoTag
 from app.modules.media.domain.media import (
     VideoAspectRatio,
@@ -34,7 +36,7 @@ class VideoCreate:
 
 
 @dataclass
-class Video:
+class Video(RecordsEvents):
     id: UUID
     owner_id: UUID
     owner: VideoOwner | None
@@ -58,6 +60,21 @@ class Video:
     tags: list[VideoTag]
     created_at: datetime
     updated_at: datetime
+
+    def announce_created(self) -> None:
+        self.record_event(
+            ClipCreated(
+                clip_id=self.id,
+                owner_id=self.owner_id,
+                title=self.title,
+                original_filename=self.original_filename,
+                is_registered_only=self.is_registered_only,
+                created_at=self.created_at,
+            )
+        )
+
+    def announce_deleted(self) -> None:
+        self.record_event(ClipDeleted(clip_id=self.id, owner_id=self.owner_id, title=self.title))
 
 
 def can_view_video(video: Video, current_user: Actor | None) -> bool:

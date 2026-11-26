@@ -1,4 +1,5 @@
 import pytest
+from types import SimpleNamespace
 from fastapi.testclient import TestClient
 
 from app.bootstrap.app_factory import create_app
@@ -10,6 +11,7 @@ from app.modules.settings.domain.section import is_secret_field, plain_value
 from app.modules.settings.infrastructure.cipher import FernetSecretCipher
 from app.modules.settings.wiring import settings_store
 from app.modules.videos.wiring import get_video_repository
+from app.shared.infrastructure.messaging.outbox import set_outbox_notifier
 from app.shared.wiring import get_audit_log, get_idempotency_repository, get_unit_of_work
 from tests.factories import make_steam_game, make_user, make_video
 from tests.fakes import (
@@ -163,6 +165,7 @@ def audit_log():
 @pytest.fixture
 def app(video_processing_queue, idempotency_repository, unit_of_work, audit_log):
     app = create_app()
+    set_outbox_notifier(None)  # create_app installs the real NATS signal; tests must not reach NATS
     app.dependency_overrides[get_audit_log] = lambda: audit_log
     app.dependency_overrides[get_video_processing_queue] = lambda: video_processing_queue
     app.dependency_overrides[get_idempotency_repository] = lambda: idempotency_repository
@@ -188,3 +191,21 @@ def app(video_processing_queue, idempotency_repository, unit_of_work, audit_log)
 @pytest.fixture
 def client(app):
     return TestClient(app)
+
+
+@pytest.fixture
+def quiet_status_panel(monkeypatch):
+    """The backoffice home («Estado») fed by fakes; returns them to adjust per test."""
+    from app.bootstrap.backoffice import status as status_backoffice
+    from app.modules.videos.application.list_videos import ListVideos
+    from tests.fakes import FakeProcessingQueueAdmin, FakeUserRepository, FakeVideoRepository
+
+    fakes = SimpleNamespace(users=FakeUserRepository(), videos=FakeVideoRepository([]), queue=FakeProcessingQueueAdmin())
+    monkeypatch.setattr(
+        status_backoffice,
+        "_load_overview",
+        lambda actor: status_backoffice.gather_overview(
+            actor, fakes.users, ListVideos(fakes.videos), fakes.queue.summary
+        ),
+    )
+    return fakes

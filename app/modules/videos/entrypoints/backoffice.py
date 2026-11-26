@@ -5,7 +5,6 @@ from enum import Enum
 from typing import Annotated
 from uuid import UUID
 
-from mateu_ui.core.request_context import current_request
 from mateu_ui.uidl import (
     Deletable,
     Filterable,
@@ -32,7 +31,8 @@ from app.modules.media.public import (
 from app.modules.videos.application.errors import VideoNotFoundError, VideoPermissionError
 from app.modules.videos.application.list_videos import ListVideosQuery
 from app.modules.videos.domain.video import Video
-from app.shared.domain.actor import Actor, Role
+from app.shared.domain.actor import Role
+from app.shared.entrypoints.backoffice import backoffice_actor, require_super_admin
 
 VIDEOS_ROUTE = "videos"
 ADMIN_ROLES = [Role.ADMIN.value, Role.SUPER_ADMIN.value]
@@ -181,27 +181,6 @@ def _detail(video: Video) -> VideoDetail:
     )
 
 
-def _actor() -> Actor:
-    """Who is acting, from the identity the backoffice middleware set on this request.
-
-    Why it exists:
-        ``videos`` must not depend on ``accounts``. The middleware reads the
-        user from the database on every request, so the role is current.
-    """
-    request = current_request()
-    principal = request.principal if request is not None else None
-    claims = dict(principal.claims or {}) if principal is not None else {}
-    roles = principal.roles if principal is not None else ()
-    if not claims.get("sub") or not roles:
-        raise UserFacingException("Tu sesión ya no es válida. Vuelve a entrar.")
-    return Actor(id=UUID(claims["sub"]), role=Role(roles[0]), name=principal.name)
-
-
-def _require_super_admin(actor: Actor, what: str) -> None:
-    if actor.role != Role.SUPER_ADMIN:
-        raise UserFacingException(f"Solo un super admin puede {what}.")
-
-
 def _retry_message(error: RetryProcessingError) -> str:
     if isinstance(error, VideoAlreadyProcessedError):
         return "ya está listo"
@@ -235,13 +214,13 @@ class VideosListing(
             limit=pageable.size,
             offset=pageable.page * pageable.size,
         )
-        actor = _actor()
+        actor = backoffice_actor()
         with _open_videos_services() as services:
             result = services.list_videos.execute(query, actor)
         return ListingData(rows=[_row(video) for video in result.items], total_elements=result.total)
 
     def view(self, id, http=None) -> VideoDetail:
-        actor = _actor()
+        actor = backoffice_actor()
         with _open_videos_services() as services:
             try:
                 video = services.get_video.execute(UUID(str(id)), actor)
@@ -252,8 +231,8 @@ class VideosListing(
     @list_toolbar_button("Reprocesar", confirmation_required=True)
     def retry_processing(self, rows: list[VideoRow]):
         """Queue the selected clips again; one that cannot be reprocessed does not stop the others."""
-        actor = _actor()
-        _require_super_admin(actor, "reprocesar vídeos")
+        actor = backoffice_actor()
+        require_super_admin(actor, "reprocesar vídeos")
         queued, problems = 0, []
         with _open_videos_services() as services:
             for row in rows:
@@ -267,8 +246,8 @@ class VideosListing(
         return Message(f"En cola para reprocesar: {queued}.")
 
     def delete_all_by_id(self, selected_ids: list, http=None) -> None:
-        actor = _actor()
-        _require_super_admin(actor, "borrar vídeos")
+        actor = backoffice_actor()
+        require_super_admin(actor, "borrar vídeos")
         with _open_videos_services() as services:
             for raw_id in selected_ids:
                 try:

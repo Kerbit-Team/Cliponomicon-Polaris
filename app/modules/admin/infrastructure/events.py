@@ -2,10 +2,8 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from app.modules.admin.infrastructure.models import (
-    AdminAuditEntryModel,
-    WorkerEventModel,
-)
+from app.modules.admin.infrastructure.models import AdminAuditEntryModel
+from app.modules.media.public import NewWorkerEvent, record_worker_event
 from app.modules.accounts.domain.user import User
 from app.shared.infrastructure.logging import get_logger
 
@@ -63,15 +61,15 @@ class SqlAlchemyAdminEventRecorder(AdminEventRecorder):
         worker_name: str = "jaimito_worker",
         metadata: dict | None = None,
     ) -> None:
-        self._safe_add(
-            WorkerEventModel(
+        record_worker_event(
+            NewWorkerEvent(
                 event_type=event_type,
                 level=level,
                 message=message,
-                video_id=str(video_id) if video_id is not None else None,
+                video_id=video_id,
                 job_id=job_id,
                 worker_name=worker_name,
-                metadata_json=metadata,
+                metadata=metadata,
             )
         )
 

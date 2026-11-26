@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     # Encrypts secret settings stored in the database (decision 32b). Generate it with `app generate-key`.
     encryption_key: str | None = None
     redis_url: str = "redis://redis:6379/0"
+    # NATS JetStream: event bus and job queue (decision 10, step 1.5b).
+    nats_url: str = "nats://nats:4222"
 
     @field_validator("app_root_path")
     @classmethod

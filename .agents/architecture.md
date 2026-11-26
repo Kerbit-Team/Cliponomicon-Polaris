@@ -46,7 +46,7 @@ app/
     videos/    domain, application (casos de uso), entrypoints (/videos/*); conserva las tablas de
                asignación clip↔categoría y clip↔tag, y las columnas de procesado de `videos`
     steam/     domain (SteamGame), application (upsert), entrypoints (juegos públicos de un perfil)
-    admin/     entrypoints + infrastructure (read model, eventos/auditoría, inspector de cola RQ)
+    admin/     entrypoints + infrastructure (read model); la cola RQ y `worker_events` viven en media desde el 1.3c-3
   shared/
     domain/actor.py          Actor (id, rol), Role y rangos de rol
     domain/audit.py          Puerto AuditLog y AuditEntry (quién hizo qué)
@@ -221,6 +221,99 @@ sequenceDiagram
   `/users` y `/auth/register` como desde el backoffice. Acciones: `user.create`, `user.update` (con los valores antes y después),
   `user.delete` y `user.password.set` (solo cuando un admin pone la contraseña de otro; nunca se guarda la contraseña).
 - `AdminAuditEntryModel` de `admin` es ahora otro nombre de `AuditEntryModel`, para no tocar el router `admin` ni `migrations/env.py`.
+- Más acciones auditadas: `video.processing.retry` y `video.delete` (1.3c-2); `queue.job.requeue`, `queue.job.delete` y
+  `queue.failed_jobs.clear` (1.3c-3). Las de cola y reprocesado se auditan también cuando fallan.
+- Lectura (1.3c-4): puerto `AuditTrail` (`list` con filtros y página, `get`) y adaptador `SqlAlchemyAuditTrail` en los mismos
+  ficheros; `get_audit_trail` y `open_audit_trail` en `app/shared/wiring.py`. Lo usan la pantalla «Auditoría»
+  (`app/shared/entrypoints/audit_backoffice.py`) y `/admin/audit`.
+
+## Eventos y outbox (paso 1.5a)
+
+- `app/shared/domain/events.py`:
+  - `DomainEvent`: base Pydantic; cada evento declara `event_type`, `module` y `data_version`, y sus campos son el `data`.
+    Los eventos de un módulo van en su `domain/events.py` y se exportan en su `public.py`.
+  - `Envelope`: sobre CloudEvents 1.0 con `dataversion`, `correlationid`, `causationid` y `actorid` (decisión 9).
+  - `RecordsEvents`: mixin de entidad con `record_event` y `pull_events`. Los eventos viven en la instancia, no en un campo
+    de la dataclass, así que no cuentan en `==` ni se copian.
+- Unidad de trabajo (decisión 12): el caso de uso llama a `unit_of_work.track(entidad)`; en `commit()`,
+  `SqlAlchemyUnitOfWork` recoge los eventos, los envuelve y los escribe en `outbox` en la misma transacción. Si el commit
+  falla, los eventos vuelven a la entidad.
+- De dónde salen los datos del sobre (`app/shared/infrastructure/messaging/context.py`, decisión 14):
+  - `correlationid`: el del mensaje que se está consumiendo (`handling_message`), o el `request_id` de la petición, o uno nuevo;
+  - `causationid`: el id del mensaje que se está consumiendo, o nada;
+  - `actorid`: el usuario de la petición. El middleware abre un «hueco» por petición (`open_actor_slot`) y la autenticación
+    (y `backoffice_actor()`) lo rellena con `remember_actor`. Es un objeto compartido porque FastAPI ejecuta las dependencias
+    síncronas en otro hilo con una copia del contexto. Fuera de una petición no hay actor.
+- Tablas de `shared` (migración `bd3b6d9e417e`):
+  - `outbox`: `sequence` (orden de publicación; un número porque las fechas de MySQL no tienen fracciones), `message_id`,
+    `module`, `message_type`, `subject`, `envelope` (JSON), `created_at`, `published_at`, `attempts` y `last_error`;
+  - `processed_messages` (decisión 13): clave `consumer` + `message_id`. `SqlAlchemyProcessedMessages.first_time` lo apunta en
+    la sesión del consumidor; si dos procesos lo apuntan a la vez, la clave rechaza el segundo y el reintento lo salta.
+- Eventos emitidos: `videos.clip.created` (`UploadVideo`) y `videos.clip.deleted` (`DeleteVideo` y la compensación de la
+  subida cuando falla la cola). Aún nadie los publica ni consume (1.5c y 1.6).
+
+## Relay del outbox (paso 1.5c)
+
+- `OutboxRelay` (`app/shared/infrastructure/messaging/relay.py`):
+  - publica las filas sin publicar por orden de `sequence`, de 100 en 100, y marca cada una (`published_at`, `attempts`)
+    justo después de que NATS la confirme. Si el relay muere entre medias, la fila sale otra vez y NATS descarta la repetición
+    por su id;
+  - si una fila falla, apunta `attempts` y `last_error` y para la ronda ahí, para no adelantarla; la siguiente ronda la reintenta;
+  - mientras publica un mensaje, `request_id` de los logs es su `correlationid` (decisión 14);
+  - purga cada hora las filas publicadas y las de `processed_messages` más viejas que sus días (0 = nunca); las no publicadas
+    nunca se borran solas (decisión 11c).
+- Una sola instancia activa: la que tiene el candado `outbox-relay` (`DistributedLock`). Las demás esperan y lo piden cada
+  `poll_seconds`; si la activa muere, MySQL suelta el candado y otra toma el relevo. Si la activa pierde el candado
+  (`is_held()` falso), vuelve a esperar.
+- Se despierta con el aviso `outbox` (`cliponomicon.signals.outbox`): `SqlAlchemyUnitOfWork` llama a
+  `notify_outbox_written()` tras un commit con eventos, y `create_app` instala como aviso `signal_relay`
+  (`app/bootstrap/messaging.py`). Sin aviso (otro proceso, NATS caído), revisa cada `poll_seconds`.
+- Ajustes, sección «Mensajería» (`MessagingSettings` en `app/bootstrap/messaging.py`, porque `shared` no puede leer ajustes):
+  revisión del outbox (5 s), días de mensajes publicados (7), días de mensajes procesados (14), días de eventos en NATS (7) y
+  tamaños máximos de `EVENTS` y `JOBS` (1024 MB). `relay_config()` los traduce a `RelayConfig` en cada ronda; si cambian los
+  límites, el relay actualiza los streams.
+- Proceso: `app worker relay` (`app/bootstrap/worker_cli.py`), servicio `relay` del compose de desarrollo, hasta que el
+  supervisor del 1.7 lo gestione. Para con SIGTERM o Ctrl+C.
+
+## Bus de eventos (paso 1.5b)
+
+- Puerto `EventBus` en `app/shared/domain/messaging.py`:
+  - `ensure_streams(StreamLimits)`: crea `EVENTS` y `JOBS` o actualiza sus límites;
+  - `publish(subject, envelope)`: lanza `PublishError` si el bus no lo confirma; un `envelope.id` repetido dentro de la
+    ventana de duplicados se ignora;
+  - `fetch(consumer, subject_filter)`: mensajes de un consumidor duradero (se crea la primera vez); cada `BusMessage`
+    se confirma con `ack()` o se devuelve con `retry(delay)`;
+  - `signal(name)` y `wait_for_signal(name, timeout)`: avisos ligeros fuera de los streams; si nadie escucha se pierden,
+    así que solo sirven para adelantar algo que también revisa cada cierto tiempo (el relay).
+- Streams (decisión 10): `EVENTS` (`cliponomicon.events.>`, por tiempo, 7 días por defecto; cada consumidor lee todo) y
+  `JOBS` (`cliponomicon.jobs.>`, cola de trabajo: un consumidor por trabajo, se borra al confirmarlo). En disco, 1 réplica,
+  deduplicación de 2 minutos y tope de tamaño. `StreamLimits` lo pasa quien arranca el bus: el relay, con los valores de la
+  sección «Mensajería».
+- Adaptador `JetStreamEventBus` (`app/shared/infrastructure/messaging/jetstream.py`, `nats-py`):
+  - `nats-py` es asyncio y la app síncrona: el adaptador tiene su propio bucle en un hilo y una conexión por proceso;
+  - la conexión se abre al primer uso; la primera tiene un plazo (≈3 s) para fallar rápido si NATS no está, y una vez abierta
+    se reconecta sola;
+  - un mensaje que no es un sobre válido se descarta (`term`) y se registra.
+- `get_event_bus()` en `app/shared/wiring.py` (uno por proceso). Variable `NATS_URL` (por defecto `nats://nats:4222`).
+- Lo usan el relay (publicar, streams, esperar el aviso) y la API (mandar el aviso). `signal()` no espera ni lanza
+  errores, para que una petición nunca dependa de NATS.
+- Contrato común en `tests/shared/bus_contract.py`, probado con `FakeEventBus` y con NATS real
+  (`tests/integration/test_nats_event_bus.py`, variable `NATS_INTEGRATION_URL`).
+
+## Candado distribuido (paso 1.4)
+
+- Para que una pieza del rol `worker` (relay del outbox, orquestador, supervisor) tenga una sola instancia activa (decisión 11b).
+  Aún no lo usa nadie; el primero será el relay (1.5).
+- Puerto `DistributedLock` en `app/shared/domain/locks.py`: `acquire(name, wait_seconds=0)` devuelve un `LockHandle` o `None`.
+  El handle tiene `release()`, sirve como `with` e `is_held()`, que el líder debe consultar cada cierto tiempo para saber si
+  sigue siéndolo (p. ej. si MySQL se reinició).
+- Adaptador `MySqlDistributedLock` (`app/shared/infrastructure/locks/mysql.py`), también válido para MariaDB: `GET_LOCK`,
+  `RELEASE_LOCK` e `IS_USED_LOCK` sobre una conexión propia de un engine con `NullPool`. Si el proceso muere, la base cierra la
+  conexión y suelta el candado. Los nombres llevan el prefijo `cliponomicon:` y se acortan con un hash si pasan de 64 caracteres.
+- `get_distributed_lock()` en `app/shared/wiring.py` elige el adaptador por el motor de `DATABASE_URL`; PostgreSQL y SQLite dan
+  `UnsupportedDatabaseError` hasta que exista su adaptador (B-096).
+- Contrato común en `tests/shared/lock_contract.py`, probado con el doble (`FakeDistributedLock`) y con MySQL real
+  (`tests/integration/test_mysql_distributed_lock.py`, variable `MYSQL_INTEGRATION_URL`).
 
 ## Backoffice (Mateu)
 
@@ -323,6 +416,10 @@ Los IDs son UUID guardados como `String(36)`.
 - `LOG_FORMAT=pretty|json`; nivel por `LOG_LEVEL` o DEBUG si `APP_ENV` es local/dev.
 - El router `admin` expone `worker_events` (`/admin/worker/events`, `/admin/worker/logs`), cola RQ
   (`/admin/queue/jobs`) y auditoría (`/admin/audit`). Lo usaba el backoffice viejo; queda hasta el 1.10.
+- Desde el 1.3c-3, la cola y los eventos son de `media`: puertos `ProcessingQueueAdmin` y `WorkerEventLog`
+  (`media/domain/operations.py`), casos de uso en `media/application/queue_operations.py` y adaptadores
+  `RqProcessingQueueAdmin` y `SqlAlchemyWorkerEventLog` (misma tabla `worker_events`). El worker guarda sus
+  eventos con `media.public.record_worker_event`, que nunca falla. Las rutas `/admin/queue/*` usan esos casos de uso.
 
 
 ## Despliegue
@@ -786,9 +883,18 @@ Por orden de dependencia:
      - **1.3c-1** ✅ (2026-11-25) Usuarios: casos de uso de gestión de cuentas (sacados de las rutas `/users`), puerto `AuditLog`
        y pantalla «Usuarios».
      - **1.3c-2** ✅ (2026-11-25) Vídeos: pantalla `videos` (listado paginado en la base, búsqueda, filtros de estado y visibilidad, detalle con variantes); «Reprocesar» y «Borrar» sobre filas marcadas, solo super admin. Casos de uso `RetryVideoProcessing` (`media`) y `DeleteVideo` auditan `video.processing.retry` y `video.delete` (este solo si borra un super admin un clip ajeno). `Actor` lleva `name`.
-     - **1.3c-3** Cola y worker. **1.3c-4** Auditoría y panel.
-4. **1.4** Puerto `DistributedLock`, de momento solo con el adaptador de MySQL (B-096).
+     - **1.3c-3** ✅ (2026-11-26) Cola y worker: cola RQ y `worker_events` pasan de `admin` a `media` (puertos, casos de uso
+       auditados, adaptadores); pantallas «Cola» (reencolar, borrar, vaciar fallidos; solo super admin) y «Eventos del worker»
+       (paginada, búsqueda, filtros, detalle con metadatos). Sin vista de consola aparte. Arreglado B-124 (reencolar perdía el job).
+     - **1.3c-4** ✅ (2026-11-26) Auditoría y panel: lectura de la auditoría (`AuditTrail`) y pantalla «Auditoría» de solo
+       lectura; la portada «Estado» pasa a `app/bootstrap/backoffice/status.py` y junta usuarios, clips por estado, cola
+       (`QueueSummary`, con workers conectados) y los últimos clips fallidos. B-117 cerrado.
+4. **1.4** ✅ (2026-11-26) Puerto `DistributedLock`, de momento solo con el adaptador de MySQL (B-096). Ver «Candado distribuido».
 5. **1.5** NATS, bus, outbox y relay, `processed_messages` y correlación (B-087).
+   - **1.5a** ✅ (2026-11-26) Eventos y outbox, sin NATS. Ver «Eventos y outbox».
+   - **1.5b** ✅ (2026-11-26) NATS JetStream y puerto `EventBus` (adaptador y doble). Ver «Bus de eventos».
+   - **1.5c** ✅ (2026-11-26) Relay con `DistributedLock`, aviso tras el commit, revisión cada 5 s y purga; orden `app worker relay` hasta el 1.7. Ver «Relay del outbox».
+   - **1.5d** Hallazgos propios antes del 1.6: B-126 (usuario en los logs), B-125 (fechas con fracciones), B-112 y B-116.
 6. **1.6** Orquestador y scheduler (B-093 y B-066): flujos, pasos, reintentos y muertos.
 7. **1.7** Supervisor (B-088).
 8. **1.8** Procesado de vídeo en el orquestador y retirada de RQ (B-089).

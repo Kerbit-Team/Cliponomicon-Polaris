@@ -20,6 +20,7 @@ from app.modules.accounts.domain.user import User, UserRole, has_role_at_least
 from app.modules.accounts.public import OidcSettings, SessionSettings
 from app.modules.settings.public import read_settings
 from app.modules.accounts.infrastructure.repository import SqlAlchemyUserRepository
+from app.shared.infrastructure.messaging.context import remember_actor
 from app.shared.domain.actor import Actor
 from app.shared.infrastructure.db.session import SessionLocal, get_db
 from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
@@ -40,6 +41,7 @@ def get_user_repository(db: Session = Depends(get_db)) -> UserRepository:
 
 
 def _set_authenticated_user_context(user: User) -> None:
+    remember_actor(str(user.id))
     set_auth_status("authenticated")
     set_user_id(str(user.id))
     set_username(user.username)

@@ -218,10 +218,11 @@ def test_a_super_admin_is_never_deleted(screens) -> None:
 
 
 @pytest.mark.http
-def test_menu_has_the_users_screen(screens) -> None:
+def test_menu_has_the_users_screen(screens, quiet_status_panel) -> None:
+    from app.bootstrap.backoffice import status as status_backoffice
     from app.bootstrap.backoffice.shell import build_shell
 
-    shell = MateuTest(build_shell([]), accounts_backoffice).open("/", Identity(roles=("admin",)))
+    shell = MateuTest(build_shell([]), status_backoffice, accounts_backoffice).open("/", Identity(roles=("admin",), name="boss", claims={"sub": "00000000-0000-0000-0000-000000000001"}))
 
     assert "Usuarios" in shell.menu
 

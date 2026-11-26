@@ -58,7 +58,16 @@ python -m pytest tests/http/test_video_routes.py -k idempotency   # subconjunto
 ```
 
 - `unit`: lógica pura con fakes. `http`: `TestClient` con `dependency_overrides`. `db`: repositorios y transacciones contra un fichero SQLite temporal (`tests/db/`). `integration`: servicios reales.
-- Test de integración de cola: `REDIS_INTEGRATION_URL=redis://localhost:6379/0 pytest -m integration`.
+- Relay del outbox (1.5c): servicio `relay` del compose de desarrollo (`app worker relay`). Pueden correr varios
+  (`--scale relay=2`): uno publica y los demás esperan. Sus logs llevan `worker=outbox_relay`.
+- Tests de integración (se saltan si falta su variable):
+  - cola y reencolado: `REDIS_INTEGRATION_URL=redis://localhost:6379/0 pytest -m integration`;
+  - candado distribuido (1.4): `MYSQL_INTEGRATION_URL=mysql+pymysql://usuario:clave@host/base pytest -m integration`. El usuario debe poder
+    hacer `KILL` de sus propias conexiones (lo hace cualquier usuario de MySQL).
+  - bus de eventos (1.5b): `NATS_INTEGRATION_URL=nats://localhost:4222 pytest -m integration`. Crea los streams si faltan y
+    borra al acabar sus consumidores y mensajes de prueba.
+  - El contenedor `api` no trae `pytest`; con el stack de desarrollo, Redis, MySQL y NATS no se publican en el host, así que esos tests se
+    han probado ejecutando el cuerpo del test dentro del contenedor.
 - El `DATABASE_URL` de SQLite solo sirve para que `settings` cargue; los tests `db` crean su propia base en un fichero temporal.
 - Las dependencias directas de `requirements/*.txt` están fijadas con `==` (paso 0.1, 2026-11-24). Las transitivas no; el fichero de bloqueo está en B-097.
 - `httpx2` lo usa el `TestClient` de Starlette; `httpx` se mantiene como respaldo.

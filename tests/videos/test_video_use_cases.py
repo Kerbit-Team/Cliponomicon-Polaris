@@ -249,7 +249,8 @@ def test_react_to_video_allows_two_user_reactions_but_blocks_third(
 def test_upload_video_saves_file_and_creates_video(user_factory, video_storage) -> None:
     user = user_factory()
     video_repository = FakeVideoRepository()
-    upload_video = UploadVideo(video_repository, video_storage, FakeUnitOfWork())
+    unit_of_work = FakeUnitOfWork()
+    upload_video = UploadVideo(video_repository, video_storage, unit_of_work)
     source_created_at = datetime(2026, 7, 7, 18, 22, 10, tzinfo=timezone.utc)
 
     video = upload_video.execute(
@@ -273,6 +274,8 @@ def test_upload_video_saves_file_and_creates_video(user_factory, video_storage) 
     assert video_repository.created[0].id == video.id
     assert video_repository.created[0].source_created_at == source_created_at
     assert video_storage.saved[0]["video_id"] == video.id
+    [event] = unit_of_work.saved_events
+    assert (event.event_type, event.clip_id, event.owner_id) == ("videos.clip.created", video.id, user.id)
     assert video_storage.saved[0]["content"] == b"video-bytes"
 
 
@@ -379,10 +382,16 @@ def test_delete_video_audits_only_when_an_admin_deletes_someone_elses_clip(video
     root = Actor(id=uuid4(), role=Role.SUPER_ADMIN, name="root")
     own, other = video_factory(owner_id=owner.id), video_factory(owner_id=owner.id, title="Otro")
     audit = FakeAuditLog()
-    delete = DeleteVideo(FakeVideoRepository([own, other]), FakeVideoStorage(), FakeUnitOfWork(), audit)
+    unit_of_work = FakeUnitOfWork()
+    delete = DeleteVideo(FakeVideoRepository([own, other]), FakeVideoStorage(), unit_of_work, audit)
 
     delete.execute(own.id, owner)
     delete.execute(other.id, root)
+
+    assert [(event.event_type, event.clip_id) for event in unit_of_work.saved_events] == [
+        ("videos.clip.deleted", own.id),
+        ("videos.clip.deleted", other.id),
+    ]
 
     [entry] = audit.entries
     assert (entry.action, entry.entity_id, entry.actor_name) == ("video.delete", str(other.id), "root")

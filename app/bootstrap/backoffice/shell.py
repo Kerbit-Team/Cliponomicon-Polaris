@@ -2,8 +2,11 @@
 
 from mateu_ui.uidl import app, menu_item
 
-from app.modules.accounts.entrypoints.backoffice import InstanceStatus, UsersListing
+from app.bootstrap.backoffice.status import InstanceStatus
+from app.modules.accounts.entrypoints.backoffice import UsersListing
+from app.modules.media.entrypoints.backoffice import QueueListing, WorkerEventsListing
 from app.modules.videos.entrypoints.backoffice import VideosListing
+from app.shared.entrypoints.audit_backoffice import AuditListing
 from config.settings import APP_NAME
 
 _SHELLS: dict[tuple, type] = {}
@@ -27,11 +30,20 @@ def build_shell(settings_views: list[tuple[str, type]]) -> type:
 
     def videos(self) -> VideosListing: ...
 
+    def queue(self) -> QueueListing: ...
+
+    def worker_events(self) -> WorkerEventsListing: ...
+
+    def audit(self) -> AuditListing: ...
+
     namespace = {
         "__module__": __name__,
         "status": menu_item("Estado")(status),
         "users": menu_item("Usuarios")(users),
         "videos": menu_item("Vídeos")(videos),
+        "queue": menu_item("Cola")(queue),
+        "worker_events": menu_item("Eventos del worker")(worker_events),
+        "audit": menu_item("Auditoría")(audit),
     }
     for label, view in settings_views:
         def item(self): ...

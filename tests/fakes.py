@@ -1129,12 +1129,21 @@ class FakeUnitOfWork:
     def __init__(self) -> None:
         self.commits = 0
         self.rollbacks = 0
+        self.tracked: list = []
+        self.saved_events: list = []  # what would have reached the outbox
+
+    def track(self, *entities) -> None:
+        self.tracked.extend(entities)
 
     def commit(self) -> None:
         self.commits += 1
+        for entity in self.tracked:
+            self.saved_events.extend(entity.pull_events())
+        self.tracked.clear()
 
     def rollback(self) -> None:
         self.rollbacks += 1
+        self.tracked.clear()
 
 
 class FakeAuditLog:
@@ -1143,3 +1152,258 @@ class FakeAuditLog:
 
     def record(self, entry) -> None:
         self.entries.append(entry)
+
+
+class FakeProcessingQueueAdmin:
+    """In-memory queue: ``jobs`` maps id → QueueJob."""
+
+    def __init__(self, jobs=None) -> None:
+        self.jobs_by_id = {job.id: job for job in (jobs or [])}
+        self.requeued: list[str] = []
+        self.workers = 1
+        self.reachable = True
+
+    def summary(self):
+        from app.modules.media.domain.operations import QueueSummary
+
+        if not self.reachable:
+            return QueueSummary(reachable=False, detail="ConnectionError")
+        statuses = [job.status for job in self.jobs_by_id.values()]
+        return QueueSummary(
+            reachable=True,
+            detail="Healthy",
+            queued=statuses.count("queued"),
+            started=statuses.count("started"),
+            failed=statuses.count("failed"),
+            workers=self.workers,
+        )
+
+    def jobs(self):
+        return list(self.jobs_by_id.values())
+
+    def requeue_job(self, job_id: str):
+        job = self.jobs_by_id.get(job_id)
+        if job is None or job.video_id == "-":
+            return None
+        job = replace(job, status="queued")
+        self.jobs_by_id[job_id] = job
+        self.requeued.append(job_id)
+        return job
+
+    def delete_job(self, job_id: str) -> bool:
+        return self.jobs_by_id.pop(job_id, None) is not None
+
+    def clear_failed_jobs(self) -> int:
+        failed = [job_id for job_id, job in self.jobs_by_id.items() if job.status == "failed"]
+        for job_id in failed:
+            del self.jobs_by_id[job_id]
+        return len(failed)
+
+
+class FakeWorkerEventLog:
+    def __init__(self, events=None) -> None:
+        self.events = list(events or [])
+        self.recorded: list = []
+
+    def record(self, event) -> None:
+        self.recorded.append(event)
+
+    def list(self, filters, *, limit: int, offset: int):
+        from app.modules.media.domain.operations import WorkerEventPage
+
+        def matches(event) -> bool:
+            if filters.level and event.level != filters.level:
+                return False
+            if filters.event_type and event.event_type != filters.event_type:
+                return False
+            if filters.video_id and event.video_id != filters.video_id:
+                return False
+            if filters.search:
+                needle = filters.search.lower()
+                return needle in event.message.lower() or needle in event.event_type.lower()
+            return True
+
+        found = sorted((event for event in self.events if matches(event)), key=lambda event: event.created_at, reverse=True)
+        return WorkerEventPage(items=found[offset : offset + limit], total=len(found))
+
+    def get(self, event_id: str):
+        return next((event for event in self.events if event.id == event_id), None)
+
+
+class FakeAuditTrail:
+    def __init__(self, records=None) -> None:
+        self.records = list(records or [])
+
+    def list(self, filters, *, limit: int, offset: int):
+        from app.shared.domain.audit import AuditPage
+
+        def matches(record) -> bool:
+            if filters.action and record.action != filters.action:
+                return False
+            if filters.entity_type and record.entity_type != filters.entity_type:
+                return False
+            if filters.result and record.result != filters.result:
+                return False
+            if filters.search:
+                needle = filters.search.lower()
+                return needle in record.actor_name.lower() or needle in record.entity_id.lower()
+            return True
+
+        found = sorted((r for r in self.records if matches(r)), key=lambda r: r.created_at, reverse=True)
+        return AuditPage(items=found[offset : offset + limit], total=len(found))
+
+    def get(self, entry_id: str):
+        return next((record for record in self.records if record.id == entry_id), None)
+
+
+class FakeLockHandle:
+    def __init__(self, lock: "FakeDistributedLock", name: str) -> None:
+        self.lock = lock
+        self.name = name
+
+    def is_held(self) -> bool:
+        return self.lock.holders.get(self.name) is self
+
+    def release(self) -> None:
+        if self.is_held():
+            del self.lock.holders[self.name]
+
+    def lose(self) -> None:
+        """Like the database closing the holder's connection."""
+        self.release()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        self.release()
+
+
+class FakeDistributedLock:
+    """Every instance built with the same ``holders`` dict acts like one database."""
+
+    def __init__(self, holders: dict | None = None) -> None:
+        self.holders = holders if holders is not None else {}
+
+    def acquire(self, name: str, *, wait_seconds: float = 0):
+        if name in self.holders:
+            return None
+        handle = FakeLockHandle(self, name)
+        self.holders[name] = handle
+        return handle
+
+
+def subject_matches(subject_filter: str, subject: str) -> bool:
+    """NATS wildcards: ``*`` is one token, ``>`` the rest."""
+    wanted, got = subject_filter.split("."), subject.split(".")
+    for index, token in enumerate(wanted):
+        if token == ">":
+            return len(got) > index
+        if index >= len(got) or (token != "*" and token != got[index]):
+            return False
+    return len(got) == len(wanted)
+
+
+class FakeBusState:
+    """What a NATS server keeps; every FakeEventBus built on the same state talks to the same server."""
+
+    def __init__(self) -> None:
+        self.streams_ready = False
+        self.log: list[tuple[int, str, str, object]] = []  # (sequence, stream, subject, envelope)
+        self.ids: set[str] = set()
+        self.cursors: dict[str, int] = {}
+        self.pending: dict[str, set[int]] = {}
+        self.redeliver: dict[str, list[int]] = {}
+        self.done_jobs: set[int] = set()
+        self.listeners: dict[str, list] = {}
+
+
+class FakeBusMessage:
+    def __init__(self, state: FakeBusState, consumer: str, sequence: int, stream: str, envelope) -> None:
+        self.state, self.consumer, self.sequence, self.stream, self.envelope = state, consumer, sequence, stream, envelope
+
+    def ack(self) -> None:
+        self.state.pending[self.consumer].discard(self.sequence)
+        if self.stream == "JOBS":
+            self.state.done_jobs.add(self.sequence)
+
+    def retry(self, delay_seconds: float = 0) -> None:
+        self.state.pending[self.consumer].discard(self.sequence)
+        self.state.redeliver[self.consumer].append(self.sequence)
+
+
+class FakeEventBus:
+    def __init__(self, state: FakeBusState | None = None) -> None:
+        self.state = state if state is not None else FakeBusState()
+        self.waiting: set[str] = set()
+        self.woken: set[str] = set()
+        self.signals_sent: list[str] = []
+
+    @staticmethod
+    def _stream(subject: str) -> str | None:
+        if subject.startswith("cliponomicon.events."):
+            return "EVENTS"
+        if subject.startswith("cliponomicon.jobs."):
+            return "JOBS"
+        return None
+
+    def ensure_streams(self, limits) -> None:
+        self.state.streams_ready = True
+        self.limits = limits
+
+    def publish(self, subject: str, envelope) -> None:
+        from app.shared.domain.messaging import PublishError
+
+        stream = self._stream(subject)
+        if not self.state.streams_ready or stream is None:
+            raise PublishError(f"No stream takes the subject {subject}")
+        if envelope.id in self.state.ids:
+            return
+        self.state.ids.add(envelope.id)
+        self.state.log.append((len(self.state.log) + 1, stream, subject, envelope))
+
+    @property
+    def published(self) -> list:
+        return [(subject, envelope) for _, _, subject, envelope in self.state.log]
+
+    def fetch(self, consumer: str, subject_filter: str, *, max_messages: int = 10, timeout_seconds: float = 1) -> list:
+        state = self.state
+        stream = self._stream(subject_filter)
+        pending = state.pending.setdefault(consumer, set())
+        redeliver = state.redeliver.setdefault(consumer, [])
+        cursor = state.cursors.get(consumer, 0)
+        by_sequence = {sequence: (s, subject, envelope) for sequence, s, subject, envelope in state.log}
+        chosen = [sequence for sequence in redeliver[:max_messages]]
+        del redeliver[: len(chosen)]
+        for sequence, s, subject, _ in state.log:
+            if len(chosen) >= max_messages:
+                break
+            if sequence <= cursor or s != stream or not subject_matches(subject_filter, subject):
+                continue
+            if stream == "JOBS" and (sequence in state.done_jobs or any(sequence in p for p in state.pending.values())):
+                continue
+            chosen.append(sequence)
+            cursor = sequence
+        state.cursors[consumer] = cursor
+        pending.update(chosen)
+        return [
+            FakeBusMessage(state, consumer, sequence, by_sequence[sequence][0], by_sequence[sequence][2])
+            for sequence in chosen
+        ]
+
+    def signal(self, name: str) -> None:
+        self.signals_sent.append(name)
+        for bus in self.state.listeners.get(name, []):
+            bus.woken.add(name)
+
+    def wait_for_signal(self, name: str, timeout_seconds: float) -> bool:
+        if name not in self.waiting:
+            self.waiting.add(name)
+            self.state.listeners.setdefault(name, []).append(self)
+        if name in self.woken:
+            self.woken.discard(name)
+            return True
+        return False
+
+    def close(self) -> None:
+        pass

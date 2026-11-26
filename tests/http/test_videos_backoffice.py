@@ -20,7 +20,6 @@ from tests.fakes import (
     FakeAuditLog,
     FakeMediaProcessingRepository,
     FakeUnitOfWork,
-    FakeUserRepository,
     FakeVideoProcessingQueue,
     FakeVideoRepository,
     FakeVideoStorage,
@@ -174,18 +173,12 @@ def test_super_admin_deletes_a_clip_and_it_is_audited(screens) -> None:
 
 
 @pytest.mark.http
-def test_menu_has_the_videos_screen(monkeypatch) -> None:
+def test_menu_has_the_videos_screen(quiet_status_panel) -> None:
+    from app.bootstrap.backoffice import status as status_backoffice
     from app.bootstrap.backoffice.shell import build_shell
     from app.modules.accounts.entrypoints import backoffice as accounts_backoffice
 
-    @contextmanager
-    def no_users():
-        # The home screen («Estado») counts accounts; it does not matter here.
-        yield SimpleNamespace(user_repository=FakeUserRepository())
-
-    monkeypatch.setattr(accounts_backoffice, "_open_accounts_services", no_users)
-
-    shell = MateuTest(build_shell([]), accounts_backoffice, videos_backoffice).open("/", Identity(roles=("admin",)))
+    shell = MateuTest(build_shell([]), status_backoffice, accounts_backoffice, videos_backoffice).open("/", Identity(roles=("admin",), name="boss", claims={"sub": "00000000-0000-0000-0000-000000000001"}))
 
     assert "Vídeos" in shell.menu
 

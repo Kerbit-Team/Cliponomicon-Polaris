@@ -4,6 +4,96 @@ Memoria de continuidad entre sesiones de trabajo. Añadir entradas nuevas arriba
 Aquí va el historial; el trabajo pendiente vive en `.agents/backlog.md`.
 No incluir datos privados (IPs, hostnames, dominios internos, credenciales).
 
+## 2026-11-26: fase 1, paso 1.5c (relay del outbox)
+
+- `OutboxRelay` en `app/shared/infrastructure/messaging/relay.py`: publica en orden, para al primer fallo, purga cada hora.
+  Una sola instancia activa por el candado `outbox-relay`; las demás esperan.
+- La API avisa al relay tras cada commit con eventos (`notify_outbox_written` → `signal_relay`). `EventBus.signal` ya no
+  espera ni lanza errores; el contrato del bus se ajustó a eso. Los tests HTTP desactivan el aviso (`tests/conftest.py`).
+- Sección «Mensajería» (`app/bootstrap/messaging.py`) y orden `app worker relay` (`app/bootstrap/worker_cli.py`, aparte para
+  que `app generate-key` no cargue `config.settings`). Servicio `relay` en `docker-compose.dev.yml`.
+- Probado en Docker: subida publicada en 0,21 s; con el relay parado el mensaje queda pendiente y sale al arrancarlo; con dos
+  relays solo uno publica, y al matar el activo con `docker kill` el otro toma el relevo. Los eventos leídos del stream llevan
+  `correlationid` (el `X-Request-ID`) y `actorid`. Datos de prueba borrados (outbox, stream, cuenta, ficheros).
+- Nuevo B-127: la señal de recarga de ajustes por NATS (decisión 32d) sigue sin hacer.
+- 407 tests. Siguiente: 1.5d (hallazgos propios).
+- Para devops: los compose de producción necesitan, además de `nats`, un servicio con `app worker relay`.
+
+## 2026-11-26: fase 1, paso 1.5b (NATS y `EventBus`)
+
+- Servicio `nats` (`nats:2.15.3-alpine`, JetStream en disco, volumen `nats_data`) en `docker-compose.dev.yml`; `api` y
+  `worker` esperan a que esté sano. Dependencia `nats-py==2.16.0` (la 2.17.0 tenía 9 días). Variable `NATS_URL`.
+- Los compose de producción no se han tocado (son de devops): necesitan el mismo servicio `nats` con JetStream y volumen, y
+  `NATS_URL` en `api` y `worker`.
+- Puerto `EventBus`, adaptador `JetStreamEventBus` (bucle asyncio propio en un hilo) y `FakeEventBus`. Contrato común probado
+  con el doble y con NATS real dentro del contenedor (1,9 s). Con NATS caído, `publish` falla en ~3 s con `PublishError`.
+- Confirmado por el usuario: paso 1.5d de hallazgos propios (B-126, B-125, B-112, B-116) tras el 1.5c y antes del 1.6. Los
+  `[MATEU]` esperan a una aportación o versión de Mateu; B-115 (historial de Git) lo decide el usuario antes del próximo push.
+- 398 tests. Siguiente: 1.5c (relay).
+
+## 2026-11-26: fase 1, paso 1.5a (eventos y outbox)
+
+- El 1.5 se parte en tres: 1.5a eventos y outbox (hecho), 1.5b NATS y `EventBus`, 1.5c relay (`app worker relay` hasta el 1.7).
+- `DomainEvent`, `Envelope` (CloudEvents) y `RecordsEvents` en `app/shared/domain/events.py`. `UnitOfWork.track()`: al
+  confirmar, los eventos de las entidades van al `outbox` en la misma transacción. Tablas `outbox` y `processed_messages`.
+- `Video` emite `videos.clip.created` y `videos.clip.deleted`; se escriben en el outbox pero nadie los publica todavía.
+- `actorid` llega por un «hueco» por petición (`open_actor_slot` en el middleware, `remember_actor` en la autenticación y en
+  `backoffice_actor()`), porque los contextvars puestos en una dependencia síncrona no llegan a la ruta. Hallazgo B-126: por lo
+  mismo, los logs de las rutas salen con `user_id=-`.
+- Probado en Docker: subida y borrado por la API real dejan dos filas en orden con su `correlationid` (el `X-Request-ID`) y
+  `actorid`. Datos de prueba borrados. Sin probar: el `actorid` de un borrado desde el backoffice.
+- 395 tests. Siguiente: 1.5b.
+
+## 2026-11-26: fase 1, paso 1.4 (candado distribuido)
+
+- Puerto `DistributedLock` (`app/shared/domain/locks.py`) y adaptador `MySqlDistributedLock` (`GET_LOCK` sobre una conexión
+  propia con `NullPool`; vale para MariaDB). `get_distributed_lock()` en `app/shared/wiring.py`; otros motores dan error (B-096).
+- Aún no lo usa nadie: el primero será el relay del outbox (1.5).
+- Contrato común probado con el doble y con MySQL real dentro del contenedor (incluido matar la conexión del dueño).
+  386 tests. Siguiente: 1.5 (NATS, bus, outbox y relay).
+
+## 2026-11-26: paso 1.3c-4, «Auditoría» y panel (cierra el 1.3c y B-117)
+
+- Lectura de la auditoría en `shared`: puerto `AuditTrail` y `SqlAlchemyAuditTrail`. Pantalla «Auditoría» de solo lectura en
+  `app/shared/entrypoints/audit_backoffice.py`; `/admin/audit` usa el mismo puerto (misma respuesta).
+- La portada «Estado» sale de `accounts` y pasa a `app/bootstrap/backoffice/status.py` (`gather_overview`): usuarios, clips
+  por estado (con el `total` del listado de clips, sin consulta nueva), cola (`QueueSummary` de `media`, con workers
+  conectados) y últimos 5 clips fallidos. `/admin/dashboard` usa también `QueueSummary`.
+- Tests: fixture `quiet_status_panel` en `tests/conftest.py` para los tests que abren el menú (la portada ya no se rellena
+  desde `accounts`).
+- Hallazgos: B-125 (orden de la auditoría dentro del mismo segundo); B-119 ampliado con «Text:» de la búsqueda.
+- Probado en Docker: tres acciones auditadas, búsqueda, detalle con antes/después y panel. Datos de prueba borrados.
+  383 tests. Siguiente: 1.10 (retirar el router `/admin`).
+
+## 2026-11-26: paso 1.3c-3, pantallas «Cola» y «Eventos del worker»
+
+- La cola RQ y `worker_events` pasan de `admin` a `media`: `media/domain/operations.py` (puertos), casos de uso en
+  `media/application/queue_operations.py` (reencolar, borrar y vaciar fallidos solo super admin, auditados también si
+  fallan), adaptadores `queue_admin.py` y `worker_events.py` (misma tabla, `alembic check` sin cambios). El worker guarda
+  sus eventos con `media.public.record_worker_event`. `admin` los usa por wiring; tres excepciones menos en `.importlinter`.
+- Pantallas en `media/entrypoints/backoffice.py`: «Cola» (filtro por estado; Reencolar, Delete y Vaciar fallidos) y
+  «Eventos del worker» (paginada en la base, búsqueda, filtros, detalle con metadatos). Sin vista de consola aparte.
+- `backoffice_actor()` y `require_super_admin()` en `app/shared/entrypoints/backoffice.py`, para las pantallas de todos
+  los módulos (los usa también Vídeos).
+- B-124 (hallazgo, arreglado porque bloqueaba): reencolar nunca funcionó y perdía el job. Test de integración en
+  `tests/integration/test_processing_queue_admin.py`; el contenedor no trae `pytest`, se probó ejecutando su cuerpo.
+- Mateu: nuevas entradas `[MATEU]` (B-122, B-123); todo lo de Mateu va etiquetado así.
+- Probado en Docker con el worker parado: reencolar y borrar desde la pantalla, eventos y detalle. Datos de prueba
+  borrados. 375 tests. Siguiente: 1.3c-4 (auditoría y panel).
+
+## 2026-11-25: paso 1.3c-2, pantalla «Vídeos»
+
+- Pantalla `videos` (`videos/entrypoints/backoffice.py`) para admin y super admin: listado paginado en la base, búsqueda
+  por título, filtros de estado y visibilidad, detalle con variantes y último error.
+- «Reprocesar» (con confirmación) y «Borrar» actúan sobre las filas marcadas; solo super admin. Los botones propios no
+  salen en el detalle `Navigable`, por eso van en la barra del listado (`@list_toolbar_button`).
+- Caso de uso nuevo `RetryVideoProcessing` en `media` (lo usan la ruta pública, `admin` y la pantalla). `DeleteVideo`
+  audita si un super admin borra un clip ajeno. `Actor` añade `name`. `VideoListFilters` filtra por estado y visibilidad.
+- B-121 (hallazgo): Mateu 3.0.6 hace que esas acciones de barra se pierdan en el navegador; rodeado con
+  `keep_bulk_actions_local` en `mount.py`. `MateuTest` no lo detecta: probar siempre en el navegador.
+- Probado en Docker: subida de dos clips, reprocesado (Pendiente → Listo, auditado) y borrado. Datos de prueba borrados.
+  352 tests. Siguiente: 1.3c-3 (cola y worker).
+
 ## 2026-11-25: paso 1.3c-1, pantalla «Usuarios»
 
 - `develop` sincronizado con el remoto antes de empezar (rebase sobre los dos commits de Sonar de devops y push).

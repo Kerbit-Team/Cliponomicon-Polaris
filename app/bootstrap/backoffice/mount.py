@@ -17,7 +17,10 @@ from app.modules.accounts.entrypoints.backoffice_auth import (
 from app.modules.accounts.entrypoints.backoffice_auth import router as backoffice_auth_router
 from app.modules.accounts.wiring import resolve_user_from_access_token
 from app.modules.settings.entrypoints.backoffice import build_section_views
+from app.modules.media.entrypoints import backoffice as media_backoffice
 from app.modules.videos.entrypoints import backoffice as videos_backoffice
+from app.bootstrap.backoffice import status as status_backoffice
+from app.shared.entrypoints import audit_backoffice
 from app.modules.settings.wiring import section_registry
 
 # Mateu answers some calls outside the prefix (uploads under /mateu/v3).
@@ -109,6 +112,9 @@ def mount_backoffice(app: FastAPI) -> None:
         build_shell([(label, form) for label, (form, _) in settings_views.items()]),
         accounts_backoffice,
         videos_backoffice,
+        media_backoffice,
+        audit_backoffice,
+        status_backoffice,
         *(view for views in settings_views.values() for view in views),
         base_url=BACKOFFICE_PATH,
         sign_in=[

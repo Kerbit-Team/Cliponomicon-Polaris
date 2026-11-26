@@ -1,10 +1,10 @@
 from datetime import datetime
 from uuid import uuid4
 
-from sqlalchemy import JSON, DateTime, String, func
+from sqlalchemy import JSON, DateTime, String, func, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
-from app.shared.domain.audit import AuditEntry, AuditLog
+from app.shared.domain.audit import AuditEntry, AuditFilters, AuditLog, AuditPage, AuditRecord, AuditTrail
 from app.shared.infrastructure.db.base import Base
 from app.shared.infrastructure.db.unit_of_work import flush_changes
 
@@ -45,3 +45,52 @@ class SqlAlchemyAuditLog(AuditLog):
             )
         )
         flush_changes(self.session)
+
+
+def _record(model: AuditEntryModel) -> AuditRecord:
+    return AuditRecord(
+        id=model.id,
+        actor_id=model.actor_user_id,
+        actor_name=model.actor_username,
+        action=model.action,
+        entity_type=model.entity_type,
+        entity_id=model.entity_id,
+        result=model.result,
+        metadata=model.metadata_json,
+        created_at=model.created_at,
+    )
+
+
+def _conditions(filters: AuditFilters) -> list:
+    conditions = []
+    if filters.search:
+        pattern = f"%{filters.search}%"
+        conditions.append(AuditEntryModel.actor_username.ilike(pattern) | AuditEntryModel.entity_id.ilike(pattern))
+    if filters.action:
+        conditions.append(AuditEntryModel.action == filters.action)
+    if filters.entity_type:
+        conditions.append(AuditEntryModel.entity_type == filters.entity_type)
+    if filters.result:
+        conditions.append(AuditEntryModel.result == filters.result)
+    return conditions
+
+
+class SqlAlchemyAuditTrail(AuditTrail):
+    def __init__(self, session: Session) -> None:
+        self.session = session
+
+    def list(self, filters: AuditFilters, *, limit: int, offset: int) -> AuditPage:
+        conditions = _conditions(filters)
+        total = self.session.scalar(select(func.count()).select_from(AuditEntryModel).where(*conditions)) or 0
+        statement = (
+            select(AuditEntryModel)
+            .where(*conditions)
+            .order_by(AuditEntryModel.created_at.desc(), AuditEntryModel.id)
+            .limit(limit)
+            .offset(offset)
+        )
+        return AuditPage(items=[_record(model) for model in self.session.scalars(statement)], total=total)
+
+    def get(self, entry_id: str) -> AuditRecord | None:
+        model = self.session.get(AuditEntryModel, entry_id)
+        return _record(model) if model is not None else None

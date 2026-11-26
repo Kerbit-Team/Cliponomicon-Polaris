@@ -18,6 +18,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      nats:
+        condition: service_healthy
     networks:
       polaris_network:
     command: >
@@ -45,9 +47,32 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      nats:
+        condition: service_healthy
     networks:
       polaris_network:
     command: python -m app.workers.video_processing
+
+  relay:
+    build:
+      context: .
+    restart: unless-stopped
+    env_file:
+      - path: stack.env
+        required: false
+      - path: .env
+        required: false
+    volumes:
+      - ./:/app
+    depends_on:
+      mysql:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+    networks:
+      polaris_network:
+    # Until step 1.7 the relay is its own process. Several can run: one is active, the rest wait.
+    command: app worker relay
 
   redis:
     image: redis:7-alpine
@@ -57,6 +82,21 @@ services:
       polaris_network:
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  nats:
+    image: nats:2.15.3-alpine
+    container_name: polaris_nats
+    restart: unless-stopped
+    command: ["--jetstream", "--store_dir", "/data", "--http_port", "8222"]
+    volumes:
+      - nats_data:/data
+    networks:
+      polaris_network:
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8222/healthz?js-enabled-only=true"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -87,6 +127,7 @@ services:
 
 volumes:
   mysql_data:
+  nats_data:
 
 networks:
   polaris_network:

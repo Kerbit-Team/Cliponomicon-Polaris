@@ -63,6 +63,9 @@ En el OpenAPI, el enum de roles se llama `Role` desde el paso 0.6 (antes `UserRo
 Desde el 1.3c-1 se auditan (tabla `admin_audit_entries`): los cambios de `PATCH /users/{id}`, el borrado, la contraseña que un admin
 pone a otro y el alta de `POST /auth/register`. El contrato HTTP no cambia.
 
+Desde el 1.3c-2 también se auditan `POST /videos/{id}/processing/retry` (`video.processing.retry`, con éxito o fallo) y el
+borrado de un clip ajeno por un super admin (`video.delete`). Las respuestas no cambian.
+
 ## Steam (`/steam`)
 
 | Método | Ruta | Acceso | Notas |
@@ -131,13 +134,13 @@ pone a otro y el alta de `POST /auth/register`. El contrato HTTP no cambia.
 | GET | `/admin/worker/events` | Admin | `worker_events` filtrables. |
 | GET | `/admin/worker/logs` | Admin | Vista tipo consola de `worker_events`. |
 | GET | `/admin/queue/jobs` | Admin | Jobs RQ visibles. |
-| POST | `/admin/queue/jobs/{job_id}/requeue` | Super admin | |
-| DELETE | `/admin/queue/jobs/{job_id}` | Super admin | |
-| DELETE | `/admin/queue/failed-jobs` | Super admin | Vacía el registro de fallidos. |
+| POST | `/admin/queue/jobs/{job_id}/requeue` | Super admin | Auditado. Funciona desde el 1.3c-3 (B-124). |
+| DELETE | `/admin/queue/jobs/{job_id}` | Super admin | Auditado. |
+| DELETE | `/admin/queue/failed-jobs` | Super admin | Vacía el registro de fallidos. Auditado. |
 | GET | `/admin/users` | Admin | Con conteo de vídeos. |
 | GET | `/admin/users/{user_id}` | Admin | |
 | PATCH | `/admin/users/{user_id}` | Super admin | |
-| GET | `/admin/audit` | Admin | `admin_audit_entries`. |
+| GET | `/admin/audit` | Admin | `admin_audit_entries`. Desde el 1.3c-4 lee con `AuditTrail` (misma respuesta). |
 
 ## Errores habituales
 

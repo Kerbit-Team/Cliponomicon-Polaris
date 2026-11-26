@@ -46,6 +46,8 @@ class DeleteVideo:
             raise VideoPermissionError
 
         self.video_repository.delete(video_id)
+        video.announce_deleted()
+        self.unit_of_work.track(video)
         if self.audit_log is not None and current_user.id != video.owner_id and current_user.role == Role.SUPER_ADMIN:
             self.audit_log.record(
                 AuditEntry(

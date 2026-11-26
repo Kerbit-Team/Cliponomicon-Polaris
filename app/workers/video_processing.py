@@ -4,7 +4,6 @@ from uuid import UUID
 from redis import Redis
 from rq import Queue, Worker, get_current_job
 
-from app.modules.admin.infrastructure.events import SqlAlchemyAdminEventRecorder
 from app.modules.media.application.process_video import ProcessVideo
 from app.modules.media.domain.ports import MediaProcessingRepository, VideoProcessingQueue
 from app.modules.media.domain.media import VideoProcessingStatus
@@ -29,7 +28,7 @@ from app.modules.media.infrastructure.discord_webhook import (
     DiscordWebhookNotifier,
 )
 from app.modules.media.infrastructure.video_transcoder import FfmpegVideoTranscoder
-from app.modules.media.public import DiscordSettings, ProcessingSettings
+from app.modules.media.public import DiscordSettings, NewWorkerEvent, ProcessingSettings, record_worker_event
 from app.modules.settings.public import read_settings
 from config.settings import VIDEO_PROCESSING_QUEUE_NAME, settings
 
@@ -108,18 +107,16 @@ def _record_worker_event(
     job_id: str | None = None,
     metadata: dict | None = None,
 ) -> None:
-    try:
-        with SessionLocal() as db:
-            SqlAlchemyAdminEventRecorder(db).worker_event(
-                event_type=event_type,
-                level=level,
-                message=message,
-                video_id=video_id,
-                job_id=job_id,
-                metadata=metadata,
-            )
-    except Exception:
-        logger.exception("Failed to record worker event event_type=%s", event_type)
+    record_worker_event(
+        NewWorkerEvent(
+            event_type=event_type,
+            level=level,
+            message=message,
+            video_id=video_id,
+            job_id=job_id,
+            metadata=metadata,
+        )
+    )
 
 
 def process_video_job(video_id: str) -> None:

@@ -3,7 +3,11 @@
 Eventos de dominio que emiten los módulos. Un evento es un hecho ya ocurrido, en pasado; las órdenes
 ("procesa este clip") son trabajos de la cola, no eventos.
 
-Estado: **diseño**. Ningún evento está implementado todavía (B-087).
+Estado: `videos.clip.created` y `videos.clip.deleted` se escriben en el outbox desde el paso 1.5a; todavía no se publican
+(relay en el 1.5c). El resto está en diseño (B-087).
+
+Para añadir un evento: subclase de `DomainEvent` (`app/shared/domain/events.py`) en `domain/events.py` del módulo, exportada
+en su `public.py`; la entidad lo registra con `record_event` y el caso de uso la pasa a `unit_of_work.track`.
 
 ## Convenciones
 
@@ -46,9 +50,9 @@ La columna «Consumidores previstos» indica a qué módulos acaba llegando el e
 
 | Evento | Emite | Consumidores previstos | Campos principales |
 | --- | --- | --- | --- |
-| `videos.clip.created` | `videos` | `media` (lanza el procesado), `clippers` | por definir |
+| `videos.clip.created` | `videos` | `media` (lanza el procesado), `clippers` | `clip_id`, `owner_id`, `title`, `original_filename`, `is_registered_only`, `created_at` |
 | `videos.clip.updated` | `videos` | `clippers` | por definir |
-| `videos.clip.deleted` | `videos` | `media` (borra ficheros), `interactions`, `clippers` | por definir |
+| `videos.clip.deleted` | `videos` | `media` (borra ficheros), `interactions`, `clippers` | `clip_id`, `owner_id`, `title` |
 | `media.processing.started` | `media` | registro operativo | por definir |
 | `media.processing.completed` | `media` | `videos` (marca listo), `notifications` (Discord), registro operativo | por definir |
 | `media.processing.failed` | `media` | `videos` (marca fallido), registro operativo | por definir |

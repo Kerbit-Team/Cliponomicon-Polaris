@@ -1,13 +1,10 @@
-from contextlib import contextmanager
-
 import pytest
 from jose import jwt
 
-from app.modules.accounts.entrypoints import backoffice as accounts_backoffice
 from app.modules.accounts.infrastructure.jwt_service import JwtService
 from app.modules.accounts.infrastructure.models import UserModel
 from app.modules.accounts.infrastructure.mappers import user_model_to_domain
-from app.modules.accounts.wiring import open_accounts_services, resolve_user_from_access_token
+from app.modules.accounts.wiring import resolve_user_from_access_token
 from config.settings import JWT_ALGORITHM, settings
 
 
@@ -50,23 +47,3 @@ def test_bad_tokens_get_no_identity(session_factory, owner, kind) -> None:
     }
 
     assert resolve_user_from_access_token(tokens[kind], session_factory) is None
-
-
-@pytest.mark.db
-def test_status_view_reads_the_database(session_factory, owner, monkeypatch) -> None:
-    monkeypatch.setattr(
-        accounts_backoffice,
-        "_open_accounts_services",
-        contextmanager(lambda: (yield from _services(session_factory))),
-    )
-
-    view = accounts_backoffice.InstanceStatus()
-
-    assert view.total_users == 1
-    assert view.active_users == 1
-    assert view.has_super_admin is False
-
-
-def _services(session_factory):
-    with open_accounts_services(session_factory) as services:
-        yield services

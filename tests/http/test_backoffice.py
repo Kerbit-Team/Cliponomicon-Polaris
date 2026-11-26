@@ -1,11 +1,9 @@
-from contextlib import contextmanager
 from types import SimpleNamespace
 
 import pytest
 
 from app.modules.accounts.application.login import LoginUser
 from app.modules.accounts.domain.user import UserRole
-from app.modules.accounts.entrypoints import backoffice as accounts_backoffice
 from app.modules.accounts.entrypoints.backoffice_auth import SESSION_COOKIE
 from app.modules.accounts.wiring import get_login_user
 from config.settings import APP_VERSION
@@ -19,7 +17,7 @@ def view_state(response) -> dict:
 
 
 @pytest.fixture
-def backoffice(app, client, user_factory, monkeypatch):
+def backoffice(app, client, user_factory, quiet_status_panel):
     """Users by role; the session cookie holds 'token-<username>'."""
     users = FakeUserRepository(
         [
@@ -36,11 +34,7 @@ def backoffice(app, client, user_factory, monkeypatch):
 
     app.state.backoffice_user_resolver = resolve
 
-    @contextmanager
-    def fake_services():
-        yield SimpleNamespace(user_repository=users)
-
-    monkeypatch.setattr(accounts_backoffice, "_open_accounts_services", fake_services)
+    quiet_status_panel.users = users
 
     def sync(route: str, action: str = "", *, as_user: str | None = None, state: dict | None = None):
         client.cookies.clear()
@@ -73,7 +67,8 @@ def test_status_view_shows_accounts_overview_to_admins(backoffice, as_user) -> N
 
     assert response.status_code == 200
     assert "Estado de la instancia" in response.text
-    assert view_state(response) == {
+    state = view_state(response)
+    assert {key: state[key] for key in ("version", "hasSuperAdmin", "totalUsers", "activeUsers")} == {
         "version": APP_VERSION,
         "hasSuperAdmin": True,
         "totalUsers": 4,

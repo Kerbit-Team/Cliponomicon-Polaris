@@ -447,6 +447,8 @@ async def upload_video(
             )
             try:
                 video_repository.delete(video.id)
+                video.announce_deleted()
+                unit_of_work.track(video)
                 unit_of_work.commit()
                 video_storage.delete_video_files(video.id)
             except Exception:

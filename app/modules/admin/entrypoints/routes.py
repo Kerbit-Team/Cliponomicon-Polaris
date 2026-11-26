@@ -17,11 +17,9 @@ from app.modules.admin.entrypoints.schemas import (
     AdminWorkerEventResponse,
 )
 from app.modules.admin.infrastructure.events import AdminEventRecorder
-from app.modules.admin.infrastructure.queue import AdminQueueInspector
 from app.modules.admin.infrastructure.read_model import AdminReadModel
 from app.modules.admin.wiring import (
     get_admin_event_recorder,
-    get_admin_queue_inspector,
     get_admin_read_model,
 )
 from app.modules.accounts.wiring import require_admin, require_super_admin
@@ -40,19 +38,31 @@ from app.modules.media.domain.ports import MediaProcessingRepository, VideoProce
 from app.modules.media.domain.media import VideoProcessingStatus
 from app.modules.videos.wiring import get_delete_video
 from app.modules.media.wiring import (
+    get_clear_failed_jobs,
+    get_delete_queue_job,
+    get_list_queue_jobs,
+    get_requeue_queue_job,
     get_media_processing_repository,
     get_video_processing_queue,
     get_video_storage,
 )
 from app.modules.media.public import (
+    ClearFailedJobs,
+    DeleteQueueJob,
+    ListQueueJobs,
+    QueueJob,
+    QueueJobNotFoundError,
+    QueueOperationError,
+    QueuePermissionError,
+    RequeueQueueJob,
     RetryProcessingError,
     RetryVideoNotFoundError,
     RetryVideoProcessing,
 )
 from app.shared.domain.actor import Actor
-from app.shared.domain.audit import NullAuditLog
+from app.shared.domain.audit import AuditFilters, AuditTrail, NullAuditLog
 from app.shared.domain.unit_of_work import UnitOfWork
-from app.shared.wiring import get_unit_of_work
+from app.shared.wiring import get_audit_trail, get_unit_of_work
 from config.settings import settings
 
 
@@ -326,102 +336,68 @@ def admin_worker_logs(
     return read_model.raw_logs(limit=limit, offset=offset)
 
 
+def _queue_job_response(job: QueueJob) -> AdminQueueJobResponse:
+    return AdminQueueJobResponse(
+        id=job.id, video_id=job.video_id, status=job.status, attempts=job.attempts, enqueued_at=job.enqueued_at
+    )
+
+
+def _queue_actor(user: User) -> Actor:
+    return Actor(id=user.id, role=user.role, name=user.username)
+
+
+_QUEUE_ERROR_STATUS = {
+    QueuePermissionError: status.HTTP_403_FORBIDDEN,
+    QueueJobNotFoundError: status.HTTP_404_NOT_FOUND,
+}
+
+
+def _queue_http_error(error: QueueOperationError) -> HTTPException:
+    return HTTPException(status_code=_QUEUE_ERROR_STATUS.get(type(error), status.HTTP_400_BAD_REQUEST), detail=str(error))
+
+
 @router.get("/queue/jobs", response_model=list[AdminQueueJobResponse])
 def admin_queue_jobs(
     _current_user: User = Depends(require_admin),
-    queue_inspector: AdminQueueInspector = Depends(get_admin_queue_inspector),
+    list_queue_jobs: ListQueueJobs = Depends(get_list_queue_jobs),
 ) -> list[AdminQueueJobResponse]:
-    return queue_inspector.jobs()
+    return [_queue_job_response(job) for job in list_queue_jobs.execute()]
 
 
 @router.post("/queue/jobs/{job_id}/requeue", response_model=AdminQueueJobResponse)
 def admin_requeue_job(
     job_id: str,
     current_user: User = Depends(require_super_admin),
-    queue_inspector: AdminQueueInspector = Depends(get_admin_queue_inspector),
-    event_recorder: AdminEventRecorder = Depends(get_admin_event_recorder),
+    requeue_queue_job: RequeueQueueJob = Depends(get_requeue_queue_job),
 ) -> AdminQueueJobResponse:
-    job = queue_inspector.requeue_job(job_id)
-    if job is None:
-        event_recorder.audit(
-            actor=current_user,
-            action="queue.job.requeue",
-            entity_type="queue_job",
-            entity_id=job_id,
-            result="failed",
-            metadata={"reason": "not_found_or_unqueueable"},
-        )
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Job not found or cannot be requeued",
-        )
-
-    event_recorder.audit(
-        actor=current_user,
-        action="queue.job.requeue",
-        entity_type="queue_job",
-        entity_id=job_id,
-        result="success",
-        metadata={"video_id": job.video_id},
-    )
-    event_recorder.worker_event(
-        event_type="queue.job.requeued",
-        level="info",
-        message=f"Queue job requeued by {current_user.username}",
-        video_id=UUID(job.video_id) if job.video_id != "-" else None,
-        job_id=job_id,
-        metadata={"actor_user_id": str(current_user.id)},
-    )
-    return job
+    try:
+        return _queue_job_response(requeue_queue_job.execute(job_id, _queue_actor(current_user)))
+    except QueueOperationError as error:
+        raise _queue_http_error(error) from None
 
 
 @router.delete("/queue/jobs/{job_id}", status_code=status.HTTP_204_NO_CONTENT)
 def admin_delete_job(
     job_id: str,
     current_user: User = Depends(require_super_admin),
-    queue_inspector: AdminQueueInspector = Depends(get_admin_queue_inspector),
-    event_recorder: AdminEventRecorder = Depends(get_admin_event_recorder),
+    delete_queue_job: DeleteQueueJob = Depends(get_delete_queue_job),
 ) -> Response:
-    deleted = queue_inspector.delete_job(job_id)
-    if not deleted:
-        event_recorder.audit(
-            actor=current_user,
-            action="queue.job.delete",
-            entity_type="queue_job",
-            entity_id=job_id,
-            result="failed",
-            metadata={"reason": "not_found"},
-        )
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Job not found",
-        )
-
-    event_recorder.audit(
-        actor=current_user,
-        action="queue.job.delete",
-        entity_type="queue_job",
-        entity_id=job_id,
-        result="success",
-    )
+    try:
+        delete_queue_job.execute(job_id, _queue_actor(current_user))
+    except QueueOperationError as error:
+        raise _queue_http_error(error) from None
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.delete("/queue/failed-jobs", status_code=status.HTTP_204_NO_CONTENT)
 def admin_clear_failed_jobs(
     current_user: User = Depends(require_super_admin),
-    queue_inspector: AdminQueueInspector = Depends(get_admin_queue_inspector),
-    event_recorder: AdminEventRecorder = Depends(get_admin_event_recorder),
+    clear_failed_jobs: ClearFailedJobs = Depends(get_clear_failed_jobs),
 ) -> Response:
-    deleted = queue_inspector.clear_failed_jobs()
-    event_recorder.audit(
-        actor=current_user,
-        action="queue.failed_jobs.clear",
-        entity_type="queue",
-        entity_id="failed_jobs",
-        result="success",
-        metadata={"deleted_jobs": deleted},
-    )
+    try:
+        clear_failed_jobs.execute(_queue_actor(current_user))
+    except QueueOperationError as error:
+        raise _queue_http_error(error) from None
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -581,6 +557,17 @@ def admin_audit(
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     _current_user: User = Depends(require_admin),
-    read_model: AdminReadModel = Depends(get_admin_read_model),
+    audit_trail: AuditTrail = Depends(get_audit_trail),
 ) -> list[AdminAuditEntryResponse]:
-    return read_model.audit_entries(limit=limit, offset=offset)
+    page = audit_trail.list(AuditFilters(), limit=limit, offset=offset)
+    return [
+        AdminAuditEntryResponse(
+            id=record.id,
+            actor_username=record.actor_name,
+            action=record.action,
+            entity=f"{record.entity_type}:{record.entity_id}",
+            result=record.result,
+            created_at=record.created_at,
+        )
+        for record in page.items
+    ]

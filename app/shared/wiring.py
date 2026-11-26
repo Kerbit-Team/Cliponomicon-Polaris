@@ -1,13 +1,18 @@
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
 from app.shared.domain.actor import Actor, Role, has_role_at_least
 from app.shared.domain.unit_of_work import UnitOfWork
-from app.shared.infrastructure.db.session import get_db
+from app.shared.infrastructure.db.session import SessionLocal, get_db
 from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
-from app.shared.domain.audit import AuditLog
-from app.shared.infrastructure.audit import SqlAlchemyAuditLog
+from app.shared.domain.audit import AuditLog, AuditTrail
+from app.shared.domain.locks import DistributedLock
+from app.shared.domain.messaging import EventBus
+from app.shared.infrastructure.audit import SqlAlchemyAuditLog, SqlAlchemyAuditTrail
 from app.shared.infrastructure.idempotency import IdempotencyRepository
 
 
@@ -20,6 +25,58 @@ def get_idempotency_repository(
 def get_audit_log(db: Session = Depends(get_db)) -> AuditLog:
     # Same request session as the unit of work: the entry is saved with the change it describes.
     return SqlAlchemyAuditLog(db)
+
+
+def get_audit_trail(db: Session = Depends(get_db)) -> AuditTrail:
+    return SqlAlchemyAuditTrail(db)
+
+
+@contextmanager
+def open_audit_trail(session_factory: Callable[[], Session] | None = None) -> Iterator[AuditTrail]:
+    """The audit reader on a session of its own, for the backoffice (screens run outside ``Depends``)."""
+    with (session_factory or SessionLocal)() as session:
+        yield SqlAlchemyAuditTrail(session)
+
+
+_event_bus: EventBus | None = None
+
+
+def get_event_bus() -> EventBus:
+    """The process-wide bus (one NATS connection per process, opened on first use)."""
+    global _event_bus
+    if _event_bus is None:
+        from app.shared.infrastructure.messaging.jetstream import JetStreamEventBus
+        from config.settings import settings
+
+        _event_bus = JetStreamEventBus(settings.nats_url)
+    return _event_bus
+
+
+class UnsupportedDatabaseError(RuntimeError):
+    pass
+
+
+def get_distributed_lock(database_url: str | None = None) -> DistributedLock:
+    """The lock adapter for the database engine in ``DATABASE_URL``.
+
+    Why it exists:
+        ``GET_LOCK`` only exists in MySQL and MariaDB. PostgreSQL will get its
+        own adapter (B-096); until then, and for SQLite, this fails loudly
+        instead of running two active instances by mistake.
+
+    Raises:
+        UnsupportedDatabaseError: the engine has no lock adapter yet.
+    """
+    from sqlalchemy.engine import make_url
+
+    from app.shared.infrastructure.locks.mysql import MySqlDistributedLock
+    from config.settings import settings
+
+    url = database_url or settings.database_url
+    backend = make_url(url).get_backend_name()
+    if backend in ("mysql", "mariadb"):
+        return MySqlDistributedLock(url)
+    raise UnsupportedDatabaseError(f"No distributed lock for the '{backend}' database yet (B-096)")
 
 
 def get_unit_of_work(db: Session = Depends(get_db)) -> UnitOfWork:

@@ -269,6 +269,7 @@ Variables principales:
 | `VIDEO_STORAGE_PATH` | Carpeta/volumen donde se guardan originales, variantes y miniaturas. |
 | `MAX_BULK_VIDEO_UPLOADS` | Numero maximo de videos en subida bulk. Por defecto `5`. |
 | `REDIS_URL` | URL de Redis usada por API y worker. |
+| `NATS_URL` | URL de NATS JetStream (bus de eventos y cola de trabajos). Por defecto `nats://nats:4222`. |
 
 Ejemplo minimo:
 
@@ -297,6 +298,7 @@ ENCRYPTION_KEY=change-me-in-real-env
 VIDEO_STORAGE_PATH=/app/storage/videos
 
 REDIS_URL=redis://redis:6379/0
+NATS_URL=nats://nats:4222
 ```
 
 ## Base de Datos y Migraciones
@@ -352,6 +354,7 @@ Fuera de Docker es lo mismo con `python -m app ...` desde la raíz del repositor
 | `app generate-key` | Imprime una llave aleatoria para `SECRET_KEY` o `ENCRYPTION_KEY`. |
 | `app create-superuser` | Crea el primer `super_admin` de la instancia. |
 | `app reset-password <usuario>` | Pone una contraseña nueva a un usuario local. |
+| `app worker relay` | Publica en NATS los eventos pendientes del outbox. Se queda en marcha hasta SIGTERM o Ctrl+C; si hay varios, solo uno publica. |
 
 Todas terminan con código 0 si van bien y 1 si hay un error (el mensaje sale por la salida de errores).
 
@@ -477,6 +480,7 @@ Ajustes disponibles:
 | Procesado | Tiempo máximo por trabajo, segundos (60–14400) | 900 | `VIDEO_PROCESSING_JOB_TIMEOUT_SECONDS` |
 | Interacciones | Máximo de reacciones por usuario (1–20) | 2 | `MAX_VIDEO_REACTIONS_PER_USER` |
 | Aviso en Discord | Activado; webhook 🔒; URL pública de los clips | no; vacío; vacío | `DISCORD_WEBHOOK_ENABLED`, `DISCORD_WEBHOOK_URL`, `PUBLIC_CLIP_BASE_URL` |
+| Mensajería | Revisión del outbox, segundos (1–60); días que se guardan los mensajes publicados y los ya procesados (0: nunca se borran); días de los eventos en NATS; tamaño máximo de eventos y de la cola de trabajos en NATS, MB | 5; 7 y 14; 7; 1024 y 1024 | nuevo |
 | Steam y SteamGridDB | Clave de Steam 🔒; URL de Steam; clave de SteamGridDB 🔒; URL de SteamGridDB | vacío; URL oficial; vacío; URL oficial | `STEAM_WEB_API_KEY`, `STEAM_WEB_API_BASE_URL`, `STEAMGRIDDB_API_KEY`, `STEAMGRIDDB_API_BASE_URL` |
 
 Notas:
@@ -807,11 +811,12 @@ python -m pip install -r requirements/dev.txt
 cp .env.example .env
 ```
 
-Necesitas MySQL, Redis y FFmpeg accesibles desde tu maquina. Ajusta:
+Necesitas MySQL, Redis, NATS (con JetStream) y FFmpeg accesibles desde tu maquina. Ajusta:
 
 ```env
 DATABASE_URL=mysql+pymysql://...
 REDIS_URL=redis://localhost:6379/0
+NATS_URL=nats://localhost:4222
 VIDEO_STORAGE_PATH=./storage/videos
 ```
 
@@ -873,6 +878,20 @@ pytest -m integration tests/integration/test_video_processing_queue.py
 ```
 
 Si `REDIS_INTEGRATION_URL` no esta configurada, el test se salta.
+
+Test de integracion del candado distribuido (MySQL o MariaDB), opt-in:
+
+```bash
+set MYSQL_INTEGRATION_URL=mysql+pymysql://usuario:clave@localhost:3306/polaris
+pytest -m integration tests/integration/test_mysql_distributed_lock.py
+```
+
+Test de integracion del bus de eventos (NATS JetStream), opt-in:
+
+```bash
+set NATS_INTEGRATION_URL=nats://localhost:4222
+pytest -m integration tests/integration/test_nats_event_bus.py
+```
 
 ## CI/CD
 

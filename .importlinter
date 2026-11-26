@@ -54,7 +54,6 @@ allowed_importers =
     app.bootstrap
 # Excepciones actuales (B-086). Esta lista solo puede reducirse.
 ignore_imports =
-    app.workers.video_processing -> app.modules.admin.infrastructure.events
 
 [importlinter:contract:boundary-catalog]
 name = catalog: desde fuera solo se usa su public.py
@@ -237,7 +236,6 @@ layers =
     (domain)
 # Excepciones actuales (B-086). Esta lista solo puede reducirse.
 ignore_imports =
-    app.modules.admin.infrastructure.queue -> app.modules.admin.entrypoints.schemas
     app.modules.admin.infrastructure.read_model -> app.modules.admin.entrypoints.schemas
 
 [importlinter:contract:entrypoints-via-wiring]
@@ -252,7 +250,6 @@ allow_indirect_imports = True
 ignore_imports =
     app.modules.accounts.entrypoints.auth_routes -> app.modules.accounts.infrastructure.jwt_service
     app.modules.admin.entrypoints.routes -> app.modules.admin.infrastructure.events
-    app.modules.admin.entrypoints.routes -> app.modules.admin.infrastructure.queue
     app.modules.admin.entrypoints.routes -> app.modules.admin.infrastructure.read_model
 
 [importlinter:contract:domain-pure]

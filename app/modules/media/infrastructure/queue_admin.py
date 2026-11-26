@@ -2,7 +2,7 @@ from datetime import datetime
 from uuid import UUID
 
 from redis import Redis
-from rq import Queue
+from rq import Queue, Retry, Worker
 
 try:
     from rq.job import Job
@@ -12,66 +12,34 @@ except ImportError:  # pragma: no cover - depends on RQ version
     FailedJobRegistry = None
     StartedJobRegistry = None
 
-from app.modules.admin.entrypoints.schemas import AdminQueueJobResponse
+from app.modules.media.domain.operations import ProcessingQueueAdmin, QueueJob, QueueSummary
 from app.modules.media.public import ProcessingSettings
 from app.modules.settings.public import read_settings
 from config.settings import VIDEO_PROCESSING_QUEUE_NAME, settings
 
 
-class AdminQueueInspector:
-    def summary(self) -> dict:
-        raise NotImplementedError
+class RqProcessingQueueAdmin(ProcessingQueueAdmin):
+    """The RQ queue of the worker."""
 
-    def jobs(self) -> list[AdminQueueJobResponse]:
-        raise NotImplementedError
-
-    def delete_job(self, job_id: str) -> bool:
-        raise NotImplementedError
-
-    def requeue_job(self, job_id: str) -> AdminQueueJobResponse | None:
-        raise NotImplementedError
-
-    def clear_failed_jobs(self) -> int:
-        raise NotImplementedError
-
-
-class RqAdminQueueInspector(AdminQueueInspector):
     def __init__(self, redis_url: str | None = None, queue_name: str | None = None) -> None:
         self.connection = Redis.from_url(redis_url or settings.redis_url)
         self.queue = Queue(queue_name or VIDEO_PROCESSING_QUEUE_NAME, connection=self.connection)
 
-    def summary(self) -> dict:
+    def summary(self) -> QueueSummary:
         try:
             self.connection.ping()
-            queued_jobs = len(self.queue)
-            active_jobs = self._registry_count(StartedJobRegistry)
-            failed_jobs = self._registry_count(FailedJobRegistry)
+            return QueueSummary(
+                reachable=True,
+                detail="Healthy",
+                queued=len(self.queue),
+                started=self._registry_count(StartedJobRegistry),
+                failed=self._registry_count(FailedJobRegistry),
+                workers=Worker.count(connection=self.connection, queue=self.queue),
+            )
         except Exception as error:
-            return {
-                "redis_status": "down",
-                "redis_detail": type(error).__name__,
-                "worker_status": "warning",
-                "worker_detail": "Queue unavailable",
-                "queued_jobs": 0,
-                "active_jobs": 0,
-                "failed_jobs": 0,
-            }
+            return QueueSummary(reachable=False, detail=type(error).__name__)
 
-        worker_status = "ok" if active_jobs or queued_jobs or failed_jobs == 0 else "warning"
-        worker_detail = (
-            f"{queued_jobs} queued, {active_jobs} active, {failed_jobs} failed"
-        )
-        return {
-            "redis_status": "ok",
-            "redis_detail": "Healthy",
-            "worker_status": worker_status,
-            "worker_detail": worker_detail,
-            "queued_jobs": queued_jobs,
-            "active_jobs": active_jobs,
-            "failed_jobs": failed_jobs,
-        }
-
-    def jobs(self) -> list[AdminQueueJobResponse]:
+    def jobs(self) -> list[QueueJob]:
         try:
             queued = [self._job_response(job, "queued") for job in self.queue.jobs]
             started = self._registry_jobs(StartedJobRegistry, "started")
@@ -91,7 +59,7 @@ class RqAdminQueueInspector(AdminQueueInspector):
         job.delete()
         return True
 
-    def requeue_job(self, job_id: str) -> AdminQueueJobResponse | None:
+    def requeue_job(self, job_id: str) -> QueueJob | None:
         if Job is None:
             return None
         try:
@@ -103,14 +71,17 @@ class RqAdminQueueInspector(AdminQueueInspector):
         if video_id == "-":
             return None
 
+        # Retries come from the settings, as in RqVideoProcessingQueue. ``job.retry`` is RQ's method,
+        # not the job's retry policy: passing it made every requeue fail after deleting the job.
+        processing = read_settings(ProcessingSettings)
         try:
             job.delete()
             queued_job = self.queue.enqueue(
                 "app.workers.video_processing.process_video_job",
                 video_id,
                 job_id=job_id,
-                retry=getattr(job, "retry", None),
-                job_timeout=read_settings(ProcessingSettings).job_timeout_seconds,
+                retry=Retry(max=processing.max_retries) if processing.max_retries else None,
+                job_timeout=processing.job_timeout_seconds,
             )
         except Exception:
             return None
@@ -132,7 +103,7 @@ class RqAdminQueueInspector(AdminQueueInspector):
             return 0
         return len(registry_class(self.queue.name, connection=self.connection))
 
-    def _registry_jobs(self, registry_class, status: str) -> list[AdminQueueJobResponse]:
+    def _registry_jobs(self, registry_class, status: str) -> list[QueueJob]:
         if registry_class is None or Job is None:
             return []
         registry = registry_class(self.queue.name, connection=self.connection)
@@ -147,11 +118,11 @@ class RqAdminQueueInspector(AdminQueueInspector):
                 jobs.append(response)
         return jobs
 
-    def _job_response(self, job, status: str) -> AdminQueueJobResponse | None:
+    def _job_response(self, job, status: str) -> QueueJob | None:
         if job is None:
             return None
-        return AdminQueueJobResponse(
-            id=job.id,
+        return QueueJob(
+            id=str(job.id),
             video_id=self._video_id(job),
             status=status,
             attempts=self._attempts(job),

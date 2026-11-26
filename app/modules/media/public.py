@@ -9,10 +9,41 @@ from app.modules.media.application.retry_processing import (  # noqa: F401 (publ
     RetryVideoProcessing,
     VideoAlreadyProcessedError,
 )
+from app.modules.media.application.queue_operations import (  # noqa: F401 (public: operate the queue, read worker events)
+    ClearFailedJobs,
+    DeleteQueueJob,
+    GetQueueSummary,
+    GetWorkerEvent,
+    ListQueueJobs,
+    ListWorkerEvents,
+    QueueJobNotFoundError,
+    QueueOperationError,
+    QueuePermissionError,
+    RequeueQueueJob,
+    WorkerEventNotFoundError,
+)
 from app.modules.media.domain.media import VideoProcessingStatus  # noqa: F401 (public: clip processing states)
+from app.modules.media.domain.operations import (  # noqa: F401 (public: queue and worker-event data)
+    QUEUE_JOB_STATUSES,
+    NewWorkerEvent,
+    QueueJob,
+    QueueSummary,
+    WorkerEvent,
+    WorkerEventFilters,
+    WorkerEventLog,
+    WorkerEventPage,
+)
 from app.modules.settings.public import Field, SecretStr, SettingsSection
 
 MB = 1024 * 1024
+
+
+def record_worker_event(event: "NewWorkerEvent") -> None:
+    """Save a worker event on its own session; errors are logged, never raised (for the worker)."""
+    from app.modules.media.infrastructure.worker_events import record_worker_event_safely
+    from app.shared.infrastructure.db.session import SessionLocal
+
+    record_worker_event_safely(event, SessionLocal)
 
 
 class UploadSettings(SettingsSection):

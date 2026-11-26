@@ -9,8 +9,11 @@ from app.bootstrap.backoffice.mount import mount_backoffice
 from app.bootstrap.cors import SettingsCORSMiddleware
 from app.modules.accounts.public import CorsSettings
 from app.modules.settings.public import read_settings
+from app.bootstrap.messaging import signal_relay
 from app.bootstrap.settings_sections import register_settings_sections
 from app.modules.admin.entrypoints.routes import router as admin_router
+from app.shared.infrastructure.messaging.context import close_actor_slot, open_actor_slot
+from app.shared.infrastructure.messaging.outbox import set_outbox_notifier
 from app.shared.wiring import get_current_actor, get_optional_current_actor
 from app.modules.accounts.entrypoints.auth_routes import router as auth_router
 from app.modules.steam.entrypoints.routes import router as steam_router
@@ -97,6 +100,7 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
 def create_app() -> FastAPI:
     configure_logging()
     register_settings_sections()
+    set_outbox_notifier(signal_relay)
     app = FastAPI(
         lifespan=_lifespan,
         title=APP_NAME,
@@ -137,6 +141,7 @@ def create_app() -> FastAPI:
         user_id_token = set_user_id("-")
         username_token = set_username("-")
         user_role_token = set_user_role("-")
+        actor_slot_token = open_actor_slot()
         started_at = perf_counter()
 
         try:
@@ -156,6 +161,7 @@ def create_app() -> FastAPI:
             reset_user_agent(user_agent_token)
             reset_client_ip(client_ip_token)
             reset_request_id(request_id_token)
+            close_actor_slot(actor_slot_token)
             raise
 
         duration_ms = (perf_counter() - started_at) * 1000
@@ -183,6 +189,7 @@ def create_app() -> FastAPI:
         reset_user_agent(user_agent_token)
         reset_client_ip(client_ip_token)
         reset_request_id(request_id_token)
+        close_actor_slot(actor_slot_token)
         return response
 
     @app.get("/health")
