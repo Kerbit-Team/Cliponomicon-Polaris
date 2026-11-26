@@ -8,13 +8,8 @@ from app.modules.videos.infrastructure.repository import SqlAlchemyVideoReposito
 from app.shared.domain.actor import Actor, Role
 from app.shared.domain.events import DomainEvent, RecordsEvents
 from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
-from app.shared.infrastructure.logging import request_id_context
-from app.shared.infrastructure.messaging.context import (
-    close_actor_slot,
-    handling_message,
-    open_actor_slot,
-    remember_actor,
-)
+from app.shared.infrastructure.logging import close_request_user, open_request_user, request_id_context
+from app.shared.infrastructure.messaging.context import handling_message, remember_actor
 from app.shared.infrastructure.messaging.outbox import OutboxMessageModel
 from app.shared.infrastructure.messaging.processed_messages import (
     ProcessedMessageModel,
@@ -38,12 +33,12 @@ class Thing(RecordsEvents):
 @pytest.mark.db
 def test_an_upload_writes_its_event_to_the_outbox_with_the_request_context(session, read, owner) -> None:
     request_token = request_id_context.set("req-123")
-    slot_token = open_actor_slot()
+    slot_token = open_request_user()
     try:
         remember_actor(owner.id)
         video = _upload(session, UUID(owner.id))
     finally:
-        close_actor_slot(slot_token)
+        close_request_user(slot_token)
         request_id_context.reset(request_token)
 
     [row] = read(select(OutboxMessageModel))

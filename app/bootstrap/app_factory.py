@@ -12,7 +12,6 @@ from app.modules.settings.public import read_settings
 from app.bootstrap.messaging import signal_relay
 from app.bootstrap.settings_sections import register_settings_sections
 from app.modules.admin.entrypoints.routes import router as admin_router
-from app.shared.infrastructure.messaging.context import close_actor_slot, open_actor_slot
 from app.shared.infrastructure.messaging.outbox import set_outbox_notifier
 from app.shared.wiring import get_current_actor, get_optional_current_actor
 from app.modules.accounts.entrypoints.auth_routes import router as auth_router
@@ -36,6 +35,8 @@ from app.shared.infrastructure.logging import (
     reset_client_ip,
     reset_request_id,
     reset_user_agent,
+    close_request_user,
+    open_request_user,
     reset_user_id,
     reset_user_role,
     reset_username,
@@ -134,6 +135,7 @@ def create_app() -> FastAPI:
         initial_auth_status = (
             "token_present" if authorization.lower().startswith("bearer ") else "anonymous"
         )
+        request_user_token = open_request_user()  # before the setters below, so they fill it too
         request_id_token = set_request_id(request_id)
         client_ip_token = set_client_ip(_client_ip(request))
         user_agent_token = set_user_agent(_clean_header_value(request.headers.get("User-Agent")))
@@ -141,7 +143,6 @@ def create_app() -> FastAPI:
         user_id_token = set_user_id("-")
         username_token = set_username("-")
         user_role_token = set_user_role("-")
-        actor_slot_token = open_actor_slot()
         started_at = perf_counter()
 
         try:
@@ -161,7 +162,7 @@ def create_app() -> FastAPI:
             reset_user_agent(user_agent_token)
             reset_client_ip(client_ip_token)
             reset_request_id(request_id_token)
-            close_actor_slot(actor_slot_token)
+            close_request_user(request_user_token)
             raise
 
         duration_ms = (perf_counter() - started_at) * 1000
@@ -189,7 +190,7 @@ def create_app() -> FastAPI:
         reset_user_agent(user_agent_token)
         reset_client_ip(client_ip_token)
         reset_request_id(request_id_token)
-        close_actor_slot(actor_slot_token)
+        close_request_user(request_user_token)
         return response
 
     @app.get("/health")

@@ -40,3 +40,23 @@ def test_audit_trail_filters_pages_and_reads_one(session, session_factory) -> No
     record = trail.get(ids[0])
     assert record.metadata == {"changes": {"role": {"before": "user", "after": "admin"}}}
     assert trail.get("missing") is None
+
+
+@pytest.mark.db
+def test_actions_of_the_same_second_keep_their_order(session, session_factory) -> None:
+    """B-125: the date comes from the code, with microseconds."""
+    from uuid import uuid4
+
+    from app.shared.domain.audit import AuditEntry
+    from app.shared.infrastructure.audit import SqlAlchemyAuditLog
+
+    log = SqlAlchemyAuditLog(session)
+    for action in ("user.create", "user.update", "user.delete"):
+        log.record(
+            AuditEntry(actor_id=uuid4(), actor_name="root", action=action, entity_type="user", entity_id="u-1", metadata=None)
+        )
+    session.commit()
+
+    page = SqlAlchemyAuditTrail(session).list(AuditFilters(), limit=10, offset=0)
+    assert [record.action for record in page.items] == ["user.delete", "user.update", "user.create"]
+    assert page.items[0].created_at.microsecond or page.items[1].created_at.microsecond

@@ -4,6 +4,21 @@ Memoria de continuidad entre sesiones de trabajo. Añadir entradas nuevas arriba
 Aquí va el historial; el trabajo pendiente vive en `.agents/backlog.md`.
 No incluir datos privados (IPs, hostnames, dominios internos, credenciales).
 
+## 2026-11-26: fase 1, paso 1.5d (hallazgos propios)
+
+- Commit `43a6980` con los pasos 1.3c-3 a 1.5c (pedido por el usuario; sin push).
+- B-126: `RequestUser` por petición en `logging.py`; las líneas de log de las rutas llevan ya `user_id` y `username`
+  (comprobado en Docker con «Video uploaded»). Sustituye al hueco del 1.5a; `actorid` lee del mismo sitio.
+- B-125: `DATETIME(6)` en `admin_audit_entries.created_at` y `worker_events.created_at` (migración `c4e8a1f7d2b9`); la fecha
+  la pone el código (`utc_now`). Ojo al desplegar: un proceso con el código viejo que siga vivo tras la migración no puede
+  escribir esas filas (no hay valor por defecto en la base). Se vio al reiniciar el worker: su evento de apagado falló, sin
+  más efecto porque `record_worker_event_safely` atrapa el error. Migrar y reiniciar a la vez.
+- B-112: import quitado en `read_model.py`; en el worker se cambia por `import app.bootstrap.models`. Dos líneas menos en
+  `ignore_imports`. `ruff` ya no da avisos.
+- B-116: extensión del original según el tipo (tabla fija), luego el nombre, luego `.mp4`.
+- Hallazgo B-128: un clip de 1 s falla siempre en la miniatura (se saca en el segundo 1). Para pruebas, usar clips de 3 s o más.
+- 414 tests. Siguiente: 1.6 (orquestador y scheduler), que necesita su plan.
+
 ## 2026-11-26: fase 1, paso 1.5c (relay del outbox)
 
 - `OutboxRelay` en `app/shared/infrastructure/messaging/relay.py`: publica en orden, para al primer fallo, purga cada hora.

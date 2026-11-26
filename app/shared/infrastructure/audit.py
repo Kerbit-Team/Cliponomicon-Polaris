@@ -1,11 +1,12 @@
 from datetime import datetime
 from uuid import uuid4
 
-from sqlalchemy import JSON, DateTime, String, func, select
+from sqlalchemy import JSON, String, func, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from app.shared.domain.audit import AuditEntry, AuditFilters, AuditLog, AuditPage, AuditRecord, AuditTrail
 from app.shared.infrastructure.db.base import Base
+from app.shared.infrastructure.db.types import PreciseDateTime, utc_now
 from app.shared.infrastructure.db.unit_of_work import flush_changes
 
 
@@ -21,9 +22,7 @@ class AuditEntryModel(Base):
     entity_id: Mapped[str] = mapped_column(String(120), nullable=False, index=True)
     result: Mapped[str] = mapped_column(String(20), nullable=False)
     metadata_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime, nullable=False, server_default=func.current_timestamp(), index=True
-    )
+    created_at: Mapped[datetime] = mapped_column(PreciseDateTime, nullable=False, default=utc_now, index=True)
 
 
 class SqlAlchemyAuditLog(AuditLog):

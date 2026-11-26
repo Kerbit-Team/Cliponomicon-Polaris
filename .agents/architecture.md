@@ -221,6 +221,9 @@ sequenceDiagram
   `/users` y `/auth/register` como desde el backoffice. Acciones: `user.create`, `user.update` (con los valores antes y después),
   `user.delete` y `user.password.set` (solo cuando un admin pone la contraseña de otro; nunca se guarda la contraseña).
 - `AdminAuditEntryModel` de `admin` es ahora otro nombre de `AuditEntryModel`, para no tocar el router `admin` ni `migrations/env.py`.
+- Fechas (1.5d, B-125): `created_at` de la auditoría y de `worker_events` es `DATETIME(6)` en MySQL/MariaDB
+  (`PreciseDateTime` de `app/shared/infrastructure/db/types.py`) y lo pone el código con `utc_now()`, sin valor por defecto
+  en la base. Así las acciones del mismo segundo conservan su orden.
 - Más acciones auditadas: `video.processing.retry` y `video.delete` (1.3c-2); `queue.job.requeue`, `queue.job.delete` y
   `queue.failed_jobs.clear` (1.3c-3). Las de cola y reprocesado se auditan también cuando fallan.
 - Lectura (1.3c-4): puerto `AuditTrail` (`list` con filtros y página, `get`) y adaptador `SqlAlchemyAuditTrail` en los mismos
@@ -241,9 +244,11 @@ sequenceDiagram
 - De dónde salen los datos del sobre (`app/shared/infrastructure/messaging/context.py`, decisión 14):
   - `correlationid`: el del mensaje que se está consumiendo (`handling_message`), o el `request_id` de la petición, o uno nuevo;
   - `causationid`: el id del mensaje que se está consumiendo, o nada;
-  - `actorid`: el usuario de la petición. El middleware abre un «hueco» por petición (`open_actor_slot`) y la autenticación
-    (y `backoffice_actor()`) lo rellena con `remember_actor`. Es un objeto compartido porque FastAPI ejecuta las dependencias
-    síncronas en otro hilo con una copia del contexto. Fuera de una petición no hay actor.
+  - `actorid`: el usuario de la petición. Desde el 1.5d sale de `RequestUser` (`app/shared/infrastructure/logging.py`): el
+    middleware abre uno por petición (`open_request_user`) y lo rellenan `set_user_id` y compañía, que llama la autenticación
+    (y `backoffice_actor()` mediante `remember_actor`). Es un objeto compartido porque FastAPI ejecuta las dependencias y
+    rutas síncronas en otro hilo con una copia del contexto; el filtro de logs lee de él lo mismo (B-126). Fuera de una
+    petición no hay actor.
 - Tablas de `shared` (migración `bd3b6d9e417e`):
   - `outbox`: `sequence` (orden de publicación; un número porque las fechas de MySQL no tienen fracciones), `message_id`,
     `module`, `message_type`, `subject`, `envelope` (JSON), `created_at`, `published_at`, `attempts` y `last_error`;
@@ -894,7 +899,7 @@ Por orden de dependencia:
    - **1.5a** ✅ (2026-11-26) Eventos y outbox, sin NATS. Ver «Eventos y outbox».
    - **1.5b** ✅ (2026-11-26) NATS JetStream y puerto `EventBus` (adaptador y doble). Ver «Bus de eventos».
    - **1.5c** ✅ (2026-11-26) Relay con `DistributedLock`, aviso tras el commit, revisión cada 5 s y purga; orden `app worker relay` hasta el 1.7. Ver «Relay del outbox».
-   - **1.5d** Hallazgos propios antes del 1.6: B-126 (usuario en los logs), B-125 (fechas con fracciones), B-112 y B-116.
+   - **1.5d** ✅ (2026-11-26) Hallazgos propios antes del 1.6: B-126 (usuario en los logs), B-125 (fechas con fracciones), B-112 y B-116.
 6. **1.6** Orquestador y scheduler (B-093 y B-066): flujos, pasos, reintentos y muertos.
 7. **1.7** Supervisor (B-088).
 8. **1.8** Procesado de vídeo en el orquestador y retirada de RQ (B-089).

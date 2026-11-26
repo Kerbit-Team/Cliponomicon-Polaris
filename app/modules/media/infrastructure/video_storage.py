@@ -1,3 +1,5 @@
+import mimetypes
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -16,6 +18,24 @@ from app.modules.media.public import UploadSettings
 from app.modules.media.domain.ports import VideoStorage
 from app.modules.media.domain.media import VideoVariantType
 from config.settings import settings
+
+
+# A dot and up to five letters or digits: nothing that could leave the folder or look like a script.
+SAFE_SUFFIX = re.compile(r"\.[a-z0-9]{1,5}")
+# Fixed answers for the usual video types; system mime files must not change them.
+VIDEO_SUFFIXES = {
+    "video/mp4": ".mp4",
+    "video/webm": ".webm",
+    "video/quicktime": ".mov",
+    "video/x-matroska": ".mkv",
+    "video/x-msvideo": ".avi",
+    "video/x-m4v": ".m4v",
+    "video/mpeg": ".mpg",
+    "video/ogg": ".ogv",
+    "video/3gpp": ".3gp",
+}
+# Python's own table only (the module functions also read the system files).
+_BUILTIN_TYPES = mimetypes.MimeTypes()
 
 
 class LocalVideoStorage(VideoStorage):
@@ -140,12 +160,21 @@ class LocalVideoStorage(VideoStorage):
             return None
 
     def _file_suffix(self, original_filename: str, content_type: str | None) -> str:
-        suffix = Path(original_filename).suffix.lower()
-        if suffix in {".mp4", ".webm"}:
-            return suffix
-        if content_type == "video/webm":
-            return ".webm"
+        """Extension of the stored original, so a download keeps a sensible name (B-116).
 
+        Why it exists:
+            The accepted types are configurable, so not every clip is MP4 or
+            WebM. The type (already validated) decides first; a short, plain
+            extension from the file name comes next; MP4 is the last resort.
+        """
+        if content_type:
+            media_type = content_type.split(";")[0].strip().lower()
+            guessed = VIDEO_SUFFIXES.get(media_type) or _BUILTIN_TYPES.guess_extension(media_type)
+            if guessed and SAFE_SUFFIX.fullmatch(guessed):
+                return guessed
+        suffix = Path(original_filename).suffix.lower()
+        if SAFE_SUFFIX.fullmatch(suffix):
+            return suffix
         return ".mp4"
 
     def _first_existing(self, paths) -> Path | None:

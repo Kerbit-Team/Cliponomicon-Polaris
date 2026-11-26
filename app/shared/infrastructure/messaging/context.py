@@ -5,41 +5,20 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from uuid import uuid4
 
-from app.shared.infrastructure.logging import request_id_context
+from app.shared.infrastructure.logging import current_request_user, request_id_context, set_user_id
 
 # Set while a consumer handles a message: what it emits continues that chain.
 correlation_id_context: ContextVar[str | None] = ContextVar("correlation_id", default=None)
 causation_id_context: ContextVar[str | None] = ContextVar("causation_id", default=None)
 
 
-class _ActorSlot:
-    def __init__(self) -> None:
-        self.actor_id: str | None = None
-
-
-# Opened once per HTTP request. It is a shared object, not a plain value: FastAPI
-# runs sync dependencies in other threads with a copy of the context, so a value
-# set there would not reach the route, but a change to this object does.
-_actor_slot_context: ContextVar[_ActorSlot | None] = ContextVar("actor_slot", default=None)
-
-
-def open_actor_slot():
-    """Start a request with no known actor; returns the token for ``close_actor_slot``."""
-    return _actor_slot_context.set(_ActorSlot())
-
-
-def close_actor_slot(token) -> None:
-    _actor_slot_context.reset(token)
-
-
 def remember_actor(actor_id: str) -> None:
-    """Who is acting: messages created from now on in this request carry it as ``actorid``.
+    """Who is acting in this request (backoffice screens): events carry it as ``actorid`` and logs as ``user_id``.
 
-    Outside a request (a command, the worker) there is no slot and nothing is noted.
+    Outside a request (a command, the worker) nothing is noted.
     """
-    slot = _actor_slot_context.get()
-    if slot is not None:
-        slot.actor_id = actor_id
+    if current_request_user() is not None:
+        set_user_id(actor_id)
 
 
 def current_correlation_id() -> str:
@@ -62,8 +41,10 @@ def current_causation_id() -> str | None:
 
 
 def current_actor_id() -> str | None:
-    slot = _actor_slot_context.get()
-    return slot.actor_id if slot is not None else None
+    """The user of the current request; None outside one, or before anyone authenticated."""
+    request_user = current_request_user()
+    user_id = request_user.user_id if request_user is not None else None
+    return user_id if user_id and user_id != "-" else None
 
 
 @contextmanager

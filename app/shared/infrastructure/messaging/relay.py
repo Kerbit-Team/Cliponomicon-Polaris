@@ -4,7 +4,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.shared.domain.events import Envelope
 from app.shared.domain.locks import DistributedLock, LockHandle
 from app.shared.domain.messaging import EventBus, StreamLimits
+from app.shared.infrastructure.db.types import utc_now
 from app.shared.infrastructure.logging import get_logger, request_id_context
 from app.shared.infrastructure.messaging.outbox import OUTBOX_SIGNAL, OutboxMessageModel
 from app.shared.infrastructure.messaging.processed_messages import ProcessedMessageModel
@@ -32,11 +33,6 @@ class RelayConfig:
     outbox_retention_days: int = 7  # 0: published rows are never deleted
     processed_retention_days: int = 14  # 0: never deleted
     limits: StreamLimits = field(default_factory=StreamLimits)
-
-
-def _utc_now() -> datetime:
-    # Naive UTC, like the DATETIME columns.
-    return datetime.now(UTC).replace(tzinfo=None)
 
 
 class OutboxRelay:
@@ -62,7 +58,7 @@ class OutboxRelay:
         batch_size: int = BATCH_SIZE,
         purge_every_seconds: float = PURGE_EVERY_SECONDS,
         clock: Callable[[], float] = time.monotonic,
-        now: Callable[[], datetime] = _utc_now,
+        now: Callable[[], datetime] = utc_now,
     ) -> None:
         self.session_factory = session_factory
         self.bus = bus

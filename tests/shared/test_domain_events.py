@@ -60,25 +60,33 @@ def test_entities_hand_their_events_once_and_keep_them_out_of_equality() -> None
 
 
 @pytest.mark.unit
-def test_the_actor_set_by_a_dependency_in_another_thread_reaches_the_route() -> None:
+def test_the_user_set_by_a_dependency_in_another_thread_reaches_the_route() -> None:
+    """B-126 and ``actorid``: FastAPI runs a sync dependency in a thread, with a copy of the context."""
     import contextvars
+    import logging
     from concurrent.futures import ThreadPoolExecutor
 
-    from app.shared.infrastructure.messaging.context import (
-        close_actor_slot,
-        current_actor_id,
-        open_actor_slot,
-        remember_actor,
+    from app.shared.infrastructure.logging import (
+        RequestContextFilter,
+        close_request_user,
+        open_request_user,
+        set_user_id,
+        set_username,
     )
+    from app.shared.infrastructure.messaging.context import current_actor_id
 
-    token = open_actor_slot()
+    def authenticate() -> None:
+        set_user_id("user-7")
+        set_username("ana")
+
+    token = open_request_user()
     try:
-        # FastAPI runs a sync dependency like this: in a thread, with a copy of the context.
         with ThreadPoolExecutor(1) as pool:
-            pool.submit(
-                contextvars.copy_context().run, remember_actor, "user-7"
-            ).result()
+            pool.submit(contextvars.copy_context().run, authenticate).result()
+        record = logging.LogRecord("route", logging.INFO, __file__, 1, "Video uploaded", None, None)
+        RequestContextFilter().filter(record)
+        assert (record.user_id, record.username) == ("user-7", "ana")
         assert current_actor_id() == "user-7"
     finally:
-        close_actor_slot(token)
+        close_request_user(token)
     assert current_actor_id() is None

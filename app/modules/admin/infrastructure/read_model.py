@@ -27,7 +27,6 @@ from app.modules.videos.infrastructure.models import (
     VideoModel,
     VideoTagAssignmentModel,
 )
-from app.modules.media.infrastructure.models import VideoProcessingErrorModel
 
 ADMIN_VIDEO_SORT_COLUMNS = {
     "created_at": VideoModel.created_at,

@@ -2,7 +2,7 @@ from collections.abc import Callable
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import JSON, DateTime, String, Text, func, select
+from sqlalchemy import JSON, String, Text, func, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from app.modules.media.domain.operations import (
@@ -13,6 +13,7 @@ from app.modules.media.domain.operations import (
     WorkerEventPage,
 )
 from app.shared.infrastructure.db.base import Base
+from app.shared.infrastructure.db.types import PreciseDateTime, utc_now
 from app.shared.infrastructure.db.unit_of_work import flush_changes
 from app.shared.infrastructure.logging import get_logger
 
@@ -31,9 +32,7 @@ class WorkerEventModel(Base):
     job_id: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
     worker_name: Mapped[str] = mapped_column(String(120), nullable=False)
     metadata_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime, nullable=False, server_default=func.current_timestamp(), index=True
-    )
+    created_at: Mapped[datetime] = mapped_column(PreciseDateTime, nullable=False, default=utc_now, index=True)
 
 
 def _model(event: NewWorkerEvent) -> WorkerEventModel:

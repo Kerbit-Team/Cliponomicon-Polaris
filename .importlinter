@@ -39,7 +39,6 @@ ignore_imports =
     app.modules.admin.infrastructure.events -> app.modules.accounts.domain.user
     app.modules.admin.infrastructure.read_model -> app.modules.accounts.infrastructure.models
     app.modules.videos.infrastructure.models -> app.modules.accounts.infrastructure.models
-    app.workers.video_processing -> app.modules.accounts.infrastructure.models
 
 [importlinter:contract:boundary-admin]
 name = admin: desde fuera solo se usa su public.py
@@ -120,7 +119,6 @@ ignore_imports =
     app.modules.admin.entrypoints.routes -> app.modules.media.wiring
     app.modules.admin.entrypoints.schemas -> app.modules.media.domain.media
     app.modules.admin.infrastructure.read_model -> app.modules.media.domain.media
-    app.modules.admin.infrastructure.read_model -> app.modules.media.infrastructure.models
     app.modules.videos.application.delete_video -> app.modules.media.domain.ports
     app.modules.videos.application.upload_video -> app.modules.media.domain.ports
     app.modules.videos.domain.video -> app.modules.media.domain.media

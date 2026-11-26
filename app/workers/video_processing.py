@@ -9,7 +9,7 @@ from app.modules.media.domain.ports import MediaProcessingRepository, VideoProce
 from app.modules.media.domain.media import VideoProcessingStatus
 from app.modules.media.infrastructure.queue import RqVideoProcessingQueue
 from app.modules.media.infrastructure.repository import SqlAlchemyMediaProcessingRepository
-from app.modules.accounts.infrastructure.models import UserModel
+import app.bootstrap.models  # noqa: F401  (registers every model, so relationships by name resolve in this process)
 from app.shared.infrastructure.db.session import SessionLocal
 from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
 from app.shared.infrastructure.jaimito_logging import JaimitoWorkerLogger

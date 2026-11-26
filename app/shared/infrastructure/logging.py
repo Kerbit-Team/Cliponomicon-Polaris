@@ -20,13 +20,59 @@ job_id_context: ContextVar[str] = ContextVar("job_id", default="-")
 video_id_context: ContextVar[str] = ContextVar("video_id", default="-")
 
 
+class RequestUser:
+    """Who the current HTTP request belongs to, shared by every thread that serves it.
+
+    Why it exists:
+        FastAPI runs sync dependencies and routes in worker threads, each with
+        a copy of the context. The user set by the authentication dependency in
+        its thread would not reach the route's log lines (B-126) nor the
+        ``actorid`` of the events it writes. The middleware opens one of these
+        per request; the setters write to it, and readers prefer it.
+    """
+
+    def __init__(self) -> None:
+        self.user_id: str | None = None
+        self.username: str | None = None
+        self.user_role: str | None = None
+        self.auth_status: str | None = None
+
+
+_request_user_context: ContextVar[RequestUser | None] = ContextVar("request_user", default=None)
+
+
+def open_request_user():
+    """Start a request with no known user; returns the token for ``close_request_user``."""
+    return _request_user_context.set(RequestUser())
+
+
+def close_request_user(token) -> None:
+    _request_user_context.reset(token)
+
+
+def current_request_user() -> RequestUser | None:
+    return _request_user_context.get()
+
+
+def _note(field: str, value: str) -> None:
+    request_user = _request_user_context.get()
+    if request_user is not None:
+        setattr(request_user, field, value)
+
+
+def _read(field: str, fallback: ContextVar[str]) -> str:
+    request_user = _request_user_context.get()
+    value = getattr(request_user, field) if request_user is not None else None
+    return value if value is not None else fallback.get()
+
+
 class RequestContextFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         record.request_id = request_id_context.get()
-        record.user_id = user_id_context.get()
-        record.username = username_context.get()
-        record.user_role = user_role_context.get()
-        record.auth_status = auth_status_context.get()
+        record.user_id = _read("user_id", user_id_context)
+        record.username = _read("username", username_context)
+        record.user_role = _read("user_role", user_role_context)
+        record.auth_status = _read("auth_status", auth_status_context)
         record.client_ip = client_ip_context.get()
         record.user_agent = user_agent_context.get()
         record.worker_name = worker_name_context.get()
@@ -153,18 +199,22 @@ def set_request_id(request_id: str):
 
 
 def set_user_id(user_id: str):
+    _note("user_id", user_id)
     return user_id_context.set(user_id)
 
 
 def set_username(username: str):
+    _note("username", username)
     return username_context.set(username)
 
 
 def set_user_role(user_role: str):
+    _note("user_role", user_role)
     return user_role_context.set(user_role)
 
 
 def set_auth_status(auth_status: str):
+    _note("auth_status", auth_status)
     return auth_status_context.set(auth_status)
 
 

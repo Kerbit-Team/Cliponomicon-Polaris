@@ -84,3 +84,26 @@ def test_allowed_types_come_from_settings(tmp_path, monkeypatch) -> None:
     with pytest.raises(VideoUnsupportedMimeTypeError):
         save(target, 10, "video/mp4")
     save(target, 10, "video/quicktime")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("content_type", "filename", "suffix"),
+    [
+        ("video/mp4", "clip.mp4", ".mp4"),
+        ("video/webm", "clip.mp4", ".webm"),  # the type decides
+        ("video/quicktime", "clip.MOV", ".mov"),
+        ("video/x-matroska", "clip", ".mkv"),
+        ("video/x-unknown", "clip.Flv", ".flv"),  # unknown type: the name's extension
+        ("video/x-unknown", "../../evil.sh;rm", ".mp4"),  # nothing safe: the last resort
+    ],
+)
+def test_the_original_keeps_an_extension_that_matches_its_type(tmp_path, monkeypatch, content_type, filename, suffix):
+    """B-116: before, everything that was not WebM was saved as .mp4."""
+    allowed = ["video/mp4", "video/webm", "video/quicktime", "video/x-matroska", "video/x-unknown"]
+    target = storage(tmp_path, monkeypatch, allowed_mime_types=allowed)
+    video_id = uuid4()
+
+    target.save_original(video_id=video_id, original_filename=filename, content_type=content_type, file=io.BytesIO(b"x"))
+
+    assert target.get_original_path(video_id).name == f"original{suffix}"
