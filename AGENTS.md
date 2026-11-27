@@ -1,156 +1,183 @@
 # AGENTS.md
 
-Instrucciones para agentes (cualquier LLM o herramienta: Claude Code, Codex, Gemini, Cursor, etc.) que trabajen en este repositorio.
-Leer este archivo y `.agents/` antes de cambiar código.
+Guía para cualquier agente de código (Claude Code, Codex, Gemini, Cursor…) que trabaje en este
+repositorio. Donde un paso nombra herramientas de Claude Code (`/clear`, la herramienta de
+preguntas, `.claude/settings.json`), otro agente usa su equivalente.
 
-## Qué es
+**No hay `CLAUDE.md` ni `CLAUDE.local.md` en el repo.** Claude Code solo lee un `AGENTS.md` cuando
+no hay uno de esos en su carpeta o por encima, así que uno solo taparía en silencio todas las notas.
 
-Backend de **Cliponomicon Polaris** (repositorio `polaris`; antes se llamaba SpiderShare): API para subir,
-procesar y compartir clips de vídeo de juegos, con usuarios y roles, categorías ligadas a
-Steam/SteamGridDB, favoritos, reacciones y un backoffice de operación.
+**Este fichero tiene 200 líneas como máximo; cualquier otro `AGENTS.md` y cualquier fichero de
+`docs/rules/`, 150.** La raíz se lee entera en cada sesión, así que su longitud se paga siempre.
+Una regla nueva entra aquí en una o dos líneas; el detalle va al fichero que nombra *Antes de…*.
+`./run docs` falla si se cruza un límite. **La raíz enuncia la regla; el fichero de detalle dice
+cómo se cumple y por qué**, sin volver a enunciarla con otras palabras.
 
-- API: FastAPI + SQLAlchemy 2 + Alembic + MySQL 8.4.
-- Procesado asíncrono: Redis 7 + RQ, worker `jaimito_worker`, FFmpeg/ffprobe.
-- Backoffice: Mateu (`mateu-ui`), servido por la API en `/backoffice`; pantallas en `entrypoints/backoffice.py` de cada módulo.
-  El backoffice viejo (React, `backoffice/`) se borró el 2026-11-25.
-- Despliegue: Docker Compose (dev, producción y producción con Nginx + Certbot).
+## Proyecto
 
-## Alcance
+Backend de **Cliponomicon Polaris** (antes SpiderShare): API para subir, procesar y compartir
+clips de vídeo de juegos, con usuarios y roles, categorías ligadas a Steam/SteamGridDB, favoritos,
+reacciones y un backoffice de operación. El frontend es otro repositorio (Sirius), de otro equipo,
+y consume esta API.
 
-Este equipo se encarga del **backend**. La CI/CD (Jenkins) y la infraestructura de despliegue son de devops:
-el backend deja en el repo los comandos y configuraciones necesarios (tests, import-linter, Dockerfile, compose)
-para que devops los integre.
+- API: FastAPI + SQLAlchemy 2 + Alembic + MySQL 8.4. Mensajería: NATS (eventos, órdenes, outbox).
+- Procesado de vídeo: Redis + RQ y FFmpeg (`app/workers/video_processing.py`). Rol worker sobre
+  NATS (`app worker`): relay del outbox, orquestador y ejecutores de trabajos.
+- Backoffice: Mateu (`mateu-ui`), servido por la API en `/backoffice`.
+- **La CI/CD (Jenkins) y el despliegue son de devops**: aquí se dejan los comandos y la
+  configuración que necesitan (`./run check`, Dockerfile, compose).
 
-## Documentación
+## Quién es quién
 
-| Documento | Contenido |
-| --- | --- |
-| `.agents/architecture.md` | Capas, módulos, flujos (subida, procesado, auth/OIDC), modelo de datos, almacenamiento. |
-| `.agents/api.md` | Inventario completo de endpoints con nivel de acceso. |
-| `.agents/development.md` | Entorno, comandos, tests, migraciones, Docker, CI. |
-| `.agents/session-notes.md` | Estado actual, deudas detectadas y notas de continuidad entre sesiones. |
-| `.agents/personas/` | Roles de trabajo (architect, backend, media-worker, frontend, qa, security, devops, reviewer). Ver su `README.md`. |
-| `README.md` | Documentación de usuario/operación (parcialmente desactualizada, ver session-notes). |
-| `.agents/events.md` | Catálogo de eventos de dominio (convenciones y eventos definidos). |
-| `.agents/backoffice.md` | Diseño del backoffice (pantallas, vistas, contrato de metadatos), separado de la lógica del backend. |
-| `.agents/backlog.md` | Backlog único priorizado (ids `B-NNN`). |
-| `CHANGELOG.md` | Historial de versiones. |
+- **Quien conduce** es el usuario (SrSpooderman): responde las preguntas, confirma el
+  comportamiento y da el *adelante*.
+- **Quien revisa y mergea** también es el usuario. El agente abre la MR y **nunca mergea**.
+- **El frontend** decide su lado; un cambio de contrato HTTP se coordina con su equipo.
+- Una regla que nace de una decisión se anota con su fecha.
+- **El vault ITmcp es la norma general del usuario; en polaris mandan las reglas de este repo**
+  donde difieran (acordado 2026-11-27).
 
-## Flujo de trabajo
+## Antes de…
 
-> **En transición (2026-11-27).** La documentación de agentes se está reorganizando como en el
-> frontend; el plan y su estado están en `docs/plans/2026-11-27-agentes-como-sirius.md`.
-> Los planes ya se guardan en `docs/plans/` (plantilla `_plantilla.md`), todo se ejecuta con
-> `./run` (`./run help`), y el trabajo llega a `develop` por una MR que abre el agente con
-> `./run mr` y que revisa y mergea el usuario. Donde lo de abajo diga otra cosa, vale esto.
+Las reglas de este fichero son breves. Su detalle y sus motivos están en estos ficheros, que se
+leen en el momento que dice la fila.
 
-1. Al empezar: leer este fichero, `.agents/session-notes.md` y, si se va a planificar, `.agents/backlog.md`.
-2. Ideas, bugs y deudas nuevas se apuntan en `.agents/backlog.md`, no en otros ficheros.
-3. Todo trabajo no trivial se planifica antes con la persona `architect`, en la conversación con el usuario.
-   El plan se guarda en `docs/plans/` cuando no cabe en una sesión. No se implementa hasta que el usuario aprueba el plan.
-4. Implementación usando las personas que correspondan (`.agents/personas/`) y revisión con `reviewer`
-   antes del commit.
-5. Al cerrar: marcar los elementos en el backlog, actualizar la documentación afectada y `.agents/session-notes.md`.
-6. Todo es local: no se usan issues ni milestones de GitLab.
+| Antes de… | Lee |
+|---|---|
+| abrir sesión, cambiar de rama o cerrar sin haber terminado | [docs/rules/session.md](docs/rules/session.md) |
+| hacer las preguntas con las que abre una tarea | [docs/rules/questions.md](docs/rules/questions.md) |
+| escribir o trabajar un plan | [docs/rules/plans.md](docs/rules/plans.md) |
+| escribir Python, una migración o un ajuste | [docs/rules/code.md](docs/rules/code.md) |
+| escribir o cambiar un test | [docs/rules/testing.md](docs/rules/testing.md) |
+| tocar auth, permisos, subidas, entrega de ficheros, logs o secretos | [docs/rules/security.md](docs/rules/security.md) |
+| tocar el worker, FFmpeg, el almacenamiento o la entrega de vídeo | [docs/rules/media.md](docs/rules/media.md) |
+| crear o cambiar una pantalla del backoffice | [docs/rules/backoffice.md](docs/rules/backoffice.md) |
+| ejecutar cualquier comando, tocar Docker o compose, o empezar en un equipo | [docs/rules/environment.md](docs/rules/environment.md) |
+| crear una rama, hacer commit, abrir una merge request | [docs/rules/merge-requests.md](docs/rules/merge-requests.md) |
+| dar una MR por lista o revisar una | [docs/rules/review.md](docs/rules/review.md) |
+| mover, renombrar o partir algo | [docs/rules/mistakes.md](docs/rules/mistakes.md) |
+| tocar un endpoint | [docs/notes/api.md](docs/notes/api.md) |
+| emitir o consumir un evento, una orden o un trabajo | [docs/notes/events.md](docs/notes/events.md) |
+| cambiar capas, módulos, flujos o el modelo de datos | [.agents/architecture.md](.agents/architecture.md) |
 
-## Comandos habituales
+## Antes de trabajar, pregunta
 
-```bash
-# Tests rápidos (los que debe ejecutar la CI): sin red ni servicios; los `db` usan un SQLite temporal
-DATABASE_URL="sqlite+pysqlite:///:memory:" SECRET_KEY=test python -m pytest -m "unit or http or db"
+**Toda tarea empieza leyendo, diciendo qué se va a hacer y preguntando lo que admite dos
+lecturas**: una petición se lee más clara para quien la escribió de lo que es. Lee primero la
+petición, el backlog, el plan, las notas y el código, y no preguntes lo que ya responden. El
+procedimiento está en [questions.md](docs/rules/questions.md).
 
-# Normas de dependencias entre módulos y capas (también las debe ejecutar la CI)
-lint-imports
+- **Todo lo que no es un arreglo acotado espera el *adelante*** antes de la primera edición,
+  aunque no hubiera nada que preguntar. Un cambio de reglas o de dependencias espera siempre.
+- **Un arreglo acotado no espera**: una errata, una línea, un test roto. Dice qué va a hacer y
+  sigue, salvo que algo admita dos lecturas (acordado 2026-11-27).
+- **Una pregunta que aparece a mitad de trabajo lo detiene** y se hace entonces; nunca se decide a
+  solas y se lista al final para que alguien lo corrija.
+- **Las respuestas se escriben donde el trabajo guarda su estado** (el plan o el cuerpo de la
+  MR), para que un `/clear` u otra sesión no las pierdan.
+- **Una regla que estorba no se salta**: se para y se pregunta. Si el usuario la cambia, el cambio
+  va en su propia MR `docs/`.
 
-# Stack de desarrollo completo (API con --reload y backoffice en /backoffice, worker, MySQL, Redis)
-docker compose -f docker-compose.dev.yml up --build
+## Dónde vive cada cosa
 
-# Nueva migración (dentro del contenedor api)
-docker compose -f docker-compose.dev.yml exec api alembic revision --autogenerate -m "describe change"
+| Lugar | Contiene |
+|---|---|
+| [.agents/backlog.md](.agents/backlog.md) | La cola priorizada de trabajo, ids `B-NNN` |
+| [docs/plans/](docs/plans/) | Los planes abiertos; terminados, en `archive/` |
+| [docs/rules/](docs/rules/) | El detalle de las reglas de este fichero |
+| [docs/notes/](docs/notes/) | Lo que se sabe del sistema: API, eventos, diseño del backoffice |
+| [.agents/architecture.md](.agents/architecture.md) | Capas, módulos, flujos, modelo de datos y decisiones de V2 |
+| [.agents/session-notes.md](.agents/session-notes.md) | Diario de sesiones anteriores, hasta que se reparta |
+| Comentario de cabecera o docstring | El contrato de ese fichero o función |
+| Documento de requisitos de V2 | Los RF y RNF; se citan por id, no se copian |
 
-# Comando de administración (generate-key, create-superuser, reset-password); fuera de Docker: python -m app
-docker compose -f docker-compose.dev.yml exec api app --help
+- **Transición (2026-11-27)**: `.agents/` se vacía en las fases C y D del plan
+  [agentes-como-sirius](docs/plans/2026-11-27-agentes-como-sirius.md); cada módulo tendrá su
+  `AGENTS.md` y los hallazgos irán a `docs/notes/findings/`.
+- **Lo que una tarea encuentra mal fuera de ella se apunta en el backlog y no se arregla.** Si
+  impide terminarla, se hace el arreglo mínimo y se cuenta en el informe final.
+- **Todo es local**: no se usan issues ni milestones de GitLab; la cola es el backlog.
+- **El estado vive en ficheros, no en la conversación.** Un plan abre con su línea `**Estado:**`.
+- **Nada del proyecto se guarda en la memoria privada del agente**: otra sesión u otro agente no la
+  ve. Lo aprendido va a un fichero del repo (acordado 2026-11-27).
 
-```
+## Ramas y merge requests
 
-`config/settings.py` exige `DATABASE_URL` y `SECRET_KEY`; sin ellas ni siquiera se importa la app.
+**El trabajo llega a `develop` por una MR que mergea el usuario**; el agente nunca mergea. `main`
+solo recibe releases. **Nada va directo a `develop` ni a `main`**, tampoco documentación. El cómo
+está en [merge-requests.md](docs/rules/merge-requests.md).
 
-## Arquitectura en una línea por capa
+1. **Toda tarea empieza limpiando las ramas locales ya mergeadas** y corta una rama nueva de
+   `origin/develop`: `feat/`, `fix/`, `refactor/`, `docs/`, `chore/` o `<plan>/fase-<x>`.
+2. **Commit con libertad; push cuando el usuario lo pide.** Pedirlo una vez vale para toda la rama.
+3. **Una tarea sin plan abre su MR como borrador tras el primer commit**, y guarda en su cuerpo
+   las preguntas y respuestas.
+4. **Commits y título de la MR en Conventional Commits, en inglés** (`feat:`, `fix:`…).
+5. **Antes de pedir la revisión, `./run check` pasa en limpio** y el agente hace su pasada de
+   revisión ([review.md](docs/rules/review.md)). Un rojo que introduce tu rama se arregla en ella;
+   uno que ya estaba en `develop` es una rama `fix/` aparte que va antes.
+6. **El cuerpo de la MR** dice qué se construyó, en qué se apartó de lo pedido, cómo se verificó y
+   qué encontró la revisión. El agente la crea y la actualiza con `./run mr`.
+7. **Si la rama choca con `develop`, se mergea `develop` dentro**: ni rebase ni push forzado.
+8. **Informa del enlace de la MR y para.** Una rama mergeada no recibe más push.
 
-Módulos (tras la fase 0): `accounts` (usuarios, auth, OIDC), `videos` (el clip), `media` (ficheros, FFmpeg, cola,
-procesado), `catalog` (categorías y tags), `interactions` (favoritos y reacciones), `settings` (configuración editable desde el backoffice),
-`steam` y `admin` (se retira en el 1.10).
-`app/shared` solo tiene lo genérico: db, unidad de trabajo, `Actor`, logging e idempotencia; no depende de ningún módulo.
+**Cambiar de rama o cerrar la sesión exige el árbol limpio**, con un commit de guardado y nunca
+stash ([session.md](docs/rules/session.md)).
 
-Cada módulo de `app/modules/<modulo>/` sigue una arquitectura hexagonal ligera:
+## Arquitectura
 
-- `domain/`: dataclasses, enums, reglas de permisos puras y puertos (`ABC`). Sin FastAPI ni SQLAlchemy.
-- `application/`: casos de uso (`UploadVideo`, `LoginUser`, …) con método `execute`; reciben puertos (y el `UnitOfWork`) por constructor.
-- `entrypoints/`: las interfaces del módulo: routers FastAPI y schemas Pydantic (con la traducción de errores a `HTTPException`),
-  órdenes de consola (`cli.py`) y pantallas del backoffice (`backoffice.py`, Mateu, con `@eyes_only` por rol). Todas llaman a los mismos casos de uso.
-- `infrastructure/`: modelos SQLAlchemy, mappers modelo↔dominio, repositorios, clientes externos, cola RQ.
-- `wiring.py`: funciones `get_*` para `Depends` que construyen adaptadores concretos.
+Módulos de `app/modules/`: `accounts` (usuarios, auth, OIDC), `videos` (el clip), `media`
+(ficheros, FFmpeg, cola, procesado), `catalog` (categorías y tags), `interactions` (favoritos y
+reacciones), `orchestration` (flujos y tareas programadas), `settings` (configuración editable),
+`steam` y `admin` (se retira). `app/shared` solo tiene lo genérico. Lo que se exige siempre:
 
-Detalle y excepciones (p. ej. `admin` no tiene `domain/` ni `application/`) en `.agents/architecture.md`.
+- **Hexagonal ligera por módulo**: `entrypoints` → `wiring` → `infrastructure` → `application` →
+  `domain`. `domain` sin FastAPI ni SQLAlchemy. Las rutas no usan `infrastructure` directamente.
+- **Desde fuera de un módulo solo se usa su `public.py`**; `shared` no depende de ningún módulo.
+  `app.bootstrap` y los `wiring.py` pueden importar cualquier módulo, porque montan las piezas.
+- **`lint-imports` lo comprueba** (`.importlinter`). Las excepciones de `ignore_imports` (B-086)
+  **solo pueden reducirse**; una nueva se acuerda con el usuario.
+- **Cada carpeta de `app/` tiene `__init__.py`**; sin él, import-linter no la ve.
 
-## Convenciones
+## Reglas de código
 
-- Python 3.12, tipado con `X | None`, dataclasses en dominio, Pydantic v2 en entrypoints.
-- Los casos de uso lanzan excepciones propias (`VideoNotFoundError`, `InvalidCredentialsError`…);
-  la traducción a HTTP vive en las rutas (`_map_video_error`, etc.). No lanzar `HTTPException` desde `application/`.
-- Unidad de trabajo: los repositorios no hacen `commit` (usan `flush_changes`). Guarda quien orquesta: el caso de uso
-  recibe un `UnitOfWork` y llama a `commit()`; si no hay caso de uso, la ruta pide `get_unit_of_work` de `app/shared/wiring.py`.
-  Lo que no se puede deshacer (ficheros, cola, avisos) va después del `commit`. Excepciones: idempotencia y auditoría de `admin`.
-- Identidad en las rutas: fuera de `accounts` y `admin`, usar `get_current_actor` y variantes de `app/shared/wiring.py`,
-  que devuelven un `Actor` (id, rol). No importar `User` ni `accounts.wiring` desde otros módulos.
-- Parámetros de funcionamiento (límites, integraciones, claves): no van al `.env`. Se declaran como campo de la sección
-  de configuración del módulo (clase `SettingsSection` en su `public.py`, registrada en `app/bootstrap/settings_sections.py`)
-  y se leen con `read_settings(Seccion)` en cada uso, no al importar. Detalle en `.agents/architecture.md` › Configuración persistida.
-- Nuevas dependencias externas: definir puerto en `domain/ports.py`, adaptador en `infrastructure/`
-  o `app/shared/infrastructure/providers/`, y proveer `get_*` en `wiring.py` para poder sustituirlo en tests.
-- Logging con `get_logger(__name__)` y formato `clave=valor` en el mensaje; el contexto
-  (request_id, usuario, job, video) lo añaden contextvars automáticamente. No registrar secretos ni tokens.
-- Mensajes de commit: estilo Conventional Commits (`feat:`, `refactor:`, `fix:`), en inglés.
-- Textos de UI del backoffice y documentación en castellano; código e identificadores en inglés.
+El detalle y los motivos están en [code.md](docs/rules/code.md).
 
-## Límites entre módulos (import-linter)
+- **Un error que ya está en el código no es precedente**: se comprueba contra las reglas.
+- **Los casos de uso lanzan excepciones propias**; la traducción a HTTP vive en las rutas.
+  Nunca `HTTPException` desde `application/`.
+- **Los repositorios no hacen `commit`**: guarda el caso de uso con su `UnitOfWork`, y lo que no
+  se puede deshacer va después.
+- **Fuera de `accounts` y `admin`, la identidad es un `Actor`** de `app/shared/wiring.py`.
+- **Los parámetros de funcionamiento no van al `.env`**: son campos de la `SettingsSection` del
+  módulo y se leen con `read_settings` en cada uso.
+- **Una dependencia externa nueva entra por un puerto con su fake**; un paquete nuevo se pregunta.
+- **Código, docstrings y comentarios en inglés; documentación y textos del backoffice en
+  castellano**, neutrales y sin frases comerciales. Diagramas en Mermaid.
 
-- Las normas están en `.importlinter` y se comprueban con `lint-imports`:
-  - desde fuera de un módulo solo se usa su `public.py`;
-  - `shared` no depende de ningún módulo;
-  - capas `entrypoints` → `wiring` → `infrastructure` → `application` → `domain`;
-  - las rutas no usan `infrastructure` directamente;
-  - `domain` no usa FastAPI ni SQLAlchemy.
-- Excepciones:
-  - Los imports que hoy incumplen están en `ignore_imports`, marcados B-086. **La lista solo puede reducirse**: al arreglar uno se borra su línea, y no se añaden excepciones nuevas sin acordarlo con el usuario. Única salvedad: las dependencias que ya existían y salen a la luz al separar un módulo en un paso aprobado de la reorganización; se marcan con el paso que las destapó (p. ej. `B-086 0.4`).
-  - `app.bootstrap` y los `wiring.py` pueden importar cualquier módulo, porque montan las piezas.
-- Cada carpeta de `app/` debe tener `__init__.py`; sin él, import-linter no la ve.
+## Tests y hecho
 
-## Tests
-
-- `tests/fakes.py` contiene dobles en memoria de todos los puertos; `tests/factories.py` crea entidades.
-- Tests HTTP: fixture `app` + `client` de `tests/conftest.py`, y `app.dependency_overrides[get_x] = lambda: fake`.
-- Marcar cada test con `@pytest.mark.unit`, `@pytest.mark.http`, `@pytest.mark.db` o `@pytest.mark.integration`.
-  - `db`: repositorios y transacciones contra un fichero SQLite temporal con claves foráneas activadas (`tests/db/conftest.py`).
-  - La CI debe ejecutar `unit or http or db`; los `integration` requieren servicios reales (p. ej. `REDIS_INTEGRATION_URL`).
-- Todo cambio de contrato HTTP debe venir con test HTTP actualizado.
+- **La lógica lleva sus tests en la misma rama**: caso de uso, endpoint, repositorio, pantalla.
+  Un bug confirmado lleva su test de regresión ([testing.md](docs/rules/testing.md)).
+- **Una tarea está hecha** cuando: el usuario confirmó el comportamiento, los tests están
+  escritos, `./run check` pasa, la revisión del agente está hecha, las notas y el plan reflejan lo
+  construido y la MR está abierta con su enlace entregado. Mergear no es parte de la tarea.
+- **Nada se da por verificado sin haberlo ejecutado.** Si algo no se pudo ejecutar, se dice.
 
 ## Checklist al cambiar
 
-- Modelos SQLAlchemy → migración Alembic nueva en `migrations/versions/` (revisar el autogenerate: MySQL); un módulo de modelos nuevo se registra en `app/bootstrap/models.py`.
-- Variables de entorno (solo arranque y conexión) → `config/settings.py`, `.env.example` y `README.md`.
-- Ajustes del owner → campo en la sección del módulo (`public.py`), registrada en `app/bootstrap/settings_sections.py`;
-  la tabla «Ajustes disponibles» del `README.md`; y un test con el fixture `configure`.
-- Endpoints → schemas, tests HTTP, `.agents/api.md` y tipos/servicios del backoffice si los consume.
-- Procesado de vídeo → probar el ciclo `pending → processing → ready|failed` y `/stream`, `/thumbnail`, `/download`.
-- Al terminar una sesión de trabajo relevante, actualizar `.agents/session-notes.md`.
+- Modelo SQLAlchemy → migración nueva revisada para MySQL; un módulo de modelos nuevo, en
+  `app/bootstrap/models.py`.
+- Variable de entorno (solo arranque y conexión) → `config/settings.py`, `.env.example` y
+  `README.md`.
+- Ajuste → campo en la sección del módulo, tabla «Ajustes disponibles» del `README.md` y test con
+  el fixture `configure`.
+- Endpoint → schemas, tests HTTP y [api.md](docs/notes/api.md). Evento → [events.md](docs/notes/events.md).
+- Procesado de vídeo → ciclo `pending → processing → ready | failed` y la entrega.
 
-## Privacidad y Git
+## Privacidad
 
-- No publicar en el repositorio datos personales ni de infraestructura: IPs internas, hostnames,
-  dominios privados, usuarios SSH, credenciales, URLs de webhooks ni secretos OIDC.
-  Usar `example.com` y placeholders en ejemplos y en `.env.example`.
-- `.env`, `stack.env` y `settings.env` están en `.gitignore`; nunca añadirlos. Revisar el diff antes de cada commit/push.
-- Commits libres en la rama de la tarea; push solo cuando el usuario lo pide (dicho una vez vale para esa rama).
-  Ramas: `main` (estable) y `develop` (integración); nada va directo a ninguna de las dos. El agente nunca mergea.
-- `settings.env` (token de GitLab para `./run mr`) está en `.gitignore`; el token no se imprime ni se pega en el chat.
+- **Sin datos personales ni de infraestructura en el repo**: IPs internas, hostnames, dominios
+  privados, usuarios SSH, credenciales, webhooks ni secretos OIDC. Detalle en
+  [security.md](docs/rules/security.md).
+- **`.env`, `stack.env` y `settings.env` nunca se añaden**, y el diff se revisa antes de cada push.

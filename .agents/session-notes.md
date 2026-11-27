@@ -329,7 +329,7 @@ No incluir datos privados (IPs, hostnames, dominios internos, credenciales).
 
 - Se repasaron uno a uno los puntos de «Cosas a decidir» de `.agents/architecture.md` (1–44). Todos están decididos salvo:
   - 41 (MultiPOV) y 42 (modo demo), aplazados a V2.1;
-  - el diseño del backoffice, que se separó a `.agents/backoffice.md` (incluye el antiguo punto 45).
+  - el diseño del backoffice, que se separó a `docs/notes/backoffice.md` (incluye el antiguo punto 45).
 - Decisiones de alcance amplio:
   - Imagen única con roles `api` y `worker`.
   - Orquestador central (cerebro) que coordina todos los flujos (B-093).
@@ -342,7 +342,7 @@ No incluir datos privados (IPs, hostnames, dominios internos, credenciales).
   - Toda la configuración funcional en el backoffice, sin redundancia con el `.env`.
   - Soporte de MySQL, MariaDB y PostgreSQL (B-096), con exportación neutra para mudarse de motor.
   - Corte directo sin compatibilidad con V1 (RQ, variables de entorno antiguas).
-- Documentos nuevos: `.agents/events.md` (catálogo de eventos y órdenes) y `.agents/backoffice.md`.
+- Documentos nuevos: `docs/notes/events.md` (catálogo de eventos y órdenes) y `docs/notes/backoffice.md`.
 - Backlog: nuevos B-092 a B-096. Siguiente id libre: B-097.
 - Avisos que el usuario pondrá en el changelog de V2:
   - terminar todos los procesos y apagar antes de actualizar (decisión 22);
@@ -416,7 +416,7 @@ No incluir datos privados (IPs, hostnames, dominios internos, credenciales).
 
 - El plan de fases (0, 1 y 2) está aprobado en `architecture.md` › Plan de fases hacia V2.
 - El usuario dará la señal para empezar la fase 0 (sin Mateu), por el paso 0.1 (fijar versiones).
-- El backoffice va con Mateu, solo para administración pero con las funciones comunes. Sus fases están en `.agents/backoffice.md`.
+- El backoffice va con Mateu, solo para administración pero con las funciones comunes. Sus fases están en `docs/notes/backoffice.md`.
 
 ## 2026-11-16: migración de repositorio, documentación y proceso de planificación
 
