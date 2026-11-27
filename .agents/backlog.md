@@ -59,8 +59,8 @@ V2, bases técnicas (las necesitan muchos otros requisitos):
   - sin superusuario, la aplicación arranca y avisa.
 - [ ] B-066 [WORKER][V2 RF-08/RNF-07] Worker con varios tipos de trabajo:
   - Scheduler dentro del orquestador (B-093), con programación cron editable en el backoffice y opción por tarea de «lanzar al iniciar» o «saltar» si se perdió la hora (decisión 21).
+    - Hecho 1.6c (2026-11-26): scheduler, tabla `schedules`, zona horaria y purga diaria de flujos. Hecho 1.6d (2026-11-27): edición y «Lanzar ahora» en el backoffice.
   - Tipos de trabajo (procesar vídeo, backup, carrusel diario) declarados por cada módulo en su `public.py`, sin enum central (decisión 17). Se transportan por JetStream (B-089).
-  - Scheduler para los trabajos periódicos (mecanismo sin decidir).
   - Permitir N workers: quitar el `container_name` fijo de los compose.
   - Ampliable a nuevos tipos; el versionado del enum no está acordado.
 - [ ] B-067 [AUTH][V2 RNF-10/RNF-01] Sesiones revocables y «Recuérdame»:
@@ -151,7 +151,8 @@ el proyecto también sirve para aprender y enseñar arquitectura):
   - Tests de integración en los tres motores; devops lo integra en Jenkins.
   - Mudanza entre motores mediante la exportación neutra de B-081.
   - Detalle en `architecture.md` › Ya decididas › Motores de base de datos soportados.
-- [ ] B-093 [ARQ] Orquestador central de flujos (cerebro).
+- [x] B-093 [ARQ] Orquestador central de flujos (cerebro).
+  - Hecho 1.6a (2026-11-26): módulo `orchestration`, motor de flujos, reintentos, muertos y proceso con candado. Hecho 1.6b: ejecutor de trabajos y flujo piloto de borrado de ficheros. Hecho 1.6c: scheduler. Hecho 1.6d (2026-11-27): pantallas de flujos, muertos y tareas programadas. El procesado de vídeo en flujos es el 1.8.
   - Coordina todos los flujos entre módulos: escucha eventos y envía órdenes o trabajos.
   - Flujos definidos en código; estado de cada flujo en MySQL.
   - Corre en el rol `worker`, con una sola instancia activa (candado).
@@ -243,6 +244,7 @@ V2, interacciones y funcionalidades con pocas dependencias:
 - [x] B-126 [HALLAZGO][LOGS] En las rutas síncronas, las líneas de log salen con `user_id=- username=- user_role=-` aunque el usuario esté autenticado: la dependencia de autenticación pone los contextvars en otro hilo (FastAPI copia el contexto) y no llegan a la ruta. Solo la línea final «Request completed» los lleva, porque el middleware los repone. Arreglo posible: leerlos del mismo «hueco» por petición que usa `actorid` (`app/shared/infrastructure/messaging/context.py`, paso 1.5a). ✅ (2026-11-26, 1.5d) `RequestUser` en `app/shared/infrastructure/logging.py`: un objeto por petición que rellenan los `set_*` y que lee el filtro de logs. `actorid` lee del mismo sitio.
 - [ ] B-127 [CONFIG] Señal de recarga de ajustes por NATS (decisión 32d): al guardar una sección, mandar `cliponomicon.signals.settings.<sección>` con `EventBus.signal` y que cada proceso invalide esa sección de `settings_store`. Hoy solo hay el plan B (recarga cada 60 s en los otros procesos). Ya hay bus (1.5b).
 - [ ] B-128 [HALLAZGO][MEDIA] Un clip de 1 s o menos falla siempre al procesarse: la miniatura se saca con `-ss 00:00:01` y FFmpeg no encuentra fotograma (visto en Docker el 2026-11-26 con un clip de 1 s; con 3 s funciona). Por defecto no hay duración mínima, así que un usuario puede subirlo. Arreglo posible: sacar la miniatura en un punto relativo a la duración (p. ej. el 10 % o el primer fotograma si dura menos de 1 s).
+- [ ] B-129 [HALLAZGO][TESTS][MENSAJERÍA] El contrato del bus contra NATS (`tests/integration/test_nats_event_bus.py`, `NATS_INTEGRATION_URL`) choca con el consumidor real `jobs`: `JOBS` es una cola de trabajo y NATS no deja dos consumidores con subjects que se solapan (`filtered consumer not unique on workqueue stream`). Además, si el ejecutor está en marcha, recoge la orden de prueba y la rechaza como «sin manejador». Hoy hay que parar `jobs` y borrar su consumidor antes de ejecutarlo. Propuesta: que los tests de integración usen un NATS propio (p. ej. un servicio de prueba en el compose) o streams con otro nombre. Visto en el 1.6d (2026-11-27).
 - [ ] B-070 [API][V2 RF-02/RNF-02] Vistos y no vistos:
   - Tabla usuario-clip con estado y metadatos de visualización: fecha, dispositivo y origen (carrusel, elección directa, búsqueda, enlace externo/Discord, marcado manual…).
   - Se crea en la primera visualización autenticada y se actualiza en las siguientes; las visitas anónimas no la generan.

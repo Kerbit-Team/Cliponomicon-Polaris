@@ -13,6 +13,7 @@ from mateu_ui.uidl import Label, Section, button, eyes_only, read_only, title, u
 from app.modules.accounts.application.overview import AccountsOverview, get_accounts_overview
 from app.modules.accounts.domain.ports import UserRepository
 from app.modules.media.public import QueueSummary, VideoProcessingStatus
+from app.modules.orchestration.domain.model import FlowStatus
 from app.modules.videos.application.list_videos import ListVideos, ListVideosQuery
 from app.modules.videos.domain.video import Video
 from app.shared.domain.actor import Actor, Role
@@ -58,6 +59,48 @@ def gather_overview(
     )
 
 
+@dataclass(frozen=True)
+class MessagingOverview:
+    running_flows: int
+    dead_flows: int
+    unpublished: int
+    queued_jobs: int | None  # None: NATS did not answer
+
+
+def gather_messaging(
+    count_flows: Callable[[], dict],
+    count_unpublished: Callable[[], int],
+    stored_jobs: Callable[[], int],
+) -> MessagingOverview:
+    """Flows, outbox and job queue figures (step 1.6d); a NATS that does not answer leaves the rest visible."""
+    flows = count_flows()
+    try:
+        queued_jobs = stored_jobs()
+    except Exception:
+        queued_jobs = None
+    return MessagingOverview(
+        running_flows=flows.get(FlowStatus.RUNNING, 0),
+        dead_flows=flows.get(FlowStatus.DEAD, 0),
+        unpublished=count_unpublished(),
+        queued_jobs=queued_jobs,
+    )
+
+
+def _load_messaging() -> MessagingOverview:
+    from app.modules.orchestration.wiring import open_orchestration_services
+    from app.shared.domain.messaging import JOBS_STREAM
+    from app.shared.infrastructure.db.session import SessionLocal
+    from app.shared.infrastructure.messaging.outbox import count_unpublished
+    from app.shared.wiring import get_event_bus
+
+    with open_orchestration_services() as orchestration, SessionLocal() as session:
+        return gather_messaging(
+            orchestration.count_flows.execute,
+            lambda: count_unpublished(session),
+            lambda: get_event_bus().stored_messages(JOBS_STREAM),
+        )
+
+
 def _load_overview(actor: Actor) -> InstanceOverview:
     # Imported here so the view can be registered without a database or Redis.
     from app.modules.accounts.wiring import open_accounts_services
@@ -101,6 +144,10 @@ class InstanceStatus:
     queued_jobs: Annotated[int, Label("Jobs en cola")] = 0
     started_jobs: Annotated[int, Label("Jobs en curso")] = 0
     failed_jobs: Annotated[int, Label("Jobs fallidos")] = 0
+    running_flows: Annotated[int, Label("Flujos en curso"), Section("Flujos y mensajería")] = 0
+    dead_flows: Annotated[int, Label("Flujos muertos")] = 0
+    unpublished: Annotated[int, Label("Mensajes sin publicar (outbox)")] = 0
+    queued_orders: Annotated[str, Label("Trabajos pendientes en JOBS")] = ""
     recent_failures: Annotated[list[FailedClipRow], Label("Últimos clips fallidos"), Section("Fallos recientes")] = field(
         default_factory=list
     )
@@ -126,6 +173,11 @@ class InstanceStatus:
         self.started_jobs = queue.started
         self.failed_jobs = queue.failed
         self.recent_failures = [_failed_row(video) for video in overview.recent_failures]
+        messaging = _load_messaging()
+        self.running_flows = messaging.running_flows
+        self.dead_flows = messaging.dead_flows
+        self.unpublished = messaging.unpublished
+        self.queued_orders = "NATS no responde" if messaging.queued_jobs is None else str(messaging.queued_jobs)
 
     @button("Refrescar")
     def refresh(self):

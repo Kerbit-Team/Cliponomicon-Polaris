@@ -5,6 +5,7 @@ from mateu_ui.uidl import app, menu_item
 from app.bootstrap.backoffice.status import InstanceStatus
 from app.modules.accounts.entrypoints.backoffice import UsersListing
 from app.modules.media.entrypoints.backoffice import QueueListing, WorkerEventsListing
+from app.modules.orchestration.entrypoints.backoffice import DeadFlowsListing, FlowsListing, ScheduledTasksListing
 from app.modules.videos.entrypoints.backoffice import VideosListing
 from app.shared.entrypoints.audit_backoffice import AuditListing
 from config.settings import APP_NAME
@@ -34,6 +35,12 @@ def build_shell(settings_views: list[tuple[str, type]]) -> type:
 
     def worker_events(self) -> WorkerEventsListing: ...
 
+    def flows(self) -> FlowsListing: ...
+
+    def dead_flows(self) -> DeadFlowsListing: ...
+
+    def scheduled_tasks(self) -> ScheduledTasksListing: ...
+
     def audit(self) -> AuditListing: ...
 
     namespace = {
@@ -43,6 +50,9 @@ def build_shell(settings_views: list[tuple[str, type]]) -> type:
         "videos": menu_item("Vídeos")(videos),
         "queue": menu_item("Cola")(queue),
         "worker_events": menu_item("Eventos del worker")(worker_events),
+        "flows": menu_item("Flujos")(flows),
+        "dead_flows": menu_item("Flujos muertos")(dead_flows),
+        "scheduled_tasks": menu_item("Tareas programadas")(scheduled_tasks),
         "audit": menu_item("Auditoría")(audit),
     }
     for label, view in settings_views:

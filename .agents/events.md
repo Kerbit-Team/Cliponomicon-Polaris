@@ -61,6 +61,8 @@ La columna «Consumidores previstos» indica a qué módulos acaba llegando el e
 | `accounts.user.updated` | `accounts` | módulos con copia local del nombre o avatar | por definir |
 | `accounts.user.deleted` | `accounts` | `videos`, `interactions`, `clippers` | por definir |
 | `accounts.users.merged` | `accounts` | orquestador (flujo de fusión: `videos`, `interactions`, `access`, `clippers`) | `survivor_id`, `removed_id` |
+| `worker.job.succeeded` | `worker` (ejecutor de trabajos) | orquestador (avanza el flujo) | `job_id`, `job_type` |
+| `worker.job.failed` | `worker` (ejecutor de trabajos) | orquestador (reintenta o marca muerto) | `job_id`, `job_type`, `error`, `permanent` |
 | `worker.started` | `worker` (supervisor) | orquestador, vista de actividad | por definir |
 | `worker.stopped` | `worker` (supervisor) | orquestador, vista de actividad | por definir |
 | `worker.scaled` | `worker` (supervisor) | vista de actividad | por definir |
@@ -74,10 +76,17 @@ y cada una es un paso de un flujo.
 
 - Nombre y subject: `cliponomicon.jobs.<módulo>.<acción>`. Ej.: `cliponomicon.jobs.media.process`.
 - Mismo formato CloudEvents y mismas reglas de versionado que los eventos.
-- Cada módulo declara sus órdenes en su `public.py`, como clases Pydantic. No hay una lista central en `shared`.
+- Cada módulo declara sus órdenes en su `public.py`, como subclases de `JobOrder` (`app/shared/domain/events.py`). No hay
+  una lista central en `shared`.
+- El id del sobre de cada orden es el `job_id` con el que el ejecutor contesta (`worker.job.*`).
+- Quién ejecuta cada orden: el `wiring.py` del módulo la une a su manejador (`JOB_ROUTES`, lista de `JobRoute`) y
+  `app/bootstrap/messaging.py` (`job_routes()`) las reúne para el ejecutor. El manejador debe poder repetirse sin daño.
+- Un manejador lanza `PermanentJobError` cuando reintentar no sirve; cualquier otro error cuenta como temporal.
 
 | Orden | La ejecuta | La envía | Campos principales |
 | --- | --- | --- | --- |
+| `jobs.orchestration.flows.purge` | `orchestration` | orquestador (tarea programada de purga) | sin campos |
+| `jobs.media.files.delete` | `media` | orquestador (flujo `videos.clip.deletion`) | `clip_id` |
 | `jobs.media.process` | `media` | orquestador (flujo de subida) | por definir |
 | `jobs.media.thumbnail.extract` | `media` | orquestador (flujo de cambio de miniatura) | `clip_id`, `at_seconds` |
 | `jobs.media.thumbnail.normalize` | `media` | orquestador (flujo de cambio de miniatura) | `clip_id`, referencia a la imagen subida |

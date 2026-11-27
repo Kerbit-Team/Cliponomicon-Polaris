@@ -16,7 +16,6 @@ from app.shared.infrastructure.messaging.processed_messages import (
     SqlAlchemyProcessedMessages,
 )
 from tests.db.test_unit_of_work import _upload
-from tests.fakes import FakeVideoStorage
 
 
 class Pinged(DomainEvent):
@@ -61,7 +60,7 @@ def test_a_delete_writes_its_event(session, read, owner) -> None:
     video = _upload(session, UUID(owner.id))
     actor = Actor(id=UUID(owner.id), role=Role.USER)
 
-    DeleteVideo(SqlAlchemyVideoRepository(session), FakeVideoStorage(), SqlAlchemyUnitOfWork(session)).execute(
+    DeleteVideo(SqlAlchemyVideoRepository(session), SqlAlchemyUnitOfWork(session)).execute(
         video.id, actor
     )
 

@@ -354,6 +354,8 @@ Fuera de Docker es lo mismo con `python -m app ...` desde la raíz del repositor
 | `app generate-key` | Imprime una llave aleatoria para `SECRET_KEY` o `ENCRYPTION_KEY`. |
 | `app create-superuser` | Crea el primer `super_admin` de la instancia. |
 | `app reset-password <usuario>` | Pone una contraseña nueva a un usuario local. |
+| `app worker jobs` | Ejecuta las órdenes de los flujos (p. ej., borrar los ficheros de un clip borrado). Se queda en marcha hasta SIGTERM o Ctrl+C; pueden correr varios y se reparten el trabajo. |
+| `app worker orchestrator` | Ejecuta los flujos: escucha los eventos y manda las órdenes. Se queda en marcha hasta SIGTERM o Ctrl+C; si hay varios, solo uno trabaja. |
 | `app worker relay` | Publica en NATS los eventos pendientes del outbox. Se queda en marcha hasta SIGTERM o Ctrl+C; si hay varios, solo uno publica. |
 
 Todas terminan con código 0 si van bien y 1 si hay un error (el mensaje sale por la salida de errores).
@@ -480,7 +482,8 @@ Ajustes disponibles:
 | Procesado | Tiempo máximo por trabajo, segundos (60–14400) | 900 | `VIDEO_PROCESSING_JOB_TIMEOUT_SECONDS` |
 | Interacciones | Máximo de reacciones por usuario (1–20) | 2 | `MAX_VIDEO_REACTIONS_PER_USER` |
 | Aviso en Discord | Activado; webhook 🔒; URL pública de los clips | no; vacío; vacío | `DISCORD_WEBHOOK_ENABLED`, `DISCORD_WEBHOOK_URL`, `PUBLIC_CLIP_BASE_URL` |
-| Mensajería | Revisión del outbox, segundos (1–60); días que se guardan los mensajes publicados y los ya procesados (0: nunca se borran); días de los eventos en NATS; tamaño máximo de eventos y de la cola de trabajos en NATS, MB | 5; 7 y 14; 7; 1024 y 1024 | nuevo |
+| Mensajería | Revisión del outbox, segundos (1–60); días que se guardan los mensajes publicados y los ya procesados (0: nunca se borran); días de los eventos en NATS; tamaño máximo de eventos y de la cola de trabajos en NATS, MB; aviso de trabajo en marcha, segundos (5–600) | 5; 7 y 14; 7; 1024 y 1024; 30 | nuevo |
+| Orquestación | Reintentos de un paso que falla (0–10); esperas antes del 1.º, 2.º y 3.º reintento, minutos (el resto repite la última); tiempo sin respuesta de un paso, minutos; días que se guardan los flujos muertos y los terminados (0: nunca se borran); zona horaria de las tareas programadas (nombre IANA) | 3; 1, 5 y 15; 60; 30 y 30; UTC | nuevo |
 | Steam y SteamGridDB | Clave de Steam 🔒; URL de Steam; clave de SteamGridDB 🔒; URL de SteamGridDB | vacío; URL oficial; vacío; URL oficial | `STEAM_WEB_API_KEY`, `STEAM_WEB_API_BASE_URL`, `STEAMGRIDDB_API_KEY`, `STEAMGRIDDB_API_BASE_URL` |
 
 Notas:

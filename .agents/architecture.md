@@ -257,6 +257,84 @@ sequenceDiagram
 - Eventos emitidos: `videos.clip.created` (`UploadVideo`) y `videos.clip.deleted` (`DeleteVideo` y la compensación de la
   subida cuando falla la cola). Aún nadie los publica ni consume (1.5c y 1.6).
 
+## Orquestador (paso 1.6a)
+
+- Módulo `orchestration` (dueño de `flows` y `flow_steps`). Como el resto, solo usa el `public.py` de otros módulos.
+- Flujos en código (`app/modules/orchestration/flows/__init__.py`, `FLOWS`): `FlowDefinition` con el evento que lo arranca
+  (`trigger`), qué datos coge del evento (`context`; None = no es para este flujo) y sus pasos (`StepDefinition`: nombre y
+  la orden que manda). Los pasos van uno detrás de otro.
+- Órdenes: `JobOrder` en `app/shared/domain/events.py` (`job_type` `<módulo>.<entidad>.<acción>`, subject
+  `cliponomicon.jobs.<job_type>`), con el mismo sobre que los eventos.
+- Resultado de un trabajo: `worker.job.succeeded` y `worker.job.failed` (`app/shared/domain/jobs.py`), con el id de la orden
+  (`job_id`) y, si falla, el error y si es permanente. Los escribe el ejecutor de trabajos.
+- Motor (`application/engine.py`, `Orchestrator`):
+  - un evento que arranca un flujo crea el flujo y manda la primera orden en la misma transacción (puerto `Outbox` de
+    `shared`, que deja elegir el id de la orden y pasar la correlación del flujo y la causa);
+  - un éxito marca el paso y manda la siguiente orden, o cierra el flujo como completado;
+  - un fallo temporal deja el paso esperando (1, 5 y 15 min; luego se repite la última espera); agotados los reintentos, o
+    con un error permanente, el paso y el flujo quedan muertos;
+  - un resultado de una orden vieja (un reintento la adelantó) se ignora;
+  - `tick()`: manda los reintentos que tocan y da por fallido (temporal) un paso enviado sin respuesta tras
+    `step_timeout_minutes`.
+- Proceso (`infrastructure/service.py`): una sola instancia activa (candado `orchestrator`), consumidor duradero
+  `orchestrator` sobre `cliponomicon.events.>`; cada evento se apunta en `processed_messages` en la misma transacción que su
+  efecto y se confirma después del commit; si falla, se deshace todo y se pide de nuevo a los 5 s. Tras cada lectura (hasta
+  1 s de espera), `tick()`. Orden `app worker orchestrator`, servicio `orchestrator` del compose de desarrollo.
+- Ajustes «Orquestación» (`OrchestrationSettings` en su `public.py`): reintentos (3), tres esperas (1, 5 y 15 min), tiempo sin
+  respuesta (60 min) y días que se guardan los flujos muertos y los terminados (30; la purga llega en el 1.6c).
+- Flujos declarados: `orchestration.flows.purge` (lo lanza el scheduler) y `videos.clip.deletion` (`flows/clip_deletion.py`): al borrar un clip (`videos.clip.deleted`), media
+  borra sus ficheros (`jobs.media.files.delete`). `DeleteVideo` ya no borra ficheros.
+
+## Scheduler (paso 1.6c)
+
+- Dentro del orquestador (decisión 21): solo el activo, el que tiene el candado, lanza tareas, así que ninguna se ejecuta
+  dos veces. Una tarea programada arranca un flujo normal, con sus reintentos y muertos.
+- Declaración en código, junto a los flujos (`app/modules/orchestration/flows/__init__.py`, `SCHEDULES`):
+  `ScheduleDefinition` con nombre, título, flujo, cron por defecto y qué hacer si se perdió la hora (`MissedRun`:
+  `run_on_start` o `skip`).
+- Tabla `schedules` (una fila por tarea): el cron vigente, la opción de hora perdida, la próxima y la última ejecución y el
+  flujo que lanzó (su resultado es el estado de ese flujo). La fila se crea la primera vez que el orquestador la ve.
+- Cron con `cronsim` (sin dependencias), leído en la zona horaria del ajuste «Zona horaria de las tareas programadas»
+  (Orquestación, UTC por defecto). Las fechas se guardan en UTC. Una hora que no existe ese día por el cambio de hora se
+  ejecuta en el salto.
+- Al tomar el relevo (`sync`): las tareas nuevas se guardan; una hora vencida hace más de un minuto se lanza una vez
+  (`run_on_start`), aunque se perdieran varias, o se salta a la siguiente (`skip`). Después, cada vuelta del orquestador
+  lanza las tareas que tocan, en la misma transacción que mueve su próxima hora.
+- Un cambio de zona horaria se aplica desde la siguiente ejecución de cada tarea.
+- Primera tarea: `orchestration.flows.purge`, cada día a las 03:30, «lanzar al iniciar». Su flujo manda la orden
+  `orchestration.flows.purge`, que borra los flujos terminados (completados, cancelados y descartados) por su fecha de fin
+  y los muertos por su última actualización, según los días de Orquestación (0: no se borran).
+
+## Acciones de las personas sobre flujos y tareas (paso 1.6d)
+
+- El motor gana `cancel`, `retry` y `discard`; el scheduler, `reschedule` y `run_now`. Las pantallas los usan a través de
+  `ManageFlows` y `ManageScheduledTasks` (`application/operations.py`), que auditan y guardan en la misma transacción.
+- Cancelar: solo un flujo en curso. No se manda nada más y un resultado tardío se ignora; un trabajo que ya está en
+  marcha no se interrumpe.
+- Reintentar: solo un flujo muerto. Su paso muerto vuelve a empezar con todos los intentos y una orden nueva.
+- Descartar: solo un flujo muerto. Queda cerrado y la purga lo olvida como a los terminados.
+- La API escribe esas órdenes en el outbox, igual que el orquestador, y no habla con el bus.
+- Candado de fila: el orquestador y las acciones leen el flujo con `SELECT … FOR UPDATE` (`get(lock=True)`,
+  `find_by_job`, `due`), así que una persona y el orquestador nunca se pisan el mismo flujo.
+- «Lanzar ahora» arranca el flujo de la tarea sin mover su próxima hora. Cambiar la programación recalcula la próxima
+  hora desde ahora.
+
+## Ejecutor de trabajos (paso 1.6b)
+
+- `app/shared/infrastructure/messaging/jobs.py`, `JobRunner`; orden `app worker jobs`, servicio `jobs` del compose de
+  desarrollo. Pueden correr varios: comparten el consumidor duradero `jobs` de la cola `JOBS` y cada uno toma un trabajo
+  cada vez.
+- Por cada orden: busca su manejador (las rutas de cada módulo, reunidas en `app/bootstrap/messaging.py`), valida los
+  datos y la ejecuta. Mientras dura, avisa a NATS de que sigue con ella (`in_progress`) cada «Aviso de trabajo en marcha»
+  (Mensajería, 30 s); el consumidor se crea con un `ack_wait` del triple.
+- Resultado: escribe `worker.job.succeeded` o `worker.job.failed` en el outbox, junto con la nota en `processed_messages`,
+  y después confirma la orden. No reintenta: los reintentos los decide el orquestador. Orden sin manejador o con datos
+  no válidos: fallo permanente, sin ejecutar nada.
+- Si el proceso muere a mitad, NATS vuelve a entregar la orden; si ya había apuntado el resultado, solo la confirma. Si
+  muere entre el manejador y el resultado, el trabajo se repite (por eso los manejadores deben poder repetirse).
+- El orquestador y el ejecutor también avisan al relay al escribir en el outbox, como la API, así que un flujo no
+  espera a la revisión periódica del relay en cada salto.
+
 ## Relay del outbox (paso 1.5c)
 
 - `OutboxRelay` (`app/shared/infrastructure/messaging/relay.py`):
@@ -901,6 +979,10 @@ Por orden de dependencia:
    - **1.5c** ✅ (2026-11-26) Relay con `DistributedLock`, aviso tras el commit, revisión cada 5 s y purga; orden `app worker relay` hasta el 1.7. Ver «Relay del outbox».
    - **1.5d** ✅ (2026-11-26) Hallazgos propios antes del 1.6: B-126 (usuario en los logs), B-125 (fechas con fracciones), B-112 y B-116.
 6. **1.6** Orquestador y scheduler (B-093 y B-066): flujos, pasos, reintentos y muertos.
+   - **1.6a** ✅ (2026-11-26) Orquestador: módulo `orchestration`, tablas `flows` y `flow_steps`, reintentos, muertos y vigilancia de pasos sin respuesta; `app worker orchestrator`. Ver «Orquestador».
+   - **1.6b** ✅ (2026-11-26) Ejecutor de trabajos (`app worker jobs`) y flujo piloto: borrado de ficheros de un clip (`videos.clip.deleted` → `jobs.media.files.delete`).
+   - **1.6c** ✅ (2026-11-26) Scheduler: tabla `schedules`, cron editable, «lanzar al iniciar» o «saltar»; primera tarea, la purga de flujos.
+   - **1.6d** ✅ (2026-11-27) Pantallas: flujos, muertos («Reintentar», «Descartar»), tareas programadas («Lanzar ahora») y cifras en «Estado».
 7. **1.7** Supervisor (B-088).
 8. **1.8** Procesado de vídeo en el orquestador y retirada de RQ (B-089).
 9. **1.9** Sesiones y tokens (B-067 y B-003): tabla de sesiones, rotación, cookie y código OIDC de un solo uso.

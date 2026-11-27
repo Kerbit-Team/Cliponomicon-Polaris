@@ -5,15 +5,14 @@ from typing import Any
 
 import nats
 from nats.errors import TimeoutError as NatsTimeoutError
-from nats.js.api import RetentionPolicy, StorageType, StreamConfig
+from nats.js.api import AckPolicy, ConsumerConfig, RetentionPolicy, StorageType, StreamConfig
 from nats.js.errors import NotFoundError
 from pydantic import ValidationError
 
-from app.shared.domain.events import EVENTS_SUBJECT_PREFIX, Envelope
+from app.shared.domain.events import EVENTS_SUBJECT_PREFIX, JOBS_SUBJECT_PREFIX, Envelope
 from app.shared.domain.messaging import (
     EVENTS_STREAM,
     JOBS_STREAM,
-    JOBS_SUBJECT_PREFIX,
     BusMessage,
     EventBus,
     PublishError,
@@ -58,6 +57,9 @@ class _JetStreamMessage(BusMessage):
 
     def retry(self, delay_seconds: float = 0) -> None:
         self._bus._call(self._msg.nak(delay=delay_seconds or None))
+
+    def in_progress(self) -> None:
+        self._bus._call(self._msg.in_progress())
 
 
 class JetStreamEventBus(EventBus):
@@ -188,7 +190,13 @@ class JetStreamEventBus(EventBus):
             raise PublishError(f"{type(error).__name__}: {error}") from error
 
     def fetch(
-        self, consumer: str, subject_filter: str, *, max_messages: int = 10, timeout_seconds: float = 1
+        self,
+        consumer: str,
+        subject_filter: str,
+        *,
+        max_messages: int = 10,
+        timeout_seconds: float = 1,
+        ack_wait_seconds: float | None = None,
     ) -> list[BusMessage]:
         stream = _stream_for(subject_filter)
         if stream is None:
@@ -199,6 +207,17 @@ class JetStreamEventBus(EventBus):
             key = (consumer, subject_filter)
             subscription = self._subscriptions.get(key)
             if subscription is None:
+                if ack_wait_seconds is not None:
+                    # Creates the consumer, or updates it if the wait changed in the settings.
+                    await js.add_consumer(
+                        stream,
+                        ConsumerConfig(
+                            durable_name=consumer,
+                            filter_subject=subject_filter,
+                            ack_policy=AckPolicy.EXPLICIT,
+                            ack_wait=ack_wait_seconds,
+                        ),
+                    )
                 subscription = await js.pull_subscribe(subject_filter, durable=consumer, stream=stream)
                 self._subscriptions[key] = subscription
             try:
@@ -217,6 +236,13 @@ class JetStreamEventBus(EventBus):
                 continue
             received.append(_JetStreamMessage(self, msg, envelope))
         return received
+
+    def stored_messages(self, stream: str) -> int:
+        async def _count() -> int:
+            js = await self._jetstream()
+            return (await js.stream_info(stream)).state.messages
+
+        return self._call(_count())
 
     # --- signals --------------------------------------------------------------
 

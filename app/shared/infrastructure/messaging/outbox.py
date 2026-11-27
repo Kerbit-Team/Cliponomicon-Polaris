@@ -4,9 +4,11 @@ from datetime import datetime
 from sqlalchemy import JSON, BigInteger, DateTime, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
-from app.shared.domain.events import DomainEvent, Envelope
+from app.shared.domain.events import Envelope, Message
+from app.shared.domain.messaging import Outbox
 from app.shared.infrastructure.db.base import Base
 from app.shared.infrastructure.logging import get_logger
+from app.shared.infrastructure.messaging.context import current_actor_id, current_causation_id, current_correlation_id
 
 logger = get_logger(__name__)
 
@@ -50,13 +52,50 @@ class OutboxMessageModel(Base):
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
-def add_to_outbox(session: Session, event: DomainEvent, envelope: Envelope) -> None:
+# Set on a session when it queued messages, so its commit signals the relay.
+WROTE_OUTBOX = "cliponomicon.wrote_outbox"
+
+
+def add_to_outbox(session: Session, message: Message, envelope: Envelope) -> None:
     session.add(
         OutboxMessageModel(
             message_id=envelope.id,
-            module=event.module,
+            module=message.module,
             message_type=envelope.type,
-            subject=event.subject(),
+            subject=message.subject(),
             envelope=envelope.model_dump(mode="json"),
         )
     )
+    session.info[WROTE_OUTBOX] = True
+
+
+class SqlAlchemyOutbox(Outbox):
+    def __init__(self, session: Session) -> None:
+        self.session = session
+
+    def add(
+        self,
+        message: Message,
+        *,
+        message_id: str | None = None,
+        correlation_id: str | None = None,
+        causation_id: str | None = None,
+    ) -> str:
+        envelope = Envelope.wrap(
+            message,
+            correlation_id=correlation_id or current_correlation_id(),
+            causation_id=causation_id or current_causation_id(),
+            actor_id=current_actor_id(),
+            message_id=message_id,
+        )
+        add_to_outbox(self.session, message, envelope)
+        return envelope.id
+
+
+def count_unpublished(session) -> int:
+    """Outbox rows the relay has not published yet (for «Estado»)."""
+    from sqlalchemy import func, select
+
+    return session.scalar(
+        select(func.count()).select_from(OutboxMessageModel).where(OutboxMessageModel.published_at.is_(None))
+    ) or 0

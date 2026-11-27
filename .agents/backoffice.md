@@ -83,8 +83,19 @@ sequenceDiagram
 - **Cola** y **Eventos del worker** (1.3c-3, `media/entrypoints/backoffice.py`, rutas `queue` y `worker-events`).
 - **Auditoría** (1.3c-4, `app/shared/entrypoints/audit_backoffice.py`, ruta `audit`): solo lectura, paginada, búsqueda por
   usuario o id, filtros por acción, tipo y resultado; el detalle muestra los metadatos (antes y después de un cambio).
+- **Flujos**, **Flujos muertos** y **Tareas programadas** (1.6d, `orchestration/entrypoints/backoffice.py`, rutas `flows`,
+  `dead-flows` y `scheduled-tasks`). Las ven `admin` y `super_admin`; actuar es solo de `super_admin` y queda auditado:
+  - Flujos: listado paginado en la base, filtros por estado y tipo, detalle con todos los pasos; «Cancelar» sobre filas
+    marcadas (solo los que están en curso).
+  - Flujos muertos: paso y último error; «Reintentar» (el paso muerto vuelve a empezar con todos sus intentos) y
+    «Descartar».
+  - Tareas programadas: cuándo se ejecutan (en palabras y con la zona horaria), qué hacer si se pierde la hora, próxima y
+    última ejecución y su resultado; «Lanzar ahora» y edición en un panel con opciones sencillas («cada día a las…»,
+    «cada N horas»), sin escribir cron.
+  - Las fechas se muestran en la zona horaria de Orquestación.
 - **Estado** (portada, 1.3c-4, `app/bootstrap/backoffice/status.py`, ruta `status`): panel de solo lectura que junta cifras de
-  `accounts`, `videos` y `media`. Vive en `bootstrap` porque esos módulos no se conocen entre sí.
+  `accounts`, `videos` y `media`. Vive en `bootstrap` porque esos módulos no se conocen entre sí. Desde el 1.6d, también
+  flujos en curso y muertos, mensajes sin publicar del outbox y trabajos pendientes en `JOBS` («NATS no responde» si no contesta).
 - Pantallas de todos los módulos obtienen quién actúa con `backoffice_actor()` (`app/shared/entrypoints/backoffice.py`).
 
 ## Ya decidido
@@ -118,7 +129,7 @@ Encajan en el plan general (`architecture.md` › Plan de fases hacia V2).
 1. **Fase 0:** nada de Mateu. El diseño de este documento puede avanzar en paralelo, sin código.
 2. **Inicio de la fase 1 (paso 1.2):** ✅ prueba de concepto y base: login, identidad, menú, convención por módulo y la vista «Estado de la instancia».
 3. **Fase 1, paso 1.3:** ✅ (1.3a) la primera pantalla real, la configuración, a partir de las secciones Pydantic de cada módulo. En el 1.3b crecen sus secciones.
-4. **Fase 1, con el orquestador (1.6–1.8):** la vista de control (flujos, muertos, colas y tareas programadas).
+4. **Fase 1, con el orquestador (1.6–1.8):** la vista de control. ✅ Flujos, muertos, tareas programadas y cifras en «Estado» (1.6d).
 5. **Paso 1.3c (B-117):** pantallas de lo que ya existe. ✅ Usuarios (1.3c-1), Cola y Eventos del worker (1.3c-3, `media/entrypoints/backoffice.py`, rutas `queue` y `worker-events`) y Vídeos (1.3c-2, ruta `videos`, `videos/entrypoints/backoffice.py`; acciones de barra con `@list_toolbar_button`, porque los botones propios no salen en el detalle `Navigable`; ver B-121); siguen cola y worker, auditoría y panel.
 6. **Final de la fase 1 (1.10):** cuando el nuevo cubra usuarios, cola y configuración, se retira el router `admin`. El backoffice viejo (`backoffice/`, en React) se borró antes, el 2026-11-25, por decisión del usuario.
 7. **Fase 2:** cada funcionalidad trae sus vistas de administración y su versión funcional de las pantallas comunes (reglas de acceso, backups, fusión de cuentas, comentarios…).

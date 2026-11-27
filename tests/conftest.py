@@ -208,4 +208,7 @@ def quiet_status_panel(monkeypatch):
             actor, fakes.users, ListVideos(fakes.videos), fakes.queue.summary
         ),
     )
+    monkeypatch.setattr(
+        status_backoffice, "_load_messaging", lambda: status_backoffice.gather_messaging(dict, lambda: 0, lambda: 0)
+    )
     return fakes

@@ -35,6 +35,9 @@ from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
 from app.shared.domain.unit_of_work import UnitOfWork
 from app.shared.domain.audit import AuditLog
 from app.shared.wiring import get_audit_log, get_unit_of_work
+from app.modules.media.application.delete_clip_files import DeleteClipFilesHandler
+from app.modules.media.domain.jobs import DeleteClipFiles
+from app.shared.domain.jobs import JobRoute
 from app.modules.media.public import ProcessingSettings, UploadSettings
 from app.modules.settings.public import read_settings
 
@@ -157,3 +160,11 @@ def open_media_operations(session_factory: Callable[[], Session] | None = None) 
             get_worker_event=GetWorkerEvent(worker_event_log),
             queue_summary=GetQueueSummary(queue_admin),
         )
+
+
+def _delete_clip_files(order: DeleteClipFiles) -> None:
+    DeleteClipFilesHandler(get_video_storage()).execute(order)
+
+
+# The orders media runs (step 1.6b); app.bootstrap gives them to the job runner.
+JOB_ROUTES = (JobRoute(DeleteClipFiles, _delete_clip_files),)

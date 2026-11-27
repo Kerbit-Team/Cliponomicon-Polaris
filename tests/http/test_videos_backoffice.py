@@ -50,7 +50,7 @@ def screens(monkeypatch):
         yield SimpleNamespace(
             list_videos=ListVideos(videos),
             get_video=GetVideo(videos),
-            delete_video=DeleteVideo(videos, storage, uow, audit),
+            delete_video=DeleteVideo(videos, uow, audit),
             retry_processing=RetryVideoProcessing(media, storage, queue, uow, audit),
         )
 
@@ -168,7 +168,7 @@ def test_super_admin_deletes_a_clip_and_it_is_audited(screens) -> None:
     press(screen, "Delete")
 
     assert screens.videos.get_by_id(screens.failed.id) is None
-    assert screens.storage.deleted_all == [screens.failed.id]
+    assert screens.storage.deleted_all == []  # the files go in the «videos.clip.deletion» flow
     assert [e.action for e in screens.audit.entries] == ["video.delete"]
 
 

@@ -18,6 +18,7 @@ from app.modules.accounts.entrypoints.backoffice_auth import router as backoffic
 from app.modules.accounts.wiring import resolve_user_from_access_token
 from app.modules.settings.entrypoints.backoffice import build_section_views
 from app.modules.media.entrypoints import backoffice as media_backoffice
+from app.modules.orchestration.entrypoints import backoffice as orchestration_backoffice
 from app.modules.videos.entrypoints import backoffice as videos_backoffice
 from app.bootstrap.backoffice import status as status_backoffice
 from app.shared.entrypoints import audit_backoffice
@@ -113,6 +114,7 @@ def mount_backoffice(app: FastAPI) -> None:
         accounts_backoffice,
         videos_backoffice,
         media_backoffice,
+        orchestration_backoffice,
         audit_backoffice,
         status_backoffice,
         *(view for views in settings_views.values() for view in views),

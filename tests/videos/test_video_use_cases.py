@@ -140,7 +140,6 @@ def test_delete_video_allows_owner_and_super_admin_but_blocks_admin(
     user_factory,
     video_factory,
     video_repository,
-    video_storage,
 ) -> None:
     owner = user_factory(role=UserRole.USER)
     admin = user_factory(role=UserRole.ADMIN)
@@ -148,7 +147,7 @@ def test_delete_video_allows_owner_and_super_admin_but_blocks_admin(
     admin_blocked_video = video_repository.add(video_factory(owner_id=owner.id))
     owner_video = video_repository.add(video_factory(owner_id=owner.id))
     super_admin_video = video_repository.add(video_factory(owner_id=owner.id))
-    delete_video = DeleteVideo(video_repository, video_storage, FakeUnitOfWork())
+    delete_video = DeleteVideo(video_repository, FakeUnitOfWork())
 
     with pytest.raises(VideoPermissionError):
         delete_video.execute(admin_blocked_video.id, admin)
@@ -159,30 +158,6 @@ def test_delete_video_allows_owner_and_super_admin_but_blocks_admin(
     assert video_repository.get_by_id(admin_blocked_video.id) is not None
     assert video_repository.get_by_id(owner_video.id) is None
     assert video_repository.get_by_id(super_admin_video.id) is None
-    assert video_storage.deleted_all == [owner_video.id, super_admin_video.id]
-
-
-@pytest.mark.unit
-def test_delete_video_logs_physical_delete_errors_but_keeps_record_deleted(
-    caplog,
-    user_factory,
-    video_factory,
-    video_repository,
-) -> None:
-    from tests.fakes import FakeVideoStorage
-
-    owner = user_factory(role=UserRole.USER)
-    video = video_repository.add(video_factory(owner_id=owner.id))
-    delete_video = DeleteVideo(
-        video_repository,
-        FakeVideoStorage(delete_error=OSError("disk failed")),
-        FakeUnitOfWork(),
-    )
-
-    delete_video.execute(video.id, owner)
-
-    assert video_repository.get_by_id(video.id) is None
-    assert "Failed to delete video files" in caplog.text
 
 
 @pytest.mark.unit
@@ -376,14 +351,14 @@ def test_delete_video_audits_only_when_an_admin_deletes_someone_elses_clip(video
     from uuid import uuid4
 
     from app.shared.domain.actor import Actor, Role
-    from tests.fakes import FakeAuditLog, FakeVideoRepository, FakeVideoStorage
+    from tests.fakes import FakeAuditLog, FakeVideoRepository
 
     owner = Actor(id=uuid4(), role=Role.USER, name="ana")
     root = Actor(id=uuid4(), role=Role.SUPER_ADMIN, name="root")
     own, other = video_factory(owner_id=owner.id), video_factory(owner_id=owner.id, title="Otro")
     audit = FakeAuditLog()
     unit_of_work = FakeUnitOfWork()
-    delete = DeleteVideo(FakeVideoRepository([own, other]), FakeVideoStorage(), unit_of_work, audit)
+    delete = DeleteVideo(FakeVideoRepository([own, other]), unit_of_work, audit)
 
     delete.execute(own.id, owner)
     delete.execute(other.id, root)

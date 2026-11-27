@@ -38,6 +38,61 @@ def run_relay_command(_args: argparse.Namespace, _io, session_factory=None) -> i
     return 0
 
 
+def _wake_relay_on_commit() -> None:
+    """Pieces that write to the outbox wake the relay, as the API does; otherwise each hop waits for its poll."""
+    from app.bootstrap.messaging import signal_relay
+    from app.shared.infrastructure.messaging.outbox import set_outbox_notifier
+
+    set_outbox_notifier(signal_relay)
+
+
+def run_orchestrator_command(_args: argparse.Namespace, _io, _session_factory=None) -> int:
+    """``app worker orchestrator``: run the orchestrator until SIGTERM or Ctrl+C (step 1.6a).
+
+    Several can run: the lock picks the active one and the rest wait as standby.
+    """
+    from app.bootstrap.settings_sections import register_settings_sections
+    from app.modules.orchestration.wiring import run_orchestrator
+    from app.shared.infrastructure.logging import set_worker_name
+
+    register_settings_sections()
+    set_worker_name("orchestrator")
+    _wake_relay_on_commit()
+    stop = threading.Event()
+    for signum in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(signum, lambda *_: stop.set())
+    run_orchestrator(stop)
+    return 0
+
+
+def run_jobs_command(_args: argparse.Namespace, _io, session_factory=None) -> int:
+    """``app worker jobs``: run orders from the JOBS queue until SIGTERM or Ctrl+C (step 1.6b).
+
+    Several can run and share the work; each takes one job at a time.
+    """
+    from app.bootstrap.messaging import job_heartbeat_seconds, job_routes
+    from app.bootstrap.settings_sections import register_settings_sections
+    from app.shared.infrastructure.db.session import SessionLocal
+    from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
+    from app.shared.infrastructure.logging import set_worker_name
+    from app.shared.infrastructure.messaging.jobs import JobRunner
+    from app.shared.wiring import get_event_bus
+
+    register_settings_sections()
+    set_worker_name("jobs")
+    _wake_relay_on_commit()
+    stop = threading.Event()
+    for signum in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(signum, lambda *_: stop.set())
+    bus = get_event_bus()
+    runner = JobRunner(session_factory or SessionLocal, bus, job_routes(), SqlAlchemyUnitOfWork, job_heartbeat_seconds)
+    try:
+        runner.run(stop)
+    finally:
+        bus.close()
+    return 0
+
+
 def register_commands(subparsers: argparse._SubParsersAction) -> None:
     worker = subparsers.add_parser(
         "worker",
@@ -51,3 +106,15 @@ def register_commands(subparsers: argparse._SubParsersAction) -> None:
         description="Publish the outbox to NATS in order. Stops with SIGTERM or Ctrl+C.",
     )
     relay.set_defaults(handler=run_relay_command)
+    orchestrator = pieces.add_parser(
+        "orchestrator",
+        help="Run the flows: react to events and send orders (one active instance; the rest wait).",
+        description="Run the orchestrator. Stops with SIGTERM or Ctrl+C.",
+    )
+    orchestrator.set_defaults(handler=run_orchestrator_command)
+    jobs = pieces.add_parser(
+        "jobs",
+        help="Run orders from the jobs queue (several can share the work).",
+        description="Run the job runner. Stops with SIGTERM or Ctrl+C.",
+    )
+    jobs.set_defaults(handler=run_jobs_command)

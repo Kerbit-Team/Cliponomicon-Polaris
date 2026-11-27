@@ -1,5 +1,6 @@
 """What every EventBus adapter must do; run against the fake (unit) and NATS (integration)."""
 
+import time
 from collections.abc import Callable
 
 import pytest
@@ -43,12 +44,17 @@ def check_event_bus_contract(make_bus: Callable[[], EventBus], token: str, wait_
     assert again.envelope.id == second.id
     again.ack()
 
-    # A job goes to one consumer and leaves the queue when acked.
+    # A job goes to one consumer and leaves the queue when acked; «still on it» keeps it from coming back.
     jobs = f"cliponomicon.jobs.contract{token}.process"
     job = _envelope(3)
     bus.publish(jobs, job)
-    [taken] = other.fetch(f"w{token}", jobs, timeout_seconds=wait_seconds)
+    [taken] = other.fetch(f"w{token}", jobs, timeout_seconds=wait_seconds, ack_wait_seconds=1)
     assert taken.envelope.id == job.id
+    for _ in range(3):
+        time.sleep(0.5)
+        taken.in_progress()
+    assert bus.fetch(f"w{token}", jobs, timeout_seconds=0.5, ack_wait_seconds=1) == []
+    assert bus.stored_messages("JOBS") >= 1
     taken.ack()
     assert bus.fetch(f"w{token}", jobs, timeout_seconds=0.5) == []
 

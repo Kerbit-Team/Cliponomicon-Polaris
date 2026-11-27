@@ -119,7 +119,6 @@ ignore_imports =
     app.modules.admin.entrypoints.routes -> app.modules.media.wiring
     app.modules.admin.entrypoints.schemas -> app.modules.media.domain.media
     app.modules.admin.infrastructure.read_model -> app.modules.media.domain.media
-    app.modules.videos.application.delete_video -> app.modules.media.domain.ports
     app.modules.videos.application.upload_video -> app.modules.media.domain.ports
     app.modules.videos.domain.video -> app.modules.media.domain.media
     app.modules.videos.entrypoints.routes -> app.modules.media.application.errors
@@ -200,6 +199,22 @@ ignore_imports =
     app.modules.media.infrastructure.repository -> app.modules.videos.infrastructure.models
     app.modules.media.infrastructure.repository -> app.modules.videos.infrastructure.repository
 
+[importlinter:contract:boundary-orchestration]
+name = orchestration: desde fuera solo se usa su public.py
+type = protected
+protected_modules =
+    app.modules.orchestration.domain
+    app.modules.orchestration.application
+    app.modules.orchestration.entrypoints
+    app.modules.orchestration.flows
+    app.modules.orchestration.infrastructure
+    app.modules.orchestration.wiring
+allowed_importers =
+    app.modules.orchestration
+    app.modules.*.wiring
+    app.bootstrap
+ignore_imports =
+
 [importlinter:contract:boundary-settings]
 name = settings: desde fuera solo se usa su public.py
 type = protected
@@ -223,6 +238,7 @@ containers =
     app.modules.catalog
     app.modules.interactions
     app.modules.media
+    app.modules.orchestration
     app.modules.settings
     app.modules.steam
     app.modules.videos

@@ -4,6 +4,7 @@ from app.bootstrap.messaging import MessagingSettings
 from app.modules.accounts.public import CorsSettings, OidcSettings, SessionSettings
 from app.modules.interactions.public import InteractionsSettings
 from app.modules.media.public import DiscordSettings, ProcessingSettings, UploadSettings
+from app.modules.orchestration.public import OrchestrationSettings
 from app.modules.settings.public import register_sections
 from app.modules.steam.public import SteamSettings
 from app.modules.videos.public import VideosSettings
@@ -20,6 +21,7 @@ SETTINGS_SECTIONS = (
     DiscordSettings,
     SteamSettings,
     MessagingSettings,
+    OrchestrationSettings,
 )
 
 

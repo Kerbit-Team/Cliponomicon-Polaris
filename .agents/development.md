@@ -58,6 +58,12 @@ python -m pytest tests/http/test_video_routes.py -k idempotency   # subconjunto
 ```
 
 - `unit`: lógica pura con fakes. `http`: `TestClient` con `dependency_overrides`. `db`: repositorios y transacciones contra un fichero SQLite temporal (`tests/db/`). `integration`: servicios reales.
+- Ejecutor de trabajos (1.6b): servicio `jobs` (`app worker jobs`); pueden correr varios. Sus logs llevan `worker=jobs`
+  y el `job_id`. Sin él, los flujos se quedan con el paso enviado hasta que vence el tiempo sin respuesta.
+- Scheduler (1.6c): va dentro del orquestador. La dependencia nueva `cronsim` obliga a reconstruir las imágenes
+  (`docker compose -f docker-compose.dev.yml up --build`).
+- Orquestador (1.6a): servicio `orchestrator` del compose de desarrollo (`app worker orchestrator`); igual que el relay,
+  pueden correr varios y solo uno trabaja. Sus logs llevan `worker=orchestrator`.
 - Relay del outbox (1.5c): servicio `relay` del compose de desarrollo (`app worker relay`). Pueden correr varios
   (`--scale relay=2`): uno publica y los demás esperan. Sus logs llevan `worker=outbox_relay`.
 - Tests de integración (se saltan si falta su variable):

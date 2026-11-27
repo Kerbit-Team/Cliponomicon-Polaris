@@ -7,7 +7,7 @@ from app.shared.infrastructure.messaging.context import (
     current_causation_id,
     current_correlation_id,
 )
-from app.shared.infrastructure.messaging.outbox import add_to_outbox, notify_outbox_written
+from app.shared.infrastructure.messaging.outbox import WROTE_OUTBOX, add_to_outbox, notify_outbox_written
 
 
 class SqlAlchemyUnitOfWork(UnitOfWork):
@@ -48,11 +48,12 @@ class SqlAlchemyUnitOfWork(UnitOfWork):
                     entity.record_event(event)
             raise
         self._tracked.clear()
-        if wrote_events:
+        if self.session.info.pop(WROTE_OUTBOX, False):
             notify_outbox_written()
 
     def rollback(self) -> None:
         self.session.rollback()
+        self.session.info.pop(WROTE_OUTBOX, None)
         self._tracked.clear()
 
 

@@ -4,6 +4,59 @@ Memoria de continuidad entre sesiones de trabajo. Añadir entradas nuevas arriba
 Aquí va el historial; el trabajo pendiente vive en `.agents/backlog.md`.
 No incluir datos privados (IPs, hostnames, dominios internos, credenciales).
 
+## 2026-11-27: fase 1, paso 1.6d (pantallas de orquestación); el 1.6 queda terminado
+
+- Pantallas «Flujos» (filtros, detalle con pasos, «Cancelar»), «Flujos muertos» («Reintentar», «Descartar») y «Tareas
+  programadas» («Lanzar ahora» y edición con «cada día a las…» o «cada N horas»). Actuar es de `super_admin` y se audita.
+- «Estado» suma flujos en curso y muertos, filas sin publicar del outbox y trabajos pendientes en `JOBS`. El bus gana
+  `stored_messages(stream)`.
+- Motor: `cancel`, `retry` y `discard`, con candado de fila (`SELECT … FOR UPDATE`) también en el orquestador.
+- Probado en Docker:
+  - con el ejecutor parado, el paso pasó por «sin respuesta», el reintento y quedó muerto;
+  - «Reintentar» en la pantalla y, al arrancar el ejecutor, el flujo terminó (los dos resultados viejos se ignoraron) y se
+    borraron los ficheros;
+  - «Lanzar ahora» la purga;
+  - los ajustes de Orquestación se bajaron para la prueba y se devolvieron después; datos de prueba borrados.
+- Hallazgo B-129: el contrato del bus contra NATS choca con el consumidor real `jobs`.
+- 475 tests. Siguiente: 1.7 (supervisor y escalado).
+
+## 2026-11-26: fase 1, paso 1.6c (scheduler)
+
+- Scheduler dentro del orquestador: `ScheduleDefinition` en código (`SCHEDULES`), tabla `schedules` (migración
+  `4f75a3ce6747`), `Scheduler.sync` al tomar el relevo y `tick` en cada vuelta. Dependencia nueva `cronsim==2.8`
+  (la 2.9 tenía solo 3 días).
+- Ajuste nuevo en Orquestación: zona horaria de las tareas (UTC por defecto, validada con `zoneinfo`).
+- Primera tarea: purga diaria de flujos (03:30, «lanzar al iniciar»), con su orden `orchestration.flows.purge`.
+- Probado en Docker: con el orquestador parado y la hora vencida, al arrancar lanza la purga una vez y el flujo termina.
+  Datos de prueba borrados; queda la fila real de la tarea en `schedules`.
+- 449 tests. Siguiente: 1.6d (pantallas).
+
+## 2026-11-26: fase 1, paso 1.6b (ejecutor de trabajos y flujo piloto)
+
+- `JobRunner` (`app worker jobs`, servicio `jobs` en el compose de desarrollo), `JobRoute` y `PermanentJobError` en
+  `shared`. El bus gana `in_progress()` y `ack_wait_seconds` en `fetch` (contrato del bus probado contra NATS).
+- Ajuste nuevo en Mensajería: «Aviso de trabajo en marcha» (30 s).
+- Flujo piloto `videos.clip.deletion`: `DeleteVideo` ya no borra ficheros; lo hace `jobs.media.files.delete`
+  (`DeleteClipFilesHandler`). Al quitar esa dependencia de `videos` a `media` sale una línea B-086 de `.importlinter`.
+- Cambio respecto al plan: las rutas de trabajos de cada módulo van en su `wiring.py` (`JOB_ROUTES`), no en `public.py`,
+  porque el contrato de capas no deja que `public.py` llegue a la infraestructura. En `public.py` queda la orden.
+- El orquestador y el ejecutor avisan al relay al escribir en el outbox (antes, cada salto esperaba la revisión de 5 s).
+- Probado en Docker: borrar un clip borra sus 6 ficheros y el flujo termina en 0,05 s. Datos de prueba borrados.
+- 437 tests. Siguiente: 1.6c (scheduler).
+- Para devops: los compose de producción necesitarán también un servicio con `app worker jobs`.
+
+## 2026-11-26: fase 1, paso 1.6a (orquestador)
+
+- Plan del 1.6 aprobado en cuatro subpasos (a: orquestador; b: ejecutor y flujo piloto de borrado de ficheros; c: scheduler;
+  d: pantallas). Piloto elegido por el usuario: `videos.clip.deleted` → `jobs.media.files.delete`.
+- Módulo `orchestration` (`.importlinter`: contrato propio y capas). Tablas `flows` y `flow_steps` (migración
+  `e9fbcae40717`). `JobOrder`, puerto `Outbox` y eventos `worker.job.*` en `shared`.
+- Proceso `app worker orchestrator` con candado; servicio `orchestrator` en el compose de desarrollo.
+- Probado en Docker: el orquestador consume los eventos de un clip (sin flujos todavía) y, al matar el activo, otro toma el
+  relevo. Datos de prueba borrados; queda el consumidor duradero `orchestrator`, que es el real.
+- 428 tests. Siguiente: 1.6b.
+- Para devops: los compose de producción necesitarán también un servicio con `app worker orchestrator`.
+
 ## 2026-11-26: fase 1, paso 1.5d (hallazgos propios)
 
 - Commit `43a6980` con los pasos 1.3c-3 a 1.5c (pedido por el usuario; sin push).

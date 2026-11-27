@@ -33,6 +33,7 @@ from app.modules.media.domain.operations import (  # noqa: F401 (public: queue a
     WorkerEventLog,
     WorkerEventPage,
 )
+from app.modules.media.domain.jobs import DeleteClipFiles  # noqa: F401 (public: orders media runs)
 from app.modules.settings.public import Field, SecretStr, SettingsSection
 
 MB = 1024 * 1024

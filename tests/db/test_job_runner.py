@@ -1,0 +1,256 @@
+import time
+from uuid import UUID, uuid4
+
+import pytest
+from sqlalchemy import select
+
+from app.modules.media.application.delete_clip_files import DeleteClipFilesHandler
+from app.modules.media.public import DeleteClipFiles
+from app.modules.orchestration.domain.model import FlowStatus
+from app.modules.orchestration.infrastructure.models import FlowModel
+from app.modules.orchestration.infrastructure.service import OrchestratorService
+from app.modules.orchestration.wiring import build_orchestrator
+from app.modules.videos.application.delete_video import DeleteVideo
+from app.modules.videos.infrastructure.repository import SqlAlchemyVideoRepository
+from app.shared.domain.actor import Actor, Role
+from app.shared.domain.events import Envelope
+from app.shared.domain.jobs import JobRoute, PermanentJobError
+from app.shared.domain.messaging import StreamLimits
+from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
+from app.shared.infrastructure.messaging.jobs import CONSUMER, JobRunner
+from app.shared.infrastructure.messaging.outbox import OutboxMessageModel
+from app.shared.infrastructure.messaging.relay import OutboxRelay, RelayConfig
+from tests.db.test_unit_of_work import _upload
+from tests.fakes import FakeDistributedLock, FakeEventBus, FakeVideoStorage
+
+
+def _order(clip_id: UUID | None = None) -> Envelope:
+    return Envelope.wrap(
+        DeleteClipFiles(clip_id=clip_id or uuid4()),
+        correlation_id="chain-9",
+        causation_id="cause-1",
+    )
+
+
+def _runner(session_factory, bus, handler, heartbeat: float = 30) -> JobRunner:
+    return JobRunner(
+        session_factory,
+        bus,
+        [JobRoute(DeleteClipFiles, handler)],
+        SqlAlchemyUnitOfWork,
+        lambda: heartbeat,
+    )
+
+
+def _bus() -> FakeEventBus:
+    bus = FakeEventBus()
+    bus.ensure_streams(StreamLimits())
+    return bus
+
+
+def _results(read):
+    return [
+        (row.message_type, row.envelope)
+        for row in read(
+            select(OutboxMessageModel).order_by(OutboxMessageModel.sequence)
+        )
+    ]
+
+
+@pytest.mark.db
+def test_a_job_that_works_reports_success_with_the_chain_of_its_order(
+    session_factory, read
+):
+    bus, done = _bus(), []
+    order = _order()
+    bus.publish(DeleteClipFiles.subject(), order)
+
+    assert _runner(session_factory, bus, done.append).round() is True
+
+    assert done == [DeleteClipFiles.model_validate(order.data)]
+    [(kind, envelope)] = _results(read)
+    assert kind == "worker.job.succeeded" and envelope["data"] == {
+        "job_id": order.id,
+        "job_type": "media.files.delete",
+    }
+    assert (envelope["correlationid"], envelope["causationid"]) == ("chain-9", order.id)
+    assert bus.state.ack_waits[CONSUMER] == 90  # three heartbeats
+    assert bus.fetch(CONSUMER, "cliponomicon.jobs.>") == []  # acked
+
+
+@pytest.mark.db
+@pytest.mark.parametrize(
+    ("error", "permanent", "text"),
+    [
+        (OSError("disk busy"), False, "OSError: disk busy"),
+        (PermanentJobError("corrupt"), True, "corrupt"),
+    ],
+)
+def test_a_job_that_fails_reports_it_and_leaves_the_retry_to_the_orchestrator(
+    session_factory, read, error, permanent, text
+):
+    bus = _bus()
+    order = _order()
+    bus.publish(DeleteClipFiles.subject(), order)
+
+    def broken(_order):
+        raise error
+
+    _runner(session_factory, bus, broken).round()
+
+    [(kind, envelope)] = _results(read)
+    assert kind == "worker.job.failed"
+    assert envelope["data"] == {
+        "job_id": order.id,
+        "job_type": "media.files.delete",
+        "error": text,
+        "permanent": permanent,
+    }
+    assert bus.fetch(CONSUMER, "cliponomicon.jobs.>") == []
+
+
+@pytest.mark.db
+def test_unknown_orders_and_invalid_data_fail_for_good_without_running(
+    session_factory, read
+):
+    bus, done = _bus(), []
+    bus.publish(
+        "cliponomicon.jobs.nobody.knows",
+        Envelope(
+            source="t", type="nobody.knows", dataversion=1, correlationid="c", data={}
+        ),
+    )
+    bus.publish(
+        DeleteClipFiles.subject(),
+        Envelope(
+            source="t",
+            type="media.files.delete",
+            dataversion=1,
+            correlationid="c",
+            data={"clip_id": "no"},
+        ),
+    )
+    runner = _runner(session_factory, bus, done.append)
+
+    runner.round()
+    runner.round()
+
+    assert done == []
+    assert [
+        (kind, envelope["data"]["permanent"]) for kind, envelope in _results(read)
+    ] == [
+        ("worker.job.failed", True),
+        ("worker.job.failed", True),
+    ]
+
+
+@pytest.mark.db
+def test_a_redelivered_job_that_already_reported_is_only_acked(session_factory, read):
+    bus, done = _bus(), []
+    order = _order()
+    runner = _runner(session_factory, bus, done.append)
+    bus.publish(DeleteClipFiles.subject(), order)
+    runner.round()
+    bus.publish(
+        DeleteClipFiles.subject(), order.model_copy(update={})
+    )  # e.g. the ack was lost
+
+    runner.round()
+
+    assert len(done) == 1 and len(_results(read)) == 1
+
+
+@pytest.mark.db
+def test_a_long_job_says_it_is_still_running(session_factory):
+    bus = _bus()
+    bus.publish(DeleteClipFiles.subject(), _order())
+
+    _runner(
+        session_factory, bus, lambda _order: time.sleep(0.35), heartbeat=0.1
+    ).round()
+
+    assert len(bus.state.heartbeats) >= 2
+
+
+@pytest.mark.unit
+def test_deleting_clip_files_removes_them_and_a_repeat_is_harmless():
+    storage, clip = FakeVideoStorage(), uuid4()
+    handler = DeleteClipFilesHandler(storage)
+
+    handler.execute(DeleteClipFiles(clip_id=clip))
+    handler.execute(DeleteClipFiles(clip_id=clip))
+
+    assert storage.deleted_all == [clip, clip]
+
+
+@pytest.mark.unit
+def test_the_instance_routes_each_order_to_its_module():
+    from app.bootstrap.messaging import job_routes
+
+    assert [route.order.job_type for route in job_routes()] == ["media.files.delete", "orchestration.flows.purge"]
+
+
+@pytest.mark.unit
+def test_the_jobs_command_is_registered() -> None:
+    from app.bootstrap.cli import build_parser
+
+    assert (
+        build_parser().parse_args(["worker", "jobs"]).handler.__name__
+        == "run_jobs_command"
+    )
+
+
+@pytest.mark.db
+def test_deleting_a_clip_removes_its_files_through_the_flow(session_factory, owner):
+    """The pilot end to end: delete → outbox → relay → orchestrator → order → runner → result → flow completed."""
+    bus, storage = _bus(), FakeVideoStorage()
+    with session_factory() as session:
+        video = _upload(session, UUID(owner.id))
+        DeleteVideo(
+            SqlAlchemyVideoRepository(session), SqlAlchemyUnitOfWork(session)
+        ).execute(video.id, Actor(id=UUID(owner.id), role=Role.USER))
+    relay = OutboxRelay(
+        session_factory, bus, FakeDistributedLock(), lambda: RelayConfig()
+    )
+    orchestrator = OrchestratorService(
+        session_factory,
+        bus,
+        FakeDistributedLock(),
+        build_orchestrator,
+        SqlAlchemyUnitOfWork,
+    )
+    runner = JobRunner(
+        session_factory,
+        bus,
+        [JobRoute(DeleteClipFiles, DeleteClipFilesHandler(storage).execute)],
+        SqlAlchemyUnitOfWork,
+        lambda: 30,
+    )
+
+    relay.publish_pending()  # clip created and deleted
+    orchestrator.round()  # starts the flow, writes the order
+    relay.publish_pending()
+    assert storage.deleted_all == []
+    runner.round()  # deletes the files, writes the result
+    relay.publish_pending()
+    orchestrator.round()  # completes the flow
+
+    assert storage.deleted_all == [video.id]
+    with session_factory() as session:
+        [flow] = session.scalars(select(FlowModel)).all()
+        assert (flow.flow_type, flow.status, flow.context) == (
+            "videos.clip.deletion",
+            FlowStatus.COMPLETED.value,
+            {"clip_id": str(video.id)},
+        )
+        chain = [
+            (row.message_type, row.envelope["correlationid"])
+            for row in session.scalars(
+                select(OutboxMessageModel).order_by(OutboxMessageModel.sequence)
+            )
+        ][1:]  # the upload is another request
+        assert chain == [
+            ("videos.clip.deleted", flow.correlation_id),
+            ("media.files.delete", flow.correlation_id),
+            ("worker.job.succeeded", flow.correlation_id),
+        ]

@@ -13,6 +13,7 @@ from uuid import uuid4
 from pydantic import BaseModel, ConfigDict, Field
 
 EVENTS_SUBJECT_PREFIX = "cliponomicon.events."
+JOBS_SUBJECT_PREFIX = "cliponomicon.jobs."
 
 
 class DomainEvent(BaseModel):
@@ -29,8 +30,38 @@ class DomainEvent(BaseModel):
     data_version: ClassVar[int] = 1
 
     @classmethod
+    def message_type(cls) -> str:
+        return cls.event_type
+
+    @classmethod
     def subject(cls) -> str:
         return f"{EVENTS_SUBJECT_PREFIX}{cls.event_type}"
+
+
+class JobOrder(BaseModel):
+    """Base of every order (decision 17): what to do, for a single module that knows how.
+
+    Subclasses set ``job_type`` (``<module>.<entity>.<action>``, e.g. ``media.files.delete``),
+    ``module`` (the one that runs it) and, when a change breaks it, a higher ``data_version``.
+    The fields are the order ``data``; invalid data is refused before the job runs.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    job_type: ClassVar[str]
+    module: ClassVar[str]
+    data_version: ClassVar[int] = 1
+
+    @classmethod
+    def message_type(cls) -> str:
+        return cls.job_type
+
+    @classmethod
+    def subject(cls) -> str:
+        return f"{JOBS_SUBJECT_PREFIX}{cls.job_type}"
+
+
+Message = DomainEvent | JobOrder
 
 
 class Envelope(BaseModel):
@@ -53,20 +84,23 @@ class Envelope(BaseModel):
     @classmethod
     def wrap(
         cls,
-        event: DomainEvent,
+        message: Message,
         *,
         correlation_id: str,
         causation_id: str | None = None,
         actor_id: str | None = None,
+        message_id: str | None = None,
     ) -> "Envelope":
+        extra = {"id": message_id} if message_id else {}
         return cls(
-            source=f"cliponomicon/{event.module}",
-            type=event.event_type,
-            dataversion=event.data_version,
+            source=f"cliponomicon/{message.module}",
+            type=message.message_type(),
+            dataversion=message.data_version,
             correlationid=correlation_id,
             causationid=causation_id,
             actorid=actor_id,
-            data=event.model_dump(mode="json"),
+            data=message.model_dump(mode="json"),
+            **extra,
         )
 
 

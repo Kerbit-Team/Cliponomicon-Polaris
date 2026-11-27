@@ -37,6 +37,14 @@ class MessagingSettings(SettingsSection):
     events_retention_days: int = Field(7, ge=1, le=365, title="Días que se guardan los eventos en NATS")
     events_max_size_mb: int = Field(1024, ge=16, title="Tamaño máximo de los eventos en NATS (MB)")
     jobs_max_size_mb: int = Field(1024, ge=16, title="Tamaño máximo de la cola de trabajos en NATS (MB)")
+    job_heartbeat_seconds: int = Field(
+        30,
+        ge=5,
+        le=600,
+        title="Aviso de trabajo en marcha (segundos)",
+        description="Cada cuánto dice un trabajo largo que sigue vivo. Sin aviso en el triple de este tiempo, "
+        "otro ejecutor lo retoma.",
+    )
 
 
 def relay_config() -> RelayConfig:
@@ -51,6 +59,18 @@ def relay_config() -> RelayConfig:
             jobs_max_bytes=current.jobs_max_size_mb * MB,
         ),
     )
+
+
+def job_heartbeat_seconds() -> float:
+    return read_settings(MessagingSettings).job_heartbeat_seconds
+
+
+def job_routes() -> tuple:
+    """Every order the instance knows how to run: each module lists its own in its ``wiring.py`` (``JOB_ROUTES``)."""
+    from app.modules.media.wiring import JOB_ROUTES as MEDIA_JOB_ROUTES
+    from app.modules.orchestration.wiring import JOB_ROUTES as ORCHESTRATION_JOB_ROUTES
+
+    return (*MEDIA_JOB_ROUTES, *ORCHESTRATION_JOB_ROUTES)
 
 
 def signal_relay() -> None:

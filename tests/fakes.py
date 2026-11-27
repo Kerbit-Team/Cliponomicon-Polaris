@@ -1316,6 +1316,8 @@ class FakeBusState:
         self.redeliver: dict[str, list[int]] = {}
         self.done_jobs: set[int] = set()
         self.listeners: dict[str, list] = {}
+        self.heartbeats: list[int] = []
+        self.ack_waits: dict[str, float | None] = {}
 
 
 class FakeBusMessage:
@@ -1330,6 +1332,9 @@ class FakeBusMessage:
     def retry(self, delay_seconds: float = 0) -> None:
         self.state.pending[self.consumer].discard(self.sequence)
         self.state.redeliver[self.consumer].append(self.sequence)
+
+    def in_progress(self) -> None:
+        self.state.heartbeats.append(self.sequence)
 
 
 class FakeEventBus:
@@ -1366,8 +1371,24 @@ class FakeEventBus:
     def published(self) -> list:
         return [(subject, envelope) for _, _, subject, envelope in self.state.log]
 
-    def fetch(self, consumer: str, subject_filter: str, *, max_messages: int = 10, timeout_seconds: float = 1) -> list:
+    def stored_messages(self, stream: str) -> int:
+        return sum(
+            1
+            for sequence, in_stream, _subject, _envelope in self.state.log
+            if in_stream == stream and not (stream == "JOBS" and sequence in self.state.done_jobs)
+        )
+
+    def fetch(
+        self,
+        consumer: str,
+        subject_filter: str,
+        *,
+        max_messages: int = 10,
+        timeout_seconds: float = 1,
+        ack_wait_seconds: float | None = None,
+    ) -> list:
         state = self.state
+        state.ack_waits[consumer] = ack_wait_seconds
         stream = self._stream(subject_filter)
         pending = state.pending.setdefault(consumer, set())
         redeliver = state.redeliver.setdefault(consumer, [])

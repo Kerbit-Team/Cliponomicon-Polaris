@@ -3,7 +3,7 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
-from app.shared.domain.events import Envelope
+from app.shared.domain.events import Envelope, Message
 
 
 class ProcessedMessages(ABC):
@@ -22,7 +22,29 @@ class ProcessedMessages(ABC):
 
 EVENTS_STREAM = "EVENTS"
 JOBS_STREAM = "JOBS"
-JOBS_SUBJECT_PREFIX = "cliponomicon.jobs."
+
+
+class Outbox(ABC):
+    """Writes a message in the caller's transaction, for code that is not an entity (the orchestrator).
+
+    Why it exists:
+        Entities hand their events to the unit of work. The orchestrator sends
+        orders and must know each order's id to recognise its result, so it
+        writes them here, with an id it chooses, in the same transaction as the
+        step it updates. A retry starts from a clock, not a message, so the
+        orchestrator can also give the flow's correlation and the cause.
+    """
+
+    @abstractmethod
+    def add(
+        self,
+        message: Message,
+        *,
+        message_id: str | None = None,
+        correlation_id: str | None = None,
+        causation_id: str | None = None,
+    ) -> str:
+        """Queue ``message`` for the relay; returns its id. Correlation and causation default to the context."""
 
 
 class PublishError(Exception):
@@ -51,6 +73,10 @@ class BusMessage(ABC):
     @abstractmethod
     def retry(self, delay_seconds: float = 0) -> None:
         """Not handled now: deliver it again after ``delay_seconds``."""
+
+    @abstractmethod
+    def in_progress(self) -> None:
+        """«Still on it»: restart the wait before the bus gives the message to someone else (decision 18)."""
 
 
 class EventBus(ABC):
@@ -82,9 +108,19 @@ class EventBus(ABC):
 
     @abstractmethod
     def fetch(
-        self, consumer: str, subject_filter: str, *, max_messages: int = 10, timeout_seconds: float = 1
+        self,
+        consumer: str,
+        subject_filter: str,
+        *,
+        max_messages: int = 10,
+        timeout_seconds: float = 1,
+        ack_wait_seconds: float | None = None,
     ) -> list[BusMessage]:
-        """Messages for the durable ``consumer`` (created on first use); empty if none arrive in time."""
+        """Messages for the durable ``consumer`` (created on first use); empty if none arrive in time.
+
+        ``ack_wait_seconds``: how long a message may go unconfirmed (no ack, no ``in_progress``) before the bus
+        delivers it again; None keeps the bus default.
+        """
 
     @abstractmethod
     def signal(self, name: str) -> None:
@@ -93,6 +129,10 @@ class EventBus(ABC):
     @abstractmethod
     def wait_for_signal(self, name: str, timeout_seconds: float) -> bool:
         """Wait for ``name``; False on timeout. Signals sent before the first wait are not kept."""
+
+    @abstractmethod
+    def stored_messages(self, stream: str) -> int:
+        """How many messages ``stream`` holds now (for JOBS, a work queue: the jobs not done yet)."""
 
     @abstractmethod
     def close(self) -> None:

@@ -56,11 +56,10 @@ def get_upload_video(
 
 def get_delete_video(
     video_repository: VideoRepository = Depends(get_video_repository),
-    video_storage: VideoStorage = Depends(get_video_storage),
     unit_of_work: UnitOfWork = Depends(get_unit_of_work),
     audit_log: AuditLog = Depends(get_audit_log),
 ) -> DeleteVideo:
-    return DeleteVideo(video_repository, video_storage, unit_of_work, audit_log)
+    return DeleteVideo(video_repository, unit_of_work, audit_log)
 
 
 
@@ -89,7 +88,7 @@ def open_videos_services(session_factory: Callable[[], Session] | None = None) -
         yield VideosServices(
             list_videos=ListVideos(video_repository),
             get_video=GetVideo(video_repository),
-            delete_video=DeleteVideo(video_repository, video_storage, unit_of_work, audit_log),
+            delete_video=DeleteVideo(video_repository, unit_of_work, audit_log),
             retry_processing=RetryVideoProcessing(
                 get_media_processing_repository(session),
                 video_storage,

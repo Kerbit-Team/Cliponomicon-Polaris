@@ -5,6 +5,8 @@ from datetime import datetime
 from uuid import uuid4
 
 import pytest
+
+from app.modules.orchestration.domain.model import FlowStatus
 from mateu_ui.testing import MateuTest
 from mateu_ui.uidl import Identity
 
@@ -106,6 +108,20 @@ def test_status_panel_joins_the_figures_of_every_module(monkeypatch) -> None:
         return status_backoffice.gather_overview(actor, users, ListVideos(videos), queue.summary)
 
     monkeypatch.setattr(status_backoffice, "_load_overview", load)
+    nats = {"up": True}
+
+    def stored_jobs() -> int:
+        if not nats["up"]:
+            raise TimeoutError("nats down")
+        return 4
+
+    monkeypatch.setattr(
+        status_backoffice,
+        "_load_messaging",
+        lambda: status_backoffice.gather_messaging(
+            lambda: {FlowStatus.RUNNING: 2, FlowStatus.DEAD: 1}, lambda: 3, stored_jobs
+        ),
+    )
 
     screen = MateuTest(status_backoffice).open("/status", _identity())
 
@@ -116,9 +132,16 @@ def test_status_panel_joins_the_figures_of_every_module(monkeypatch) -> None:
     }
     assert [row["title"] for row in screen.state["recentFailures"]] == ["Roto"]
 
+    names = ("runningFlows", "deadFlows", "unpublished", "queuedOrders")
+    assert {name: screen.field(name).value for name in names} == {
+        "runningFlows": 2, "deadFlows": 1, "unpublished": 3, "queuedOrders": "4",
+    }
+
     queue.reachable = False
+    nats["up"] = False
     refreshed = next(button for button in screen.buttons if button.label == "Refrescar").press()
     assert refreshed.field("redis").value == "No responde (ConnectionError)"
+    assert refreshed.field("queuedOrders").value == "NATS no responde"
 
 
 @pytest.mark.http
@@ -128,4 +151,4 @@ def test_menu_has_the_audit_screen_and_the_status_home(quiet_status_panel) -> No
 
     shell = MateuTest(build_shell([]), accounts_backoffice, audit_backoffice, status_backoffice).open("/", _identity())
 
-    assert {"Estado", "Auditoría"} <= set(shell.menu)
+    assert {"Estado", "Auditoría", "Flujos", "Flujos muertos", "Tareas programadas"} <= set(shell.menu)

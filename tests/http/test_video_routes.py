@@ -1238,7 +1238,7 @@ def test_delete_video_blocks_admin_but_allows_super_admin(
 
     assert response.status_code == 204
     assert video_repository.get_by_id(super_admin_video.id) is None
-    assert video_storage.deleted_all == [super_admin_video.id]
+    assert video_storage.deleted_all == []  # the files go in the «videos.clip.deletion» flow
 
 
 @pytest.mark.http

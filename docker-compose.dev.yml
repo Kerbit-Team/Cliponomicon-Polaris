@@ -74,6 +74,48 @@ services:
     # Until step 1.7 the relay is its own process. Several can run: one is active, the rest wait.
     command: app worker relay
 
+  orchestrator:
+    build:
+      context: .
+    restart: unless-stopped
+    env_file:
+      - path: stack.env
+        required: false
+      - path: .env
+        required: false
+    volumes:
+      - ./:/app
+    depends_on:
+      mysql:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+    networks:
+      polaris_network:
+    # Until step 1.7 the orchestrator is its own process. Several can run: one is active, the rest wait.
+    command: app worker orchestrator
+
+  jobs:
+    build:
+      context: .
+    restart: unless-stopped
+    env_file:
+      - path: stack.env
+        required: false
+      - path: .env
+        required: false
+    volumes:
+      - ./:/app
+    depends_on:
+      mysql:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+    networks:
+      polaris_network:
+    # Runs the orders of the flows (step 1.6b). Several can run and share the work.
+    command: app worker jobs
+
   redis:
     image: redis:7-alpine
     container_name: polaris_redis
