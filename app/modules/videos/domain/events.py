@@ -1,4 +1,4 @@
-"""Events the videos module emits (catalogue in `.agents/events.md`)."""
+"""Events the videos module emits (catalogue in `docs/notes/events.md`)."""
 
 from datetime import datetime
 from uuid import UUID

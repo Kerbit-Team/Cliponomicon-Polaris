@@ -47,22 +47,7 @@ sequenceDiagram
   Las acciones no declaradas (`@button`, `@toolbar`, `@action`) también dan 403.
 - **Datos:** Mateu crea la vista en cada petición, así que se carga en `__init__`. Fuera de `Depends`, la sesión de base de datos
   la abre `open_accounts_services` (`accounts/wiring.py`). Los tests sustituyen esa función.
-- **Detalles de Mateu a tener en cuenta:**
-  - sus ficheros estáticos se sirven en `/assets/...` y la subida de ficheros en `/mateu/v3/upload`, en la raíz, sin prefijo;
-  - las rutas de la API siempre ganan a la página;
-  - al arrancar avisa una vez de que «Mateu does not authenticate»: es informativo, la identidad la pone nuestro middleware;
-  - los campos son editables salvo que se marque la vista con `@read_only` o el campo con `Disabled()`;
-  - una tabla (`list[Fila]`) dentro de una vista editable sale con botones para añadir, quitar y editar filas, y ningún
-    marcador de campo lo quita: las tablas de consulta van en una vista `@read_only` aparte (como el historial de configuración);
-  - los ids de acción viajan en camelCase (`select_change` → `selectChange`);
-  - `Navigate` recibe la ruta desde la raíz del sitio: hay que añadir `/backoffice` (en la acción, `current_request().base_url`).
-    Los listados de Mateu (abrir fila, guardar, crear) responden `NavigateTo /<ruta>` sin el prefijo; `prefix_navigations` en
-    `app/bootstrap/backoffice/mount.py` se lo añade a las respuestas de `/backoffice/mateu/v3/sync` (B-118);
-  - `add_mateu(locale="es")` pone en castellano los textos del cliente (buscador, contador, confirmación de borrado), pero no los
-    botones que genera el servidor de Python («New», «Edit», «Save», «Cancel», «Delete», «Back to list») ni el aviso «Saved» (B-119);
-  - el texto de una opción de un desplegable es el `__str__` del enum (si el enum lo define); si no, el nombre humanizado;
-  - en un formulario de edición de un listado, el `id` se oculta con `HiddenInEditor()` (`Hidden()` solo no basta);
-  - `mateu_ui.testing.MateuTest` prueba las pantallas sin navegador (identidad con `Identity(roles, name, claims)`).
+- **Detalles de Mateu a tener en cuenta:** en [docs/rules/backoffice.md](../rules/backoffice.md).
 - **Configuración** (paso 1.3a, módulo `settings`): las pantallas no se escriben a mano. Por cada sección registrada,
   `build_section_views` crea dos vistas con `type()`: el formulario (`settings/<key>`, botones «Guardar» e «Historial») y el
   historial (`settings/<key>/history`, solo lectura, botones «Restaurar» y «Volver»). `shell.py` (`build_shell`) añade una

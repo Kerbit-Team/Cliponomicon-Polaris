@@ -1,12 +1,12 @@
 # Organizar la documentación de agentes como el frontend
 
-**Estado:** Fase A HECHA 2026-11-27
+**Estado:** Fase B HECHA 2026-11-27
 **Backlog:** B-130 · **Requisitos:** — · **Conduce:** SrSpooderman
 
 | Fase | Se ocupa de | Necesita | Estado |
 |---|---|---|---|
 | A | Herramientas: `./run`, comprobación de docs, `./run mr`, permisos compartidos, plantilla de planes y este plan | — | `HECHA (2026-11-27)` |
-| B | `AGENTS.md` raíz corto con *Antes de…* y `docs/rules/`; personas repartidas; `/grill-me` | A | `PENDIENTE` |
+| B | `AGENTS.md` raíz corto con *Antes de…* y `docs/rules/`; personas repartidas; `/grill-me` | A | `HECHA (2026-11-27)` |
 | C | Partir `.agents/architecture.md`: lo común a `docs/notes/architecture.md`, cada módulo a su `app/modules/<m>/AGENTS.md` | B | `PENDIENTE` |
 | D | Repartir `session-notes.md`, mover el backlog, crear `docs/notes/findings/`, pasar la memoria del agente al repo y borrar `.agents/` | C | `PENDIENTE` |
 
@@ -41,6 +41,15 @@ script que lo comprueba.
 - **¿Memoria privada del agente?** Lo del proyecto pasa a `docs/rules/`; en la memoria solo
   quedan preferencias personales.
 
+### Respondido al abrir la fase B
+
+- **¿Revisa el agente su propio diff?** Sí: antes de `--ready` hace una pasada con la lista de
+  `docs/rules/review.md` y la cuenta en el cuerpo de la MR. Después revisa y mergea el usuario.
+- **¿El arreglo acotado espera el adelante?** No, como en el frontend. Deja de ser acotado si toca
+  un contrato HTTP, una migración o más ficheros de los que nombró.
+- **¿Dónde van las personas de área?** Una regla por área: `security.md`, `media.md` y
+  `backoffice.md` en `docs/rules/`; lo de `devops`, en `environment.md`.
+
 ## Contra qué corre
 
 - `AGENTS.md` y las normas de import-linter actuales siguen valiendo hasta que la fase B las
@@ -72,13 +81,14 @@ script que lo comprueba.
 
 ## Fase B: raíz y reglas
 
-- [ ] `AGENTS.md` raíz de 200 líneas como máximo, con *Antes de…*.
-- [ ] `docs/rules/`: `session.md`, `questions.md`, `plans.md`, `code.md`, `testing.md`,
-      `environment.md`, `merge-requests.md`, `review.md`, `mistakes.md`.
-- [ ] Personas repartidas en esas reglas; `.agents/personas/` se borra.
-- [ ] `.agents/development.md` → `docs/rules/environment.md`; `api.md`, `events.md` y
+- [x] `AGENTS.md` raíz de 200 líneas como máximo, con *Antes de…*.
+- [x] `docs/rules/`: `session.md`, `questions.md`, `plans.md`, `code.md`, `testing.md`,
+      `environment.md`, `merge-requests.md`, `review.md`, `mistakes.md`, `security.md`,
+      `media.md`, `backoffice.md`.
+- [x] Personas repartidas en esas reglas; `.agents/personas/` se borra.
+- [x] `.agents/development.md` → `docs/rules/environment.md`; `api.md`, `events.md` y
       `backoffice.md` → `docs/notes/`.
-- [ ] `.claude/skills/grill-me/` (va aquí y no en A porque ejecuta `docs/rules/questions.md`).
+- [x] `.claude/skills/grill-me/` (va aquí y no en A porque ejecuta `docs/rules/questions.md`).
 
 ## Fase C: notas por módulo
 
@@ -115,6 +125,13 @@ Ninguna.
 ## Cómo quedó
 
 **Fase A.** `/grill-me` pasa a la fase B: ejecuta `docs/rules/questions.md`, que aún no existe.
+
+**Fase B.** Los «Detalles de Mateu» de `docs/notes/backoffice.md` pasan a
+`docs/rules/backoffice.md`: son reglas para quien escribe una pantalla, no diseño. Las reglas de
+`[MATEU]` y «todo backoffice con Mateu», que estaban en la memoria privada del agente, ya están en
+esa regla. Se actualizan las rutas de `events.md` en dos docstrings de `app/` (solo texto).
+La sección «Sin Docker» de `environment.md` añade `python -m app worker` (supervisor) junto al
+procesado con RQ (`python -m app.workers.video_processing`), que `development.md` no nombraba.
 
 ## Al terminar
 

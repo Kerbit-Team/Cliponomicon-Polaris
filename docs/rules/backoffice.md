@@ -1,0 +1,57 @@
+# Pantallas del backoffice
+
+Se lee antes de crear o cambiar una pantalla, el menú o una acción del backoffice. Sale de la
+antigua persona `frontend`. El diseño (qué pantallas hay, login, fases) está en
+[backoffice.md](../notes/backoffice.md).
+
+## La regla
+
+- **Todo backoffice se hace con Mateu** (`mateu-ui`, Python), nunca con un frontend a mano
+  (decisión del usuario, 2026-11-25). Se trabaja con el skill `mateu-python` del plugin
+  `mateu@mateu`; si no aparece, el plugin no está cargado y se le dice al usuario.
+- **Una pantalla vive en `app/modules/<módulo>/entrypoints/backoffice.py`**, junto a las rutas y
+  el `cli.py` del módulo. `app/bootstrap/backoffice/` solo monta las piezas: el menú en
+  `shell.py` y el módulo en `mount.py`. Las de configuración se generan solas.
+- **La pantalla llama a los casos de uso del módulo**, igual que una ruta HTTP: sin lógica de
+  negocio en la pantalla. Si falta un caso de uso, se escribe en `application/`.
+- **Cada vista lleva `@eyes_only(roles=...)`**; sin identidad o con otro rol, Mateu responde 403
+  y la oculta del menú. Quién actúa se obtiene con `backoffice_actor()` y se relee de la base en
+  cada acción (claim `sub`), para que un cambio de rol se aplique al momento.
+- **Mateu crea la vista en cada petición**: los datos se cargan en `__init__`. Fuera de
+  `Depends`, la sesión la abren funciones como `open_accounts_services`, que los tests sustituyen.
+- **Una acción destructiva** (borrar, reencolar, descartar, vaciar fallidos) **pide
+  confirmación** y, si es de `super_admin`, queda auditada.
+- **Textos en castellano**, neutrales y descriptivos. Los errores de las reglas salen como aviso
+  en castellano, no como el texto de la excepción.
+- **Sin tokens ni datos sensibles** en la pantalla ni en los logs.
+
+## Ayudamos a Mateu
+
+El equipo colabora con Mateu (2026-11-26). **Todo fallo, carencia o mejora de Mateu Python**
+(`mateu_ui`, también lo que `MateuTest` no detecta) **se apunta en el backlog con `[MATEU]`**:
+qué pasa, cómo reproducirlo, cómo se rodeó aquí y qué propondríamos. El rodeo en el código es el
+mínimo.
+
+## Detalles de Mateu a tener en cuenta
+
+- sus ficheros estáticos se sirven en `/assets/...` y la subida de ficheros en `/mateu/v3/upload`, en la raíz, sin prefijo;
+- las rutas de la API siempre ganan a la página;
+- al arrancar avisa una vez de que «Mateu does not authenticate»: es informativo, la identidad la pone nuestro middleware;
+- los campos son editables salvo que se marque la vista con `@read_only` o el campo con `Disabled()`;
+- una tabla (`list[Fila]`) dentro de una vista editable sale con botones para añadir, quitar y editar filas, y ningún
+  marcador de campo lo quita: las tablas de consulta van en una vista `@read_only` aparte (como el historial de configuración);
+- los ids de acción viajan en camelCase (`select_change` → `selectChange`);
+- `Navigate` recibe la ruta desde la raíz del sitio: hay que añadir `/backoffice` (en la acción, `current_request().base_url`).
+  Los listados de Mateu (abrir fila, guardar, crear) responden `NavigateTo /<ruta>` sin el prefijo; `prefix_navigations` en
+  `app/bootstrap/backoffice/mount.py` se lo añade a las respuestas de `/backoffice/mateu/v3/sync` (B-118);
+- `add_mateu(locale="es")` pone en castellano los textos del cliente (buscador, contador, confirmación de borrado), pero no los
+  botones que genera el servidor de Python («New», «Edit», «Save», «Cancel», «Delete», «Back to list») ni el aviso «Saved» (B-119);
+- el texto de una opción de un desplegable es el `__str__` del enum (si el enum lo define); si no, el nombre humanizado;
+- en un formulario de edición de un listado, el `id` se oculta con `HiddenInEditor()` (`Hidden()` solo no basta);
+## Tests
+
+- **Con `mateu_ui.testing.MateuTest`** (identidad con `Identity(roles, name, claims)`) **o con la
+  API de Mateu** (`POST /backoffice/mateu/v3/sync/<ruta>`): permisos (403 para cada rol que no
+  debe verla), estado inicial y cada acción.
+- **Una pantalla nueva se prueba además en un navegador real** con `./run up`, y el informe lo
+  dice. Lo que `MateuTest` no detecta va al backlog con `[MATEU]`.

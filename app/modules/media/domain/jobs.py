@@ -1,4 +1,4 @@
-"""Orders media runs (catalogue in `.agents/events.md` › Órdenes y trabajos)."""
+"""Orders media runs (catalogue in `docs/notes/events.md` › Órdenes y trabajos)."""
 
 from uuid import UUID
 

@@ -446,7 +446,7 @@ sequenceDiagram
 ## Backoffice (Mateu)
 
 Lo sirve la propia API bajo `/backoffice`; cada módulo pone sus pantallas en `entrypoints/backoffice.py`.
-Detalle, login y diagrama en `.agents/backoffice.md` › Cómo está hecho.
+Detalle, login y diagrama en `docs/notes/backoffice.md` › Cómo está hecho.
 
 ## Configuración persistida
 
@@ -970,7 +970,7 @@ sequenceDiagram
 
 ## Plan de fases hacia V2
 
-Aprobado el 2026-11-24. Las fases del backoffice están en `.agents/backoffice.md` › Fases.
+Aprobado el 2026-11-24. Las fases del backoffice están en `docs/notes/backoffice.md` › Fases.
 
 Reglas para cada paso:
 - los tests siguen en verde;
@@ -1098,7 +1098,7 @@ Decisiones abiertas para el cambio de arquitectura y para V2. Al cerrar una, se 
 - **(6) Versionado de la API: corte único, sin prefijo.**
   - Las rutas actuales se cambian directamente para V2.
   - Frontend y backend se despliegan siempre juntos: la pipeline de devops genera un único compose, y el público solo despliega esa imagen conjunta. No se mantiene una versión antigua de la API.
-  - Consecuencia: durante el desarrollo de V2, `develop` deja de ser compatible con el frontend actual. Los cambios de contrato se coordinan con el equipo de frontend y se reflejan en `.agents/api.md` y en OpenAPI.
+  - Consecuencia: durante el desarrollo de V2, `develop` deja de ser compatible con el frontend actual. Los cambios de contrato se coordinan con el equipo de frontend y se reflejan en `docs/notes/api.md` y en OpenAPI.
 - **(7) Procesos y despliegue:**
   - Una sola imagen con dos roles de aplicación, que se eligen con el comando de arranque:
     - `api`: solo FastAPI.
@@ -1130,7 +1130,7 @@ Decisiones abiertas para el cambio de arquitectura y para V2. Al cerrar una, se 
   - Los tests de integración se ejecutan contra los tres motores. El backend deja los comandos y devops lo integra en Jenkins.
   - Para mudarse de motor se usa la exportación e importación en formato neutro de RF-09 (decisión 39), no los volcados nativos.
   - Tarea: B-096.
-- **Backoffice:** el router `admin` actual desaparecerá. El backoffice pasará a una SPA genérica *metadata-driven*, al estilo de Mateu: el backend describe vistas, formularios y acciones como metadatos, y la SPA los pinta. El diseño (pantallas, vistas y contrato de metadatos) se hace aparte, en `.agents/backoffice.md`.
+- **Backoffice:** el router `admin` actual desaparecerá. El backoffice pasará a una SPA genérica *metadata-driven*, al estilo de Mateu: el backend describe vistas, formularios y acciones como metadatos, y la SPA los pinta. El diseño (pantallas, vistas y contrato de metadatos) se hace aparte, en `docs/notes/backoffice.md`.
 
 ### Arquitectura general
 
@@ -1144,8 +1144,8 @@ Decisiones abiertas para el cambio de arquitectura y para V2. Al cerrar una, se 
 
 ### Eventos y mensajería
 
-8. ~~Catálogo de eventos.~~ Decidido: nombres `<módulo>.<entidad>.<verbo en pasado>`, subject `cliponomicon.events.<nombre>`, versión dentro del mensaje, clases Pydantic exportadas en `public.py`, catálogo en `.agents/events.md` con la primera iteración.
-9. ~~Formato común.~~ Decidido: CloudEvents 1.0 con extensiones `dataversion`, `correlationid`, `causationid` y `actorid`. Cada evento lleva los datos que necesitan sus consumidores, no solo ids. Versionado: preferir cambios compatibles (añadir campos opcionales); si algo rompe, se sube `dataversion` y conviven como mucho la versión actual y la anterior, con un conversor que se borra cuando caducan los eventos antiguos. Detalle en `.agents/events.md`.
+8. ~~Catálogo de eventos.~~ Decidido: nombres `<módulo>.<entidad>.<verbo en pasado>`, subject `cliponomicon.events.<nombre>`, versión dentro del mensaje, clases Pydantic exportadas en `public.py`, catálogo en `docs/notes/events.md` con la primera iteración.
+9. ~~Formato común.~~ Decidido: CloudEvents 1.0 con extensiones `dataversion`, `correlationid`, `causationid` y `actorid`. Cada evento lleva los datos que necesitan sus consumidores, no solo ids. Versionado: preferir cambios compatibles (añadir campos opcionales); si algo rompe, se sube `dataversion` y conviven como mucho la versión actual y la anterior, con un conversor que se borra cuando caducan los eventos antiguos. Detalle en `docs/notes/events.md`.
 10. ~~Streams y subjects de JetStream.~~ Decidido:
     - `EVENTS` (`cliponomicon.events.>`): retención por tiempo, 7 días; cada consumidor lee todos los eventos.
     - `JOBS` (`cliponomicon.jobs.>`): cola de trabajo; el mensaje se borra al confirmarse.
@@ -1193,7 +1193,7 @@ Decisiones abiertas para el cambio de arquitectura y para V2. Al cerrar una, se 
     - Cada tipo tiene una clase Pydantic con sus datos; las órdenes con datos inválidos se rechazan antes de ejecutarse.
     - Las órdenes usan el mismo formato CloudEvents que los eventos, con subject `cliponomicon.jobs.<módulo>.<acción>` (p. ej. `jobs.media.process`).
     - Mismas reglas de versionado que los eventos.
-    - Catálogo en `.agents/events.md`, sección «Órdenes y trabajos».
+    - Catálogo en `docs/notes/events.md`, sección «Órdenes y trabajos».
     - Diferencia: un evento dice qué ha pasado y lo puede consumir cualquiera; una orden dice qué hacer y tiene un único destinatario.
 18. ~~Reintentos.~~ Decidido:
     - Worker caído o colgado: JetStream redistribuye el trabajo cuando vence `ack_wait`. En los trabajos largos, el worker llama a `in_progress()` cada 30 s ("sigo con ello") para que no se lo quiten.
@@ -1232,7 +1232,7 @@ Decisiones abiertas para el cambio de arquitectura y para V2. Al cerrar una, se 
     - La versión nueva no recupera trabajos de RQ ni flujos de V1, y no tiene código de transición.
     - Antes de actualizar, el owner debe dejar terminar todos los procesos y apagar el servidor. El usuario lo avisará en el changelog.
     - Se elimina la reconciliación de clips `pending` al arrancar del worker actual.
-23. ~~Backoffice de cola.~~ Decidido: datos y acciones que expone el backend para operar. La presentación se decide en `.agents/backoffice.md`.
+23. ~~Backoffice de cola.~~ Decidido: datos y acciones que expone el backend para operar. La presentación se decide en `docs/notes/backoffice.md`.
     - Flujos en curso: paso actual, intentos y número de seguimiento, con el detalle de todos sus pasos.
     - Muertos: error e intentos, con las acciones «Reintentar» y «Descartar» (decisión 19).
     - Estado de colas: trabajos pendientes en `JOBS`, filas pendientes en el outbox y procesos activos por worker.
@@ -1310,7 +1310,7 @@ Decisiones abiertas para el cambio de arquitectura y para V2. Al cerrar una, se 
         - el access token va en el cuerpo de la respuesta y el cliente lo guarda solo en memoria;
         - vale para frontend y API en el mismo dominio o en subdominios del mismo dominio, con el dominio de la cookie y CORS configurables.
       - `body`: el refresh token va en el cuerpo de la respuesta (como hoy). Solo para frontend y API en dominios distintos. Se documenta como menos segura.
-      - El backoffice actual (`localStorage`) se adapta en su diseño aparte (`.agents/backoffice.md`).
+      - El backoffice actual (`localStorage`) se adapta en su diseño aparte (`docs/notes/backoffice.md`).
 31. ~~Primer superusuario.~~ Decidido:
     - Comando `app create-superuser`:
       - pide usuario y contraseña (dos veces, sin eco) y no guarda nada en ficheros;
@@ -1381,7 +1381,7 @@ Decisiones abiertas para el cambio de arquitectura y para V2. Al cerrar una, se 
     - Imágenes subidas: JPEG, PNG o WebP, con tamaño máximo configurable. El worker las normaliza a un formato y tamaño estándar, lo que elimina los metadatos (EXIF/GPS) y el contenido extraño.
     - La miniatura anterior se mantiene hasta que la nueva esté lista.
     - Instante por defecto: 0 s (primer fotograma, como pide V2), configurable en el backoffice.
-    - Son trabajos nuevos del worker (`jobs.media.thumbnail.extract` y `jobs.media.thumbnail.normalize`), coordinados por el orquestador en un flujo «cambio de miniatura». Están en `.agents/events.md`.
+    - Son trabajos nuevos del worker (`jobs.media.thumbnail.extract` y `jobs.media.thumbnail.normalize`), coordinados por el orquestador en un flujo «cambio de miniatura». Están en `docs/notes/events.md`.
 37. ~~Carrusel (RNF-07).~~ Decidido:
     - La selección diaria es completamente aleatoria entre los clips completamente públicos, sin semilla.
     - Con menos de 5 clips públicos se muestran los que haya (0–4), sin repetir. Con 0, la lista sale vacía.
@@ -1470,4 +1470,4 @@ Decisiones abiertas para el cambio de arquitectura y para V2. Al cerrar una, se 
 
 ### Backoffice
 
-45. ~~Contrato de metadatos del backoffice.~~ Se diseña aparte, en `.agents/backoffice.md`, junto con las pantallas y vistas. Aquí solo se decide qué datos y acciones expone el backend.
+45. ~~Contrato de metadatos del backoffice.~~ Se diseña aparte, en `docs/notes/backoffice.md`, junto con las pantallas y vistas. Aquí solo se decide qué datos y acciones expone el backend.

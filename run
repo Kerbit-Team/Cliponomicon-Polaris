@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Entry point for every project command (docs/rules/environment.md once it exists; today
-# .agents/development.md). Tests, lint and checks run in the local .venv; the stack runs in
-# Docker Compose. `./run help` lists the commands.
+# Entry point for every project command (docs/rules/environment.md). Tests, lint and checks run
+# in the local .venv; the stack runs in Docker Compose. `./run help` lists the commands.
 set -euo pipefail
 
 cd "$(dirname "$0")"

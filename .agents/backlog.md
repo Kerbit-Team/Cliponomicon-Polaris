@@ -173,7 +173,7 @@ el proyecto también sirve para aprender y enseñar arquitectura):
   - Cada módulo describiría sus propias vistas de administración.
   - Framework: Mateu, construido por el equipo de backend. Es solo para administración, pero incluye también las funciones comunes, para que un admin lo pueda usar y comprobar todo sin el frontend.
   - ~~Empezar con una prueba de concepto del servidor Python de Mateu.~~ Hecho en el paso 1.2 (2026-11-25): base con login, identidad, menú y la vista «Estado de la instancia». Configuración hecha en el 1.3. El backoffice viejo (React) se borró el 2026-11-25 por decisión del usuario; faltan las pantallas de operación (B-117, paso 1.3c).
-  - Diseño aparte de la lógica del backend: `.agents/backoffice.md`.
+  - Diseño aparte de la lógica del backend: `docs/notes/backoffice.md`.
   - Afecta a B-014–B-016, B-025, B-029–B-033, B-048 y B-056, que habrá que revisar cuando se diseñe.
 - [ ] B-089 [WORKER] Retirar RQ cuanto antes:
   - Cola de trabajos sobre JetStream detrás de un puerto `JobQueue`: stream en modo work-queue, consumidor durable, redistribución por `ack_wait` si el worker cae, e `in_progress()` para no superar el `ack_wait` en transcodificaciones largas.
@@ -331,7 +331,7 @@ Anteriores a V2:
 - [ ] B-032 [BACKOFFICE] Pantalla de gestión de categorías: source, appid, thumbnails, número de vídeos y acciones de refresco.
 - [ ] B-033 [BACKOFFICE] Raw logs: copiar una línea o el log JSON y filtrar por request_id/job_id/video_id.
 - [x] B-034 [INFRA] Endpoint de diagnóstico de configuración no sensible: hecho, `GET /admin/config` (verificado el 2026-11-16).
-- [ ] B-035 [DOCS] README al día: añadir los endpoints que faltan (o remitir a `.agents/api.md`); `tag_ids` en vez de `tags`; quitar `MAX_BULK_VIDEO_UPLOADS`; documentar `REFRESH_TOKEN_EXPIRE_DAYS`, `OIDC_ADMIN_GROUP`, `MAX_VIDEO_TAGS`, `PUBLIC_CLIP_BASE_URL` y `DISCORD_WEBHOOK_*`; corregir los puertos de dev (`0.0.0.0`) y la activación del venv en Linux; quitar Discord de pendientes.
+- [ ] B-035 [DOCS] README al día: añadir los endpoints que faltan (o remitir a `docs/notes/api.md`); `tag_ids` en vez de `tags`; quitar `MAX_BULK_VIDEO_UPLOADS`; documentar `REFRESH_TOKEN_EXPIRE_DAYS`, `OIDC_ADMIN_GROUP`, `MAX_VIDEO_TAGS`, `PUBLIC_CLIP_BASE_URL` y `DISCORD_WEBHOOK_*`; corregir los puertos de dev (`0.0.0.0`) y la activación del venv en Linux; quitar Discord de pendientes.
 - [ ] B-036 [DOCS] CHANGELOG: añadir la 1.2.0 con lo hecho desde la 1.1.0 (OIDC, refresh tokens, backoffice, tags, ordenación, Discord, etc.).
 - [-] B-037 [AUTH] Revocación de refresh tokens. Sustituido por B-067.
 - [ ] B-038 [AUTH] Rol por grupo OIDC: hoy `OIDC_ADMIN_GROUP` solo se aplica al crear la cuenta. Decidido (decisión 44):
@@ -415,5 +415,5 @@ Anteriores a V2:
 - [ ] B-060 [TESTS] Tests de integración de punta a punta con Redis y MySQL reales y el worker ejecutando FFmpeg.
 - [-] B-061 [INFRA] Unificar los compose. Fuera del alcance del backend: el compose final lo monta devops en su pipeline. El backend mantiene solo `docker-compose.dev.yml` para desarrollar.
 - [-] B-062 [AUTH] Logout. Sustituido por B-067.
-- [ ] B-063 [SEC] Revisión de seguridad completa con la persona `security`: subidas, permisos y CORS.
+- [ ] B-063 [SEC] Revisión de seguridad completa con `docs/rules/security.md`: subidas, permisos y CORS.
 - [ ] B-092 [INFRA] Retirar los compose de producción: borrar `docker-compose.yml`, `docker-compose-reverse-proxy.yml` y `deploy/nginx/` cuando devops tenga su compose final en la pipeline. Se mantienen como referencia hasta entonces. Es la última tarea; el backend conserva solo `docker-compose.dev.yml`.
