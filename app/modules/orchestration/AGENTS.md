@@ -27,7 +27,8 @@ Flujos de varios pasos, sus reintentos y muertos, y las tareas programadas. Due�
 - Proceso (`infrastructure/service.py`): una sola instancia activa (candado `orchestrator`), consumidor duradero
   `orchestrator` sobre `cliponomicon.events.>`; cada evento se apunta en `processed_messages` en la misma transacción que su
   efecto y se confirma después del commit; si falla, se deshace todo y se pide de nuevo a los 5 s. Tras cada lectura (hasta
-  1 s de espera), `tick()`. Orden `app worker orchestrator`, servicio `orchestrator` del compose de desarrollo.
+  1 s de espera), `tick()`. Corre como hilo del supervisor (servicio `supervisor` del compose de desarrollo);
+  `app worker orchestrator`, para depurar.
 - Ajustes «Orquestación» (`OrchestrationSettings` en su `public.py`): reintentos (3), tres esperas (1, 5 y 15 min), tiempo sin
   respuesta (60 min) y días que se guardan los flujos muertos y los terminados (30; la purga llega en el 1.6c).
 - Flujos declarados: `orchestration.flows.purge` (lo lanza el scheduler) y `videos.clip.deletion` (`flows/clip_deletion.py`): al borrar un clip (`videos.clip.deleted`), media

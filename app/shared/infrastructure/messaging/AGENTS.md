@@ -34,9 +34,9 @@ de [decisions.md](../../../../docs/notes/decisions.md); el catálogo de eventos 
 
 ## Ejecutor de trabajos (paso 1.6b)
 
-- `app/shared/infrastructure/messaging/jobs.py`, `JobRunner`; orden `app worker jobs`, servicio `jobs` del compose de
-  desarrollo. Pueden correr varios: comparten el consumidor duradero `jobs` de la cola `JOBS` y cada uno toma un trabajo
-  cada vez.
+- `app/shared/infrastructure/messaging/jobs.py`, `JobRunner`; lo ejecutan los procesos hijo del supervisor (servicio
+  `supervisor` del compose de desarrollo); `app worker jobs`, para depurar. Pueden correr varios: comparten el consumidor
+  duradero `jobs` de la cola `JOBS` y cada uno toma un trabajo cada vez.
 - Por cada orden: busca su manejador (las rutas de cada módulo, reunidas en `app/bootstrap/messaging.py`), valida los
   datos y la ejecuta. Mientras dura, avisa a NATS de que sigue con ella (`in_progress`) cada «Aviso de trabajo en marcha»
   (Mensajería, 30 s); el consumidor se crea con un `ack_wait` del triple.
@@ -68,8 +68,8 @@ de [decisions.md](../../../../docs/notes/decisions.md); el catálogo de eventos 
   revisión del outbox (5 s), días de mensajes publicados (7), días de mensajes procesados (14), días de eventos en NATS (7) y
   tamaños máximos de `EVENTS` y `JOBS` (1024 MB). `relay_config()` los traduce a `RelayConfig` en cada ronda; si cambian los
   límites, el relay actualiza los streams.
-- Proceso: `app worker relay` (`app/bootstrap/worker_cli.py`), servicio `relay` del compose de desarrollo, hasta que el
-  supervisor del 1.7 lo gestione. Para con SIGTERM o Ctrl+C.
+- Proceso: `app worker relay` (`app/bootstrap/worker_cli.py`), para depurar; en el stack corre como hilo del
+  supervisor (servicio `supervisor`). Para con SIGTERM o Ctrl+C.
 
 ## Bus de eventos (paso 1.5b)
 

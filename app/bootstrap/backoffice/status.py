@@ -6,6 +6,7 @@ know about each other; each module only gives its own figures.
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Annotated
 
 from mateu_ui.uidl import Label, Section, button, eyes_only, read_only, title, ui
@@ -17,6 +18,7 @@ from app.modules.orchestration.domain.model import FlowStatus
 from app.modules.videos.application.list_videos import ListVideos, ListVideosQuery
 from app.modules.videos.domain.video import Video
 from app.shared.domain.actor import Actor, Role
+from app.shared.domain.workers import NodeState, WorkerNode
 from app.shared.entrypoints.backoffice import backoffice_actor
 from config.settings import APP_VERSION
 
@@ -112,6 +114,49 @@ def _load_overview(actor: Actor) -> InstanceOverview:
 
 
 @dataclass
+class WorkerNodeRow:
+    node: Annotated[str, Label("Worker")] = ""
+    state: Annotated[str, Label("Estado")] = ""
+    busy: Annotated[int, Label("Ocupados")] = 0
+    processes: Annotated[int, Label("Procesos")] = 0
+    max_processes: Annotated[int, Label("Máximo")] = 0
+    memory: Annotated[str, Label("Memoria")] = ""
+    last_seen: Annotated[str, Label("Último latido (UTC)")] = ""
+    started: Annotated[str, Label("Arrancado (UTC)")] = ""
+
+
+NODE_STATES = {NodeState.RUNNING: "Activo", NodeState.STOPPED: "Parado", NodeState.DOWN: "Caído"}
+
+
+def worker_rows(nodes: list[WorkerNode], now: datetime, down_after_seconds: float) -> list[WorkerNodeRow]:
+    """One row per supervisor; «Caído» is worked out here, from its last heartbeat."""
+    return [
+        WorkerNodeRow(
+            node=node.node,
+            state=NODE_STATES[node.state(now, down_after_seconds)],
+            busy=node.busy,
+            processes=node.processes,
+            max_processes=node.max_processes,
+            memory="—" if node.memory_percent is None else f"{node.memory_percent:.0f} %",
+            last_seen=node.last_seen_at.strftime("%Y-%m-%d %H:%M:%S"),
+            started=node.started_at.strftime("%Y-%m-%d %H:%M:%S"),
+        )
+        for node in nodes
+    ]
+
+
+def _load_workers() -> list[WorkerNodeRow]:
+    from app.bootstrap.workers import node_down_after_seconds
+    from app.shared.infrastructure.db.session import SessionLocal
+    from app.shared.infrastructure.db.types import utc_now
+    from app.shared.infrastructure.workers.nodes import SqlAlchemyWorkerNodes
+
+    with SessionLocal() as session:
+        nodes = SqlAlchemyWorkerNodes(session).list()
+    return worker_rows(nodes, utc_now(), node_down_after_seconds())
+
+
+@dataclass
 class FailedClipRow:
     title: Annotated[str, Label("Título")] = ""
     owner: Annotated[str, Label("Dueño")] = ""
@@ -148,6 +193,7 @@ class InstanceStatus:
     dead_flows: Annotated[int, Label("Flujos muertos")] = 0
     unpublished: Annotated[int, Label("Mensajes sin publicar (outbox)")] = 0
     queued_orders: Annotated[str, Label("Trabajos pendientes en JOBS")] = ""
+    worker_nodes: Annotated[list[WorkerNodeRow], Label("Workers"), Section("Workers")] = field(default_factory=list)
     recent_failures: Annotated[list[FailedClipRow], Label("Últimos clips fallidos"), Section("Fallos recientes")] = field(
         default_factory=list
     )
@@ -178,6 +224,7 @@ class InstanceStatus:
         self.dead_flows = messaging.dead_flows
         self.unpublished = messaging.unpublished
         self.queued_orders = "NATS no responde" if messaging.queued_jobs is None else str(messaging.queued_jobs)
+        self.worker_nodes = _load_workers()
 
     @button("Refrescar")
     def refresh(self):

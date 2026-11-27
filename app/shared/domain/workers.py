@@ -2,6 +2,8 @@
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from datetime import datetime, timedelta
+from enum import StrEnum
 
 from app.shared.domain.events import DomainEvent
 
@@ -25,6 +27,8 @@ class SupervisorConfig:
     cooldown_seconds: float = 15  # between two changes of size
     shutdown_grace_seconds: float = 300  # jobs in progress may finish within it
     nice: int = 10  # priority of the children
+    heartbeat_seconds: float = 10  # between two notes in ``worker_nodes``
+    node_retention_seconds: float = 24 * 3600  # stopped or down nodes are forgotten after it
 
     def resolved_max(self, cores: int) -> int:
         top = self.max_processes or max(cores - 1, 1)
@@ -165,3 +169,64 @@ class WorkerScaled(DomainEvent):
     processes_before: int
     processes_after: int
     reason: str  # minimum, maximum, backlog or idle
+
+
+# --- visibility: one row per supervisor in ``worker_nodes`` (B-088) -------------------------
+
+
+class NodeState(StrEnum):
+    RUNNING = "running"
+    STOPPED = "stopped"  # ordered shutdown
+    DOWN = "down"  # no heartbeat for a while: killed, frozen or cut off from the database
+
+
+@dataclass(frozen=True)
+class NodeBeat:
+    """What a supervisor notes about itself on each heartbeat, and once more when it stops."""
+
+    node: str
+    hostname: str
+    started_at: datetime
+    at: datetime
+    processes: int
+    busy: int
+    max_processes: int
+    memory_percent: float | None
+    stopped: bool = False
+
+
+@dataclass(frozen=True)
+class WorkerNode:
+    node: str
+    hostname: str
+    started_at: datetime
+    last_seen_at: datetime
+    stopped: bool
+    processes: int
+    busy: int
+    max_processes: int
+    memory_percent: float | None
+
+    def state(self, now: datetime, down_after_seconds: float) -> NodeState:
+        """Down is worked out when reading: a dead container cannot write that it died."""
+        if self.stopped:
+            return NodeState.STOPPED
+        if now - self.last_seen_at > timedelta(seconds=down_after_seconds):
+            return NodeState.DOWN
+        return NodeState.RUNNING
+
+
+class WorkerNodes(ABC):
+    """The ``worker_nodes`` table; like every repository, it does not commit."""
+
+    @abstractmethod
+    def save(self, beat: NodeBeat) -> None:
+        """Create or update the row of ``beat.node``."""
+
+    @abstractmethod
+    def forget_before(self, moment: datetime) -> int:
+        """Delete the nodes last seen before ``moment``; returns how many."""
+
+    @abstractmethod
+    def list(self) -> list[WorkerNode]:
+        """Every node, the most recently started first."""

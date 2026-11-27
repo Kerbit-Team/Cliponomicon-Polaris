@@ -21,6 +21,7 @@ import app.shared.infrastructure.audit  # noqa: F401
 import app.shared.infrastructure.idempotency  # noqa: F401
 import app.shared.infrastructure.messaging.outbox  # noqa: F401
 import app.shared.infrastructure.messaging.processed_messages  # noqa: F401
+import app.shared.infrastructure.workers.nodes  # noqa: F401
 from app.shared.infrastructure.db.base import Base
 
 metadata = Base.metadata
