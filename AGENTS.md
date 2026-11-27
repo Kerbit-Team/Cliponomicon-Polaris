@@ -38,10 +38,16 @@ para que devops los integre.
 
 ## Flujo de trabajo
 
+> **En transición (2026-11-27).** La documentación de agentes se está reorganizando como en el
+> frontend; el plan y su estado están en `docs/plans/2026-11-27-agentes-como-sirius.md`.
+> Los planes ya se guardan en `docs/plans/` (plantilla `_plantilla.md`), todo se ejecuta con
+> `./run` (`./run help`), y el trabajo llega a `develop` por una MR que abre el agente con
+> `./run mr` y que revisa y mergea el usuario. Donde lo de abajo diga otra cosa, vale esto.
+
 1. Al empezar: leer este fichero, `.agents/session-notes.md` y, si se va a planificar, `.agents/backlog.md`.
 2. Ideas, bugs y deudas nuevas se apuntan en `.agents/backlog.md`, no en otros ficheros.
 3. Todo trabajo no trivial se planifica antes con la persona `architect`, en la conversación con el usuario.
-   Los planes no se guardan en ficheros. No se implementa hasta que el usuario aprueba el plan.
+   El plan se guarda en `docs/plans/` cuando no cabe en una sesión. No se implementa hasta que el usuario aprueba el plan.
 4. Implementación usando las personas que correspondan (`.agents/personas/`) y revisión con `reviewer`
    antes del commit.
 5. Al cerrar: marcar los elementos en el backlog, actualizar la documentación afectada y `.agents/session-notes.md`.
@@ -144,5 +150,7 @@ Detalle y excepciones (p. ej. `admin` no tiene `domain/` ni `application/`) en `
 - No publicar en el repositorio datos personales ni de infraestructura: IPs internas, hostnames,
   dominios privados, usuarios SSH, credenciales, URLs de webhooks ni secretos OIDC.
   Usar `example.com` y placeholders en ejemplos y en `.env.example`.
-- `.env` y `stack.env` están en `.gitignore`; nunca añadirlos. Revisar el diff antes de cada commit/push.
-- No hacer commit ni push sin que el usuario lo pida. Ramas: `main` (estable) y `develop` (integración).
+- `.env`, `stack.env` y `settings.env` están en `.gitignore`; nunca añadirlos. Revisar el diff antes de cada commit/push.
+- Commits libres en la rama de la tarea; push solo cuando el usuario lo pide (dicho una vez vale para esa rama).
+  Ramas: `main` (estable) y `develop` (integración); nada va directo a ninguna de las dos. El agente nunca mergea.
+- `settings.env` (token de GitLab para `./run mr`) está en `.gitignore`; el token no se imprime ni se pega en el chat.

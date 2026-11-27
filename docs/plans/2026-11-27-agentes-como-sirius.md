@@ -1,0 +1,122 @@
+# Organizar la documentación de agentes como el frontend
+
+**Estado:** Fase A HECHA 2026-11-27
+**Backlog:** B-130 · **Requisitos:** — · **Conduce:** SrSpooderman
+
+| Fase | Se ocupa de | Necesita | Estado |
+|---|---|---|---|
+| A | Herramientas: `./run`, comprobación de docs, `./run mr`, permisos compartidos, plantilla de planes y este plan | — | `HECHA (2026-11-27)` |
+| B | `AGENTS.md` raíz corto con *Antes de…* y `docs/rules/`; personas repartidas; `/grill-me` | A | `PENDIENTE` |
+| C | Partir `.agents/architecture.md`: lo común a `docs/notes/architecture.md`, cada módulo a su `app/modules/<m>/AGENTS.md` | B | `PENDIENTE` |
+| D | Repartir `session-notes.md`, mover el backlog, crear `docs/notes/findings/`, pasar la memoria del agente al repo y borrar `.agents/` | C | `PENDIENTE` |
+
+## El encargo
+
+> «mi compañero de frontend tiene mejor gestionado todo el tema de los agentes quiero que mires
+> como se organiza con los archivos agents y tal, quiero que lo mires y lo apliques a nuestro
+> proyecto» (2026-11-27)
+>
+> «clonamos todo creo que su metodo es mejor forma de trabajar que el nuestro actualmente asi que
+> vamos a ello» (2026-11-27)
+
+El modelo es el repositorio del frontend (`sirius`): raíz corta que enuncia reglas y una tabla
+*Antes de…* que dice qué fichero leer en cada momento; reglas por momento con tope de líneas;
+notas por funcionalidad; estado en ficheros; un hallazgo por fichero; permisos compartidos; un
+script que lo comprueba.
+
+### Respondido al escribir el plan
+
+- **¿Quién revisa y mergea las MR?** SrSpooderman. El agente abre la MR y nunca mergea.
+- **¿Carpeta?** `docs/`, como el frontend; `.agents/` desaparece.
+- **¿Personas?** Se quitan; lo útil de cada una pasa a la regla que toca.
+- **¿Vault ITmcp?** En polaris mandan las reglas del repo; el vault sigue siendo la norma
+  general del resto de proyectos. `AGENTS.md` lo dirá.
+- **¿Backlog?** `docs/notes/backlog.md` sigue siendo la cola priorizada con sus `B-NNN` (aquí no
+  hay Vikunja). Los hallazgos nuevos van a `docs/notes/findings/`, un fichero cada uno.
+- **¿Commits?** Conventional Commits en inglés. El título de la MR es el commit del squash.
+- **¿`./run`?** Con el `.venv` local; el contenedor `api` no trae pytest. Llevar los tests a
+  Docker queda en el backlog.
+- **¿`session-notes.md`?** Se reparte y se borra; el diario queda en el historial de git.
+- **¿`./run mr`?** Sí, con un token propio de GitLab en `settings.env`, solo con permisos de MR.
+- **¿Memoria privada del agente?** Lo del proyecto pasa a `docs/rules/`; en la memoria solo
+  quedan preferencias personales.
+
+## Contra qué corre
+
+- `AGENTS.md` y las normas de import-linter actuales siguen valiendo hasta que la fase B las
+  reescriba; ningún cambio de este plan toca el código de `app/`.
+- Privacidad: ni IPs, ni hostnames, ni dominios privados, ni tokens en el repo. La URL de GitLab
+  vive en `settings.env`.
+
+## Lo que se encontró
+
+- `.agents/` suma unas 3400 líneas; `architecture.md` tiene 1473 y `session-notes.md` 448.
+- No había `.venv`: sesiones anteriores creaban uno temporal. `ruff check` pasa en limpio, pero
+  ruff no está en `requirements/dev.txt`; `./run` usa el del `.venv` o el del equipo.
+- `settings.env` no estaba en `.gitignore`.
+- No se pudieron leer los ajustes de GitLab del proyecto (squash obligatorio, rama por defecto,
+  ramas protegidas): el token de MR no tiene permiso para ello.
+
+## Fase A: herramientas
+
+- [x] `settings.env` en `.gitignore`.
+- [x] `run`: `install`, `check`, `test`, `imports`, `lint`, `docs`, stack de Docker y `mr`.
+- [x] `tools/check_agents_md.sh`: topes de líneas, enlaces relativos, línea `**Estado:**` de los
+      planes abiertos, ningún `CLAUDE.md`.
+- [x] `tools/mr.py`: `create`, `update`, `show`, `comments` contra la API de GitLab.
+- [x] `.claude/settings.json`: permisos compartidos.
+- [x] `docs/plans/_plantilla.md` y este plan.
+- [x] Entradas del backlog: este plan (B-130), tests en Docker (B-131), fijar ruff (B-132).
+- [x] `AGENTS.md` y `.agents/development.md`: lo mínimo para que no contradigan lo nuevo.
+- [x] `./run check` en verde y MR abierta (!1).
+
+## Fase B: raíz y reglas
+
+- [ ] `AGENTS.md` raíz de 200 líneas como máximo, con *Antes de…*.
+- [ ] `docs/rules/`: `session.md`, `questions.md`, `plans.md`, `code.md`, `testing.md`,
+      `environment.md`, `merge-requests.md`, `review.md`, `mistakes.md`.
+- [ ] Personas repartidas en esas reglas; `.agents/personas/` se borra.
+- [ ] `.agents/development.md` → `docs/rules/environment.md`; `api.md`, `events.md` y
+      `backoffice.md` → `docs/notes/`.
+- [ ] `.claude/skills/grill-me/` (va aquí y no en A porque ejecuta `docs/rules/questions.md`).
+
+## Fase C: notas por módulo
+
+- [ ] Un `AGENTS.md` por módulo de `app/modules/` con lo decidido, sus invariantes, lo que falta
+      y de qué depende; 150 líneas como máximo.
+- [ ] `docs/notes/architecture.md` con lo común: capas, flujos, modelo de datos, configuración.
+
+## Fase D: estado y limpieza
+
+- [ ] Estado de la fase 1 del backend → su plan en `docs/plans/`.
+- [ ] Trampas de `session-notes.md` → `docs/rules/mistakes.md`; el resto, a las notas.
+- [ ] `.agents/backlog.md` → `docs/notes/backlog.md`; `docs/notes/findings/` con su README.
+- [ ] Memoria privada del agente sobre el proyecto → `docs/rules/`.
+- [ ] `.agents/` borrado.
+
+## Cómo se verá
+
+- `./run check` en verde en cada fase.
+- El cuerpo de cada MR lleva una tabla *sección antigua → dónde está ahora*.
+- Revisión de privacidad del diff antes de pedir el push.
+
+## Preguntas abiertas
+
+Ninguna.
+
+## Fuera de este plan
+
+- El código de `app/`.
+- Tests en Docker (B-131).
+- Vikunja, Jenkins y el vault ITmcp.
+- Los ajustes de GitLab: squash obligatorio, plantilla de squash, `develop` por defecto y ramas
+  protegidas los pone una persona Maintainer.
+
+## Cómo quedó
+
+**Fase A.** `/grill-me` pasa a la fase B: ejecuta `docs/rules/questions.md`, que aún no existe.
+
+## Al terminar
+
+La MR de la fase D pasa las conclusiones a las notas, mueve este fichero a `docs/plans/archive/`
+y deja el estado en `HECHO`.

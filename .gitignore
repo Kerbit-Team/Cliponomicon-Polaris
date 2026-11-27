@@ -72,6 +72,7 @@ db.sqlite3-journal
 .env
 .env.*
 stack.env
+settings.env
 !.env.example
 !.env.sample
 *.pem

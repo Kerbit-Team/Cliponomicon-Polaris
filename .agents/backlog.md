@@ -14,7 +14,7 @@ Lista única de mejoras, deudas y bugs conocidos del backend. Sustituye al antig
   los sustituidos por V2, `[-] … Sustituido por B-NNN`.
 - Las ideas nuevas se añaden al final de su prioridad con el siguiente id libre.
 
-Siguiente id libre: **B-112**
+Siguiente id libre: **B-133**
 
 Requisitos de V2 sin trabajo de backend o sin definir, que no se apuntan aquí: RF-01 (SSO, ya hecho),
 RF-07 (server meshing, de momento solo una idea), RF-10 (página del clip, solo frontend), RNF-05 (OmniPOV, sin definir),
@@ -340,6 +340,9 @@ Anteriores a V2:
   - bajar de rol revoca las sesiones.
 - [ ] B-039 [INFRA] Versiones de dependencias fijadas: en `requirements/*.txt` (o lockfile) y revisar si `httpx2` sobra en `dev.txt`.
 - [ ] B-040 [INFRA] Entrega de vídeo por Nginx: usar `X-Accel-Redirect` en vez de `FileResponse` desde Uvicorn en producción. Debe respetar las ACL (B-068) y los enlaces temporales (B-069).
+- [ ] B-130 [DOCS] Organizar la documentación de agentes como el frontend: plan `docs/plans/2026-11-27-agentes-como-sirius.md`.
+- [ ] B-131 [TESTS] Tests dentro de Docker: una etapa o imagen de desarrollo con pytest, para que `./run check` ejecute lo mismo en cualquier equipo y en la CI. Hoy usa el `.venv` local.
+- [ ] B-132 [INFRA] Fijar ruff en `requirements/dev.txt` (hoy `./run` usa el ruff del equipo, 0.14.4, si no está en `.venv`) y, si se quiere, su configuración en el repo. Es una dependencia nueva: se acuerda antes.
 
 ## Prioridad baja
 

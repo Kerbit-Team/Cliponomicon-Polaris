@@ -38,6 +38,18 @@ docker compose -f docker-compose.dev.yml down
   (`docker compose -f docker-compose.dev.yml restart worker`).
 - En dev los puertos se publican en `0.0.0.0` (accesibles desde la red local).
 
+## `./run`
+
+`./run` es la entrada de todos los comandos (`./run help`). Los tests, `lint-imports` y ruff van en
+`.venv`, que `./run` crea con Python 3.12 y reinstala solo cuando cambia `requirements/`. El
+stack, en Docker. **`./run check` es lo que pasa antes de una MR**: documentación
+(`tools/check_agents_md.sh`), `lint-imports`, `ruff check` y `pytest -m "unit or http or db"`.
+
+`./run mr create|update|show|comments` gestiona la MR de la rama actual. Necesita `settings.env` en
+la raíz (ignorado por git), con `GITLAB_URL` (la raíz de la instancia, sin la ruta del proyecto) y
+`GITLAB_TOKEN`: un token detallado sobre el proyecto con *Merge Request* en lectura y escritura.
+El push no usa este token, sino la credencial de git del equipo.
+
 ## Sin Docker
 
 ```bash
