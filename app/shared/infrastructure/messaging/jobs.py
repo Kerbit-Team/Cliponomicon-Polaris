@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.shared.domain.events import JOBS_SUBJECT_PREFIX, Envelope
 from app.shared.domain.jobs import JobFailed, JobRoute, JobSucceeded, PermanentJobError
 from app.shared.domain.messaging import BusMessage, EventBus
+from app.shared.domain.workers import JobAborted
 from app.shared.infrastructure.logging import get_logger, job_id_context, request_id_context, set_job_id
 from app.shared.infrastructure.messaging.outbox import SqlAlchemyOutbox
 from app.shared.infrastructure.messaging.processed_messages import (
@@ -46,7 +47,12 @@ class JobRunner:
         routes: Iterable[JobRoute],
         unit_of_work_factory: Callable[[Session], object],
         heartbeat_seconds: Callable[[], float],
+        *,
+        on_busy: Callable[[bool], None] | None = None,
+        max_in_flight: Callable[[], int | None] = lambda: None,
     ) -> None:
+        self.max_in_flight = max_in_flight
+        self.on_busy = on_busy or (lambda _working: None)
         self.session_factory = session_factory
         self.bus = bus
         self.routes = {route.order.job_type: route for route in routes}
@@ -72,6 +78,7 @@ class JobRunner:
             max_messages=1,
             timeout_seconds=FETCH_SECONDS,
             ack_wait_seconds=heartbeat * 3,
+            max_ack_pending=self.max_in_flight(),
         )
         for message in messages:
             self._run(message, heartbeat)
@@ -86,7 +93,16 @@ class JobRunner:
                 logger.info("Job already reported; acking it again type=%s", envelope.type)
                 message.ack()
                 return
-            outcome = self._execute(envelope, message, heartbeat)
+            self.on_busy(True)
+            try:
+                outcome = self._execute(envelope, message, heartbeat)
+            except JobAborted:
+                # The supervisor is ending this process: the job goes back to the queue for another one.
+                logger.warning("Job cut short by a shutdown; handing it back type=%s", envelope.type)
+                message.retry(0)
+                raise
+            finally:
+                self.on_busy(False)
             try:
                 self._report(envelope, outcome)
             except Exception:

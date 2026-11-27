@@ -6,7 +6,7 @@ from collections.abc import Callable
 import pytest
 
 from app.shared.domain.events import Envelope
-from app.shared.domain.messaging import EventBus, PublishError, StreamLimits
+from app.shared.domain.messaging import Backlog, EventBus, PublishError, StreamLimits
 
 
 def _envelope(number: int) -> Envelope:
@@ -55,7 +55,10 @@ def check_event_bus_contract(make_bus: Callable[[], EventBus], token: str, wait_
         taken.in_progress()
     assert bus.fetch(f"w{token}", jobs, timeout_seconds=0.5, ack_wait_seconds=1) == []
     assert bus.stored_messages("JOBS") >= 1
+    assert bus.backlog("JOBS", f"w{token}") == Backlog(waiting=0, in_flight=1)
     taken.ack()
+    assert bus.backlog("JOBS", f"w{token}") == Backlog(waiting=0, in_flight=0)
+    assert bus.backlog("JOBS", f"nobody{token}") is None
     assert bus.fetch(f"w{token}", jobs, timeout_seconds=0.5) == []
 
     with pytest.raises(PublishError):

@@ -79,23 +79,28 @@ def _purge_flows(_order: PurgeFlows) -> None:
 JOB_ROUTES = (JobRoute(PurgeFlows, _purge_flows),)
 
 
-def run_orchestrator(stop: threading.Event) -> None:
-    """``app worker orchestrator`` runs this until ``stop`` is set."""
+def orchestrator_service(bus, lock):
+    """The orchestrator process on a bus and lock the caller owns (the supervisor shares them with the relay)."""
     from app.modules.orchestration.infrastructure.service import OrchestratorService
     from app.shared.infrastructure.db.session import SessionLocal
-    from app.shared.wiring import get_distributed_lock, get_event_bus
 
-    bus = get_event_bus()
-    service = OrchestratorService(
+    return OrchestratorService(
         SessionLocal,
         bus,
-        get_distributed_lock(),
+        lock,
         build_orchestrator,
         SqlAlchemyUnitOfWork,
         scheduler_factory=build_scheduler,
     )
+
+
+def run_orchestrator(stop: threading.Event) -> None:
+    """``app worker orchestrator`` runs this until ``stop`` is set."""
+    from app.shared.wiring import get_distributed_lock, get_event_bus
+
+    bus = get_event_bus()
     try:
-        service.run(stop)
+        orchestrator_service(bus, get_distributed_lock()).run(stop)
     finally:
         bus.close()
 

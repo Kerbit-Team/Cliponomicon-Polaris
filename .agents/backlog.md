@@ -160,6 +160,7 @@ el proyecto también sirve para aprender y enseñar arquitectura):
   - Depende de B-087 (outbox y bus). Detalle en `architecture.md` › Ya decididas › Orquestación central.
   - Sustituye a `worker_events`: la actividad del backoffice sale de los flujos y de los eventos `worker.*`. Borrar la tabla cuando la vista nueva funcione (decisión 15).
 - [ ] B-088 [WORKER] Supervisor de workers con autoescalado:
+  - Hecho 1.7a (2026-11-27): `app worker`, cuadrilla de procesos, sustitución de hijos muertos y apagado ordenado. Hecho 1.7b (2026-11-27): escalado por cola y memoria, `max_ack_pending` y eventos `worker.*`. Falta la visibilidad (1.7c).
   - Servicio que consume los trabajos y ajusta el número de instancias de procesamiento según el volumen pendiente.
   - Límites mínimo y máximo, umbrales y CPU, configurables (B-064).
   - Plug and play: sin intervención de devops en la máquina del owner.

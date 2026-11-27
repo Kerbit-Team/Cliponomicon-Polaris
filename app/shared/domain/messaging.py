@@ -79,6 +79,14 @@ class BusMessage(ABC):
         """«Still on it»: restart the wait before the bus gives the message to someone else (decision 18)."""
 
 
+@dataclass(frozen=True)
+class Backlog:
+    """A consumer's queue: messages not handed out yet, and handed out but not confirmed."""
+
+    waiting: int
+    in_flight: int
+
+
 class EventBus(ABC):
     """The broker behind the outbox (decisions 10 and 11).
 
@@ -115,11 +123,14 @@ class EventBus(ABC):
         max_messages: int = 10,
         timeout_seconds: float = 1,
         ack_wait_seconds: float | None = None,
+        max_ack_pending: int | None = None,
     ) -> list[BusMessage]:
         """Messages for the durable ``consumer`` (created on first use); empty if none arrive in time.
 
         ``ack_wait_seconds``: how long a message may go unconfirmed (no ack, no ``in_progress``) before the bus
-        delivers it again; None keeps the bus default.
+        delivers it again; None keeps the bus default. ``max_ack_pending``: how many messages the consumer may
+        have handed out and unconfirmed at once; None keeps the bus default. Both apply when the consumer is
+        created or updated (first fetch of the process).
         """
 
     @abstractmethod
@@ -129,6 +140,10 @@ class EventBus(ABC):
     @abstractmethod
     def wait_for_signal(self, name: str, timeout_seconds: float) -> bool:
         """Wait for ``name``; False on timeout. Signals sent before the first wait are not kept."""
+
+    @abstractmethod
+    def backlog(self, stream: str, consumer: str) -> "Backlog | None":
+        """What waits for the durable ``consumer``; None while the consumer does not exist yet."""
 
     @abstractmethod
     def stored_messages(self, stream: str) -> int:

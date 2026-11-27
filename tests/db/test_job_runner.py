@@ -254,3 +254,49 @@ def test_deleting_a_clip_removes_its_files_through_the_flow(session_factory, own
             ("media.files.delete", flow.correlation_id),
             ("worker.job.succeeded", flow.correlation_id),
         ]
+
+
+@pytest.mark.db
+def test_a_job_cut_short_by_a_shutdown_goes_back_to_the_queue_without_a_result(session_factory, read):
+    from app.shared.domain.workers import JobAborted
+
+    bus = _bus()
+    bus.publish(DeleteClipFiles.subject(), _order())
+
+    def cut_short(_order):
+        raise JobAborted()
+
+    with pytest.raises(JobAborted):
+        _runner(session_factory, bus, cut_short).round()
+
+    assert _results(read) == []
+    [again] = bus.fetch(CONSUMER, "cliponomicon.jobs.>")  # another runner gets it
+    assert again.envelope.type == "media.files.delete"
+
+
+@pytest.mark.db
+def test_the_consumer_hands_out_no_more_jobs_than_the_crew_can_take(session_factory):
+    bus = _bus()
+    runner = JobRunner(
+        session_factory, bus, [JobRoute(DeleteClipFiles, lambda _o: None)], SqlAlchemyUnitOfWork, lambda: 30,
+        max_in_flight=lambda: 3,
+    )
+
+    runner.round()
+
+    assert bus.state.max_ack_pending[CONSUMER] == 3
+
+
+@pytest.mark.db
+def test_worker_events_go_to_the_outbox_on_their_own(session_factory, read):
+    from app.bootstrap.workers import worker_event_announcer
+    from app.shared.domain.workers import WorkerScaled
+
+    worker_event_announcer(session_factory)(
+        WorkerScaled(node="n1", processes_before=1, processes_after=2, reason="backlog")
+    )
+
+    [row] = read(select(OutboxMessageModel))
+    assert (row.module, row.subject) == ("worker", "cliponomicon.events.worker.scaled")
+    assert row.envelope["data"] == {"node": "n1", "processes_before": 1, "processes_after": 2, "reason": "backlog"}
+    assert row.envelope["source"] == "cliponomicon/worker"

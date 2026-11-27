@@ -63,9 +63,9 @@ La columna «Consumidores previstos» indica a qué módulos acaba llegando el e
 | `accounts.users.merged` | `accounts` | orquestador (flujo de fusión: `videos`, `interactions`, `access`, `clippers`) | `survivor_id`, `removed_id` |
 | `worker.job.succeeded` | `worker` (ejecutor de trabajos) | orquestador (avanza el flujo) | `job_id`, `job_type` |
 | `worker.job.failed` | `worker` (ejecutor de trabajos) | orquestador (reintenta o marca muerto) | `job_id`, `job_type`, `error`, `permanent` |
-| `worker.started` | `worker` (supervisor) | orquestador, vista de actividad | por definir |
-| `worker.stopped` | `worker` (supervisor) | orquestador, vista de actividad | por definir |
-| `worker.scaled` | `worker` (supervisor) | vista de actividad | por definir |
+| `worker.started` | `worker` (supervisor) | orquestador, vista de actividad | `node`, `processes` |
+| `worker.stopped` | `worker` (supervisor) | orquestador, vista de actividad | `node` |
+| `worker.scaled` | `worker` (supervisor) | vista de actividad | `node`, `processes_before`, `processes_after`, `reason` (`minimum`, `maximum`, `backlog` o `idle`) |
 
 Los eventos de comentarios, vistos, carrusel, backups, etc. se añaden al implementar cada requisito de V2.
 

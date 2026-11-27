@@ -4,6 +4,32 @@ Memoria de continuidad entre sesiones de trabajo. Añadir entradas nuevas arriba
 Aquí va el historial; el trabajo pendiente vive en `.agents/backlog.md`.
 No incluir datos privados (IPs, hostnames, dominios internos, credenciales).
 
+## 2026-11-27: fase 1, paso 1.7b (supervisor: escalado)
+
+- `ScalingPolicy` (pura), `CrewState`, `SystemResources` y `ContainerResources` (cgroup v2/v1 y `/proc`),
+  `EventBus.backlog` (`Backlog`), marca de ocupado por hijo, `max_ack_pending` = máximo de procesos y eventos
+  `worker.started`, `worker.scaled` y `worker.stopped` por el outbox.
+- Probado en Docker con un contenedor suelto (mín. 1, máx. 3, 2 s entre cambios, 1 min sin trabajo) y el servicio `jobs`
+  parado: con 300 y luego 1500 órdenes de borrado de clips inventados sube a 2 y a 3; luego baja de uno en uno, un minuto
+  cada vez. El consumidor `jobs` quedó con `max_ack_pending` 3, y con 11 (12 núcleos − 1) al volver a los valores normales.
+  Los 7 eventos `worker.*` llegaron a EVENTS. Ajustes devueltos, eventos y notas de prueba borrados.
+- Ojo: con varios contenedores, `max_ack_pending` limita toda la instancia al máximo de uno (comparten consumidor).
+- 505 tests. Siguiente: 1.7c (visibilidad, compose y B-129).
+
+## 2026-11-27: fase 1, paso 1.7a (supervisor: cuadrilla y apagado)
+
+- Plan del 1.7 aprobado en tres subpasos (a: cuadrilla y apagado; b: escalado; c: visibilidad, compose y B-129).
+  Decisiones: `app worker` sin pieza es el supervisor; servicio `supervisor` en el compose de desarrollo hasta el 1.8, que
+  pasa a llamarse `worker` al retirar RQ; latidos en MySQL (`worker_nodes`).
+- `WorkerPool` (puerto), `ProcessWorkerPool` (`spawn`, `nice`, SIGTERM → `JobAborted` → `nak`), `Supervisor` con piezas en
+  hilos, ajustes «Supervisor». `orchestration.wiring.orchestrator_service` para compartir bus y candado.
+- Probado en Docker con un contenedor suelto: dos hijos; `kill -9` a uno y lo sustituye; con los servicios sueltos parados,
+  su relay y su orquestador toman el relevo y un borrado de clip termina entero por el supervisor; parada ordenada
+  (hijos, orquestador, relay) con código 0. Ajuste devuelto a su valor y datos de prueba borrados.
+- Al limpiar se borró también el flujo real de la purga programada (se lanzó hoy a las 18:04 UTC como hora perdida). El
+  script de limpieza ahora borra solo los flujos de los clips de prueba.
+- 488 tests. Siguiente: 1.7b (escalado).
+
 ## 2026-11-27: fase 1, paso 1.6d (pantallas de orquestación); el 1.6 queda terminado
 
 - Pantallas «Flujos» (filtros, detalle con pasos, «Cancelar»), «Flujos muertos» («Reintentar», «Descartar») y «Tareas

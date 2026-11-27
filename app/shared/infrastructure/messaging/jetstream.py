@@ -13,6 +13,7 @@ from app.shared.domain.events import EVENTS_SUBJECT_PREFIX, JOBS_SUBJECT_PREFIX,
 from app.shared.domain.messaging import (
     EVENTS_STREAM,
     JOBS_STREAM,
+    Backlog,
     BusMessage,
     EventBus,
     PublishError,
@@ -197,6 +198,7 @@ class JetStreamEventBus(EventBus):
         max_messages: int = 10,
         timeout_seconds: float = 1,
         ack_wait_seconds: float | None = None,
+        max_ack_pending: int | None = None,
     ) -> list[BusMessage]:
         stream = _stream_for(subject_filter)
         if stream is None:
@@ -207,8 +209,8 @@ class JetStreamEventBus(EventBus):
             key = (consumer, subject_filter)
             subscription = self._subscriptions.get(key)
             if subscription is None:
-                if ack_wait_seconds is not None:
-                    # Creates the consumer, or updates it if the wait changed in the settings.
+                if ack_wait_seconds is not None or max_ack_pending is not None:
+                    # Creates the consumer, or updates it if the values changed in the settings.
                     await js.add_consumer(
                         stream,
                         ConsumerConfig(
@@ -216,6 +218,7 @@ class JetStreamEventBus(EventBus):
                             filter_subject=subject_filter,
                             ack_policy=AckPolicy.EXPLICIT,
                             ack_wait=ack_wait_seconds,
+                            max_ack_pending=max_ack_pending,
                         ),
                     )
                 subscription = await js.pull_subscribe(subject_filter, durable=consumer, stream=stream)
@@ -236,6 +239,17 @@ class JetStreamEventBus(EventBus):
                 continue
             received.append(_JetStreamMessage(self, msg, envelope))
         return received
+
+    def backlog(self, stream: str, consumer: str) -> Backlog | None:
+        async def _info() -> Backlog | None:
+            js = await self._jetstream()
+            try:
+                info = await js.consumer_info(stream, consumer)
+            except NotFoundError:
+                return None
+            return Backlog(waiting=info.num_pending or 0, in_flight=info.num_ack_pending or 0)
+
+        return self._call(_info())
 
     def stored_messages(self, stream: str) -> int:
         async def _count() -> int:

@@ -1318,6 +1318,8 @@ class FakeBusState:
         self.listeners: dict[str, list] = {}
         self.heartbeats: list[int] = []
         self.ack_waits: dict[str, float | None] = {}
+        self.max_ack_pending: dict[str, int | None] = {}
+        self.filters: dict[str, str] = {}
 
 
 class FakeBusMessage:
@@ -1371,6 +1373,25 @@ class FakeEventBus:
     def published(self) -> list:
         return [(subject, envelope) for _, _, subject, envelope in self.state.log]
 
+    def backlog(self, stream: str, consumer: str):
+        from app.shared.domain.messaging import Backlog
+
+        state = self.state
+        subject_filter = state.filters.get(consumer)
+        if subject_filter is None:
+            return None
+        pending = state.pending.get(consumer, set())
+        cursor = state.cursors.get(consumer, 0)
+        waiting = len(state.redeliver.get(consumer, [])) + sum(
+            1
+            for sequence, in_stream, subject, _ in state.log
+            if in_stream == stream
+            and sequence > cursor
+            and subject_matches(subject_filter, subject)
+            and sequence not in state.done_jobs
+        )
+        return Backlog(waiting=waiting, in_flight=len(pending))
+
     def stored_messages(self, stream: str) -> int:
         return sum(
             1
@@ -1386,9 +1407,12 @@ class FakeEventBus:
         max_messages: int = 10,
         timeout_seconds: float = 1,
         ack_wait_seconds: float | None = None,
+        max_ack_pending: int | None = None,
     ) -> list:
         state = self.state
         state.ack_waits[consumer] = ack_wait_seconds
+        state.max_ack_pending[consumer] = max_ack_pending
+        state.filters[consumer] = subject_filter
         stream = self._stream(subject_filter)
         pending = state.pending.setdefault(consumer, set())
         redeliver = state.redeliver.setdefault(consumer, [])
@@ -1428,3 +1452,39 @@ class FakeEventBus:
 
     def close(self) -> None:
         pass
+
+
+class FakeWorkerPool:
+    """The supervisor's crew in memory: ``die()`` plays a child that crashed."""
+
+    def __init__(self) -> None:
+        self.alive = 0
+        self.dead = 0
+        self.working = 0
+        self.log: list[tuple[str, float]] = []
+
+    def size(self) -> int:
+        return self.alive
+
+    def busy(self) -> int:
+        return min(self.working, self.alive)
+
+    def grow(self, count: int = 1) -> None:
+        self.alive += count
+        self.log.append(("grow", count))
+
+    def shrink(self, count: int = 1) -> None:
+        self.alive -= count
+        self.log.append(("shrink", count))
+
+    def die(self, count: int = 1) -> None:
+        self.alive -= count
+        self.dead += count
+
+    def reap(self) -> int:
+        died, self.dead = self.dead, 0
+        return died
+
+    def stop(self, grace_seconds: float) -> None:
+        self.log.append(("stop", grace_seconds))
+        self.alive = 0

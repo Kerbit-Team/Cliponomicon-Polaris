@@ -456,3 +456,4 @@ def test_other_crons_and_bad_choices() -> None:
     ):
         with pytest.raises(InvalidCronError):
             to_cron(bad)
+
