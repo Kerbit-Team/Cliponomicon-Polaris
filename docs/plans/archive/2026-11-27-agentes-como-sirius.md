@@ -1,6 +1,6 @@
 # Organizar la documentación de agentes como el frontend
 
-**Estado:** Fase C HECHA 2026-11-27
+**Estado:** HECHO 2026-11-27, archivado
 **Backlog:** B-130 · **Requisitos:** — · **Conduce:** SrSpooderman
 
 | Fase | Se ocupa de | Necesita | Estado |
@@ -8,7 +8,7 @@
 | A | Herramientas: `./run`, comprobación de docs, `./run mr`, permisos compartidos, plantilla de planes y este plan | — | `HECHA (2026-11-27)` |
 | B | `AGENTS.md` raíz corto con *Antes de…* y `docs/rules/`; personas repartidas; `/grill-me` | A | `HECHA (2026-11-27)` |
 | C | Partir `.agents/architecture.md`: lo común a `docs/notes/architecture.md`, cada módulo a su `app/modules/<m>/AGENTS.md` | B | `HECHA (2026-11-27)` |
-| D | Repartir `session-notes.md`, mover el backlog, crear `docs/notes/findings/`, pasar la memoria del agente al repo y borrar `.agents/` | C | `PENDIENTE` |
+| D | Repartir `session-notes.md`, mover el backlog, crear `docs/notes/findings/`, pasar la memoria del agente al repo y borrar `.agents/` | C | `HECHA (2026-11-27)` |
 
 ## El encargo
 
@@ -59,6 +59,16 @@ script que lo comprueba.
   estado y su tablero; `.agents/architecture.md` se borra en esta fase.
 - **¿El flujo 12 (login del backoffice viejo de React)?** Se quita: describe código que ya no
   existe, y el login de Mateu está en `docs/notes/backoffice.md`.
+
+### Respondido al abrir la fase D
+
+- **¿El historial de `session-notes.md`?** Resumido por paso, de 2 a 4 líneas, en *Cómo quedó*
+  del plan de fases; el detalle queda en el historial de git.
+- **¿Los avisos para devops y para el changelog de V2?** A `docs/notes/release-v2.md`, hasta que
+  se comuniquen.
+- **¿Versiones recién publicadas?** Regla nueva en `code.md`: al menos 14 días publicadas.
+- **¿Los `[HALLAZGO]` que ya están en el backlog?** Se quedan en la cola; `findings/` es para
+  los nuevos.
 
 ## Contra qué corre
 
@@ -113,11 +123,15 @@ script que lo comprueba.
 
 ## Fase D: estado y limpieza
 
-- [ ] Historial de la fase 1 de `session-notes.md` → `docs/plans/2026-11-24-fases-v2.md`.
-- [ ] Trampas de `session-notes.md` → `docs/rules/mistakes.md`; el resto, a las notas.
-- [ ] `.agents/backlog.md` → `docs/notes/backlog.md`; `docs/notes/findings/` con su README.
-- [ ] Memoria privada del agente sobre el proyecto → `docs/rules/`.
-- [ ] `.agents/` borrado.
+- [x] Historial de `session-notes.md` → *Cómo quedó* de `docs/plans/2026-11-24-fases-v2.md`,
+      resumido por paso.
+- [x] Trampas de `session-notes.md` → `docs/rules/mistakes.md` (seis); avisos pendientes →
+      `docs/notes/release-v2.md`.
+- [x] `.agents/backlog.md` → `docs/notes/backlog.md`; `docs/notes/findings/` con su README; las
+      reglas que mandaban hallazgos al backlog apuntan a `findings/`.
+- [x] Regla de dependencias: al menos 14 días publicadas (`code.md`).
+- [x] Memoria privada del agente: borrado lo del proyecto; quedan preferencias personales.
+- [x] `.agents/` borrado; `.dockerignore` al día.
 
 ## Cómo se verá
 
@@ -154,7 +168,13 @@ pierden su número («6. Subida de vídeo» pasa a «Diagrama: subida de vídeo�
 gana la fila «trabajar en un módulo» y el aviso de que esas notas cargan tarde, como en el
 frontend.
 
+**Fase D.** `.dockerignore` no excluía `settings.env`, y el `Dockerfile` copia todo el contexto
+(`COPY . .`): desde la fase A, un `docker build` habría metido el token de GitLab en la imagen. Se
+arregla aquí (añadido `settings.env`, y `docs/`, `**/AGENTS.md`, `.claude/`, `tools/` y `run` en
+lugar de `.agents`) y se comprueba con un build de prueba. El plan de fases no sigue la plantilla
+(es anterior); se le añaden *Preguntas abiertas* y *Cómo quedó*.
+
 ## Al terminar
 
-La MR de la fase D pasa las conclusiones a las notas, mueve este fichero a `docs/plans/archive/`
-y deja el estado en `HECHO`.
+Hecho en la MR de la fase D: las conclusiones están en `AGENTS.md` y `docs/rules/`, y este fichero
+está en `docs/plans/archive/`.

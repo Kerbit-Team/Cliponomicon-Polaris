@@ -1,0 +1,54 @@
+# Avisos pendientes para publicar V2
+
+Lo que hay que contar a devops, al frontend y en el changelog cuando se publique V2. Salen de las
+notas de sesión de los pasos 0.7 a 1.7b (recogidas el 2026-11-27). **No consta que se hayan
+comunicado**: cuando se comunique uno, se tacha (`~~…~~`) con la fecha, y al publicar V2 este
+fichero se vacía. Un paso nuevo que cambie algo de esto lo añade aquí en su MR.
+
+## Para devops
+
+**CI**
+- El comando de tests es `pytest -m "unit or http or db"` (marcador `db` desde el paso 0.7), más
+  `lint-imports`; `./run check` hace lo mismo.
+
+**Compose de producción** (los de este repo no se han tocado; son de devops)
+- Servicio `nats` con JetStream en disco y su volumen, y `NATS_URL` en `api` y en el worker (1.5b).
+- El rol worker: `app worker` (supervisor, 1.7a) arranca relay del outbox, orquestador y ejecutores
+  de trabajos. Mientras se prueba, también existen por separado `app worker relay`,
+  `app worker orchestrator` y `app worker jobs` (1.5c, 1.6a, 1.6b).
+- `stop_grace_period` del contenedor del supervisor mayor que su «Espera del apagado» (5 min por
+  defecto).
+- Ya no hay siembra del super admin en el arranque: sobran `SUPER_ADMIN_USERNAME` y
+  `SUPER_ADMIN_PASSWORD`; el primero se crea con `app create-superuser` (1.1).
+- El backoffice viejo ya no existe: sobran su servicio, el bloque de `BACKOFFICE_DOMAIN` en Nginx
+  y las variables `BACKOFFICE_*` (2026-11-25).
+
+**Variables**
+- Nueva `ENCRYPTION_KEY` (`app generate-key`): secreta, distinta de `SECRET_KEY`, y hay que
+  guardarla con los backups; sin ella no se descifran los ajustes secretos (1.3a).
+- 30 variables pasan al backoffice y 5 dejan de leerse; la lista está en el `README.md` ›
+  Configuración desde el backoffice (1.3a y 1.3b). `MAX_VIDEO_REACTIONS_PER_USER` desaparece.
+
+**Imagen**
+- +1,3 MB y una descarga de Maven Central al construir (el renderizador de Mateu, con checksum)
+  (1.2).
+
+**Al desplegar**
+- Migrar y reiniciar todos los procesos a la vez: un proceso con el código viejo no puede escribir
+  `worker_events` ni la auditoría tras la migración de B-125 (1.5d).
+
+## Para el frontend
+
+Cambios de contrato HTTP (detalle en [api.md](api.md)):
+- Subida demasiado pequeña o demasiado corta: 400 con el tamaño o la duración y el límite (1.3b).
+- MIME no admitido: el mensaje es `Video type is not allowed` (1.3b).
+- El enum de roles se llama `Role` en el OpenAPI (antes `UserRole`); los valores no cambian (0.6).
+
+## Para el changelog de V2
+
+- **Antes de actualizar, terminar todos los procesos y apagar** (decisión 22: corte directo, sin
+  compatibilidad con RQ).
+- **Guardar los valores actuales del `.env`** para meterlos a mano en el backoffice tras
+  actualizar: OIDC, CORS, Steam y Discord (decisión 32c; inventario en B-064).
+- OIDC ya no admite `super_admin` como rol por defecto, y Discord no envía si falta la «URL
+  pública» (1.3b).

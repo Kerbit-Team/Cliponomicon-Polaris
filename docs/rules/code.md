@@ -65,6 +65,8 @@ Cada módulo de `app/modules/<módulo>/` sigue una arquitectura hexagonal ligera
   `tests/fakes.py`, para poder sustituirla en los tests.
 - **Un paquete nuevo en `requirements/` se pregunta antes**, con: qué resuelve, cuánto costaría
   escribirlo aquí, quién lo mantiene y cuándo publicó por última vez. Se fija con `==`.
+- **Un paquete o una versión nuevos llevan publicados al menos 14 días**; si no, se usa la
+  anterior. Da margen para que se detecte una versión rota o maliciosa (acordado 2026-11-27).
 - **Las actualizaciones van en su propia MR** (`chore/deps-<fecha>`), nunca dentro de una
   funcionalidad: así un fallo tras actualizar tiene un solo sospechoso.
 

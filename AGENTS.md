@@ -56,6 +56,7 @@ leen en el momento que dice la fila.
 | crear una rama, hacer commit, abrir una merge request | [docs/rules/merge-requests.md](docs/rules/merge-requests.md) |
 | dar una MR por lista o revisar una | [docs/rules/review.md](docs/rules/review.md) |
 | mover, renombrar o partir algo | [docs/rules/mistakes.md](docs/rules/mistakes.md) |
+| anotar algo mal que está fuera de tu tarea | [docs/notes/findings/](docs/notes/findings/README.md) |
 | tocar un endpoint | [docs/notes/api.md](docs/notes/api.md) |
 | emitir o consumir un evento, una orden o un trabajo | [docs/notes/events.md](docs/notes/events.md) |
 | trabajar en un módulo | el `AGENTS.md` de su carpeta (`app/modules/<m>/`, `app/shared/`) |
@@ -87,22 +88,20 @@ procedimiento está en [questions.md](docs/rules/questions.md).
 
 | Lugar | Contiene |
 |---|---|
-| [.agents/backlog.md](.agents/backlog.md) | La cola priorizada de trabajo, ids `B-NNN` |
+| [docs/notes/backlog.md](docs/notes/backlog.md) | La cola priorizada de trabajo, ids `B-NNN` |
 | [docs/plans/](docs/plans/) | Los planes abiertos; terminados, en `archive/` |
 | [docs/rules/](docs/rules/) | El detalle de las reglas de este fichero |
 | [docs/notes/](docs/notes/) | Lo que se sabe del sistema: API, eventos, diseño del backoffice |
 | [docs/notes/architecture.md](docs/notes/architecture.md) | Lo común: capas, estructura, modelo de datos, logging, despliegue |
 | [docs/notes/decisions.md](docs/notes/decisions.md) | Las decisiones de V2, numeradas (el código las cita por número) |
 | `app/modules/<m>/AGENTS.md`, `app/shared/**/AGENTS.md` | Lo propio de cada módulo: cómo encaja, invariantes, flujos y lo pendiente |
-| [.agents/session-notes.md](.agents/session-notes.md) | Diario de sesiones anteriores, hasta que se reparta |
+| [docs/notes/findings/](docs/notes/findings/README.md) | Lo encontrado mal fuera de una tarea, un fichero por hallazgo |
+| [docs/notes/release-v2.md](docs/notes/release-v2.md) | Avisos pendientes para devops, el frontend y el changelog de V2 |
 | Comentario de cabecera o docstring | El contrato de ese fichero o función |
 | Documento de requisitos de V2 | Los RF y RNF; se citan por id, no se copian |
 
-- **Transición (2026-11-27)**: lo que queda en `.agents/` se reparte en la fase D del plan
-  [agentes-como-sirius](docs/plans/2026-11-27-agentes-como-sirius.md); los hallazgos irán a
-  `docs/notes/findings/`.
-- **Lo que una tarea encuentra mal fuera de ella se apunta en el backlog y no se arregla.** Si
-  impide terminarla, se hace el arreglo mínimo y se cuenta en el informe final.
+- **Lo que una tarea encuentra mal fuera de ella es un hallazgo en `docs/notes/findings/` y no se
+  arregla.** Si impide terminarla, se hace el arreglo mínimo y se cuenta en el informe final.
 - **Todo es local**: no se usan issues ni milestones de GitLab; la cola es el backlog.
 - **El estado vive en ficheros, no en la conversación.** Un plan abre con su línea `**Estado:**`.
 - **Nada del proyecto se guarda en la memoria privada del agente**: otra sesión u otro agente no la
@@ -181,6 +180,7 @@ El detalle y los motivos están en [code.md](docs/rules/code.md).
   el fixture `configure`.
 - Endpoint → schemas, tests HTTP y [api.md](docs/notes/api.md). Evento → [events.md](docs/notes/events.md).
 - Procesado de vídeo → ciclo `pending → processing → ready | failed` y la entrega.
+- Algo que deben saber devops, el frontend o el changelog → [release-v2.md](docs/notes/release-v2.md).
 
 ## Privacidad
 

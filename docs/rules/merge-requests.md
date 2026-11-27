@@ -33,8 +33,8 @@ reglas; aquí está cómo se cumplen y por qué. Abrir y cerrar una sesión est�
 | `docs/<qué>` | solo documentación, también el arreglo de un hallazgo de tipo `doc` |
 | `chore/<qué>` | herramientas, dependencias y configuración |
 
-- **Una tarea, una rama, una MR.** Lo que se encuentra mal fuera de la tarea va al backlog
-  como hallazgo, no a la rama.
+- **Una tarea, una rama, una MR.** Lo que se encuentra mal fuera de la tarea va a
+  [findings/](../notes/findings/README.md), no a la rama.
 - **Una rama que necesita otra sin mergear espera a su merge.** Si quien conduce decide no
   esperar, se corta de esa rama y, tras su squash, se mergea `develop` dentro.
 

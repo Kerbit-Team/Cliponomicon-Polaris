@@ -28,7 +28,7 @@ antigua persona `frontend`. El diseño (qué pantallas hay, login, fases) está 
 ## Ayudamos a Mateu
 
 El equipo colabora con Mateu (2026-11-26). **Todo fallo, carencia o mejora de Mateu Python**
-(`mateu_ui`, también lo que `MateuTest` no detecta) **se apunta en el backlog con `[MATEU]`**:
+(`mateu_ui`, también lo que `MateuTest` no detecta) **se apunta como hallazgo con `[MATEU]`** ([findings/](../notes/findings/README.md)):
 qué pasa, cómo reproducirlo, cómo se rodeó aquí y qué propondríamos. El rodeo en el código es el
 mínimo.
 
@@ -54,4 +54,4 @@ mínimo.
   API de Mateu** (`POST /backoffice/mateu/v3/sync/<ruta>`): permisos (403 para cada rol que no
   debe verla), estado inicial y cada acción.
 - **Una pantalla nueva se prueba además en un navegador real** con `./run up`, y el informe lo
-  dice. Lo que `MateuTest` no detecta va al backlog con `[MATEU]`.
+  dice. Lo que `MateuTest` no detecta es un hallazgo `[MATEU]`.
