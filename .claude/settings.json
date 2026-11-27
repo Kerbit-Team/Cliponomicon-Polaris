@@ -1,0 +1,50 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(./run check)",
+      "Bash(./run test *)",
+      "Bash(./run test)",
+      "Bash(./run imports *)",
+      "Bash(./run imports)",
+      "Bash(./run lint *)",
+      "Bash(./run lint)",
+      "Bash(./run docs)",
+      "Bash(./run install)",
+      "Bash(./run mr show *)",
+      "Bash(./run mr show)",
+      "Bash(./run mr comments *)",
+      "Bash(./run mr comments)",
+      "Bash(tools/check_agents_md.sh)",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git show *)",
+      "Bash(git branch --show-current)",
+      "Bash(git branch -vv)",
+      "Bash(git fetch *)",
+      "Bash(git switch *)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git mv *)"
+    ],
+    "ask": [
+      "Bash(./run mr create *)",
+      "Bash(./run mr update *)",
+      "Bash(git push *)",
+      "Bash(git branch -D *)",
+      "Bash(.venv/bin/python -m pip install *)",
+      "Bash(.venv/bin/pip install *)"
+    ],
+    "deny": [
+      "Read(./settings.env)",
+      "Read(./.env)",
+      "Read(./**/*.env)",
+      "Read(./stack.env)",
+      "Bash(git push *--force*)",
+      "Bash(git push *-f*)",
+      "Bash(git rebase *)",
+      "Bash(git stash *)",
+      "Bash(git reset --hard *)"
+    ]
+  }
+}

@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# Entry point for every project command (docs/rules/environment.md once it exists; today
+# .agents/development.md). Tests, lint and checks run in the local .venv; the stack runs in
+# Docker Compose. `./run help` lists the commands.
+set -euo pipefail
+
+cd "$(dirname "$0")"
+
+VENV=.venv
+PYTHON_BIN=${POLARIS_PYTHON:-python3.12}
+COMPOSE=(docker compose -f docker-compose.dev.yml)
+TEST_MARKERS="unit or http or db"
+
+usage() {
+  cat <<'EOF'
+uso: ./run <orden> [argumentos]
+
+  install            crea .venv con Python 3.12 e instala requirements/dev.txt
+  check              documentación, import-linter, ruff y tests rápidos: lo que pasa antes de una MR
+  test [args]        pytest; sin argumentos, -m "unit or http or db"
+  imports            lint-imports
+  lint               ruff check
+  docs               tools/check_agents_md.sh
+  up | down | logs   stack de desarrollo en Docker (api, worker, MySQL, Redis, NATS)
+  shell              una terminal en el contenedor api
+  app <args>         comando de administración dentro del contenedor api
+  migrate            alembic upgrade head dentro del contenedor api
+  revision "<msg>"   alembic revision --autogenerate dentro del contenedor api
+  mr <orden>         merge request de la rama actual: create | update | show | comments
+EOF
+}
+
+# Reinstalls when a requirements file is newer than the last install, so a pull that changes
+# dependencies needs no extra step.
+ensure_venv() {
+  local stamp=$VENV/.installed
+  if [[ ! -x $VENV/bin/python ]]; then
+    if ! command -v "$PYTHON_BIN" >/dev/null; then
+      echo "run: falta $PYTHON_BIN en el equipo; no se instala nada sin que lo pida una persona." >&2
+      exit 1
+    fi
+    "$PYTHON_BIN" -m venv "$VENV"
+  fi
+  if [[ ! -f $stamp ]] || [[ -n $(find requirements -name '*.txt' -newer "$stamp" -print -quit) ]]; then
+    "$VENV/bin/python" -m pip install --quiet --upgrade pip
+    "$VENV/bin/python" -m pip install --quiet -r requirements/dev.txt
+    touch "$stamp"
+  fi
+}
+
+# Same variables as the CI command: an in-memory SQLite database and a throwaway key.
+run_pytest() {
+  ensure_venv
+  DATABASE_URL="sqlite+pysqlite:///:memory:" SECRET_KEY=test "$VENV/bin/python" -m pytest "$@"
+}
+
+ruff_bin() {
+  if [[ -x $VENV/bin/ruff ]]; then
+    echo "$VENV/bin/ruff"
+  elif command -v ruff >/dev/null; then
+    command -v ruff
+  else
+    echo "run: ruff no está instalado (ni en .venv ni en el equipo)." >&2
+    exit 1
+  fi
+}
+
+cmd=${1:-help}
+shift || true
+
+case "$cmd" in
+  install)
+    ensure_venv
+    ;;
+  check)
+    tools/check_agents_md.sh
+    ensure_venv
+    "$VENV/bin/lint-imports"
+    "$(ruff_bin)" check app tests migrations config tools
+    run_pytest -q -m "$TEST_MARKERS"
+    echo "check: todo en verde"
+    ;;
+  test)
+    if (($# == 0)); then
+      run_pytest -q -m "$TEST_MARKERS"
+    else
+      run_pytest "$@"
+    fi
+    ;;
+  imports)
+    ensure_venv
+    "$VENV/bin/lint-imports" "$@"
+    ;;
+  lint)
+    "$(ruff_bin)" check app tests migrations config tools "$@"
+    ;;
+  docs)
+    tools/check_agents_md.sh
+    ;;
+  up)
+    "${COMPOSE[@]}" up --build "$@"
+    ;;
+  down)
+    "${COMPOSE[@]}" down "$@"
+    ;;
+  logs)
+    "${COMPOSE[@]}" logs -f "${@:-api}"
+    ;;
+  shell)
+    "${COMPOSE[@]}" exec api sh
+    ;;
+  app)
+    "${COMPOSE[@]}" exec api app "$@"
+    ;;
+  migrate)
+    "${COMPOSE[@]}" exec api alembic upgrade head
+    ;;
+  revision)
+    if (($# != 1)); then
+      echo 'run: uso ./run revision "describe change"' >&2
+      exit 1
+    fi
+    "${COMPOSE[@]}" exec api alembic revision --autogenerate -m "$1"
+    ;;
+  mr)
+    if [[ ! -f settings.env ]]; then
+      echo "run: falta settings.env con GITLAB_URL y GITLAB_TOKEN." >&2
+      exit 1
+    fi
+    # Loaded into this process only; the token is never echoed or passed on the command line.
+    set -a
+    # shellcheck disable=SC1091
+    . ./settings.env
+    set +a
+    remote=$(git remote get-url origin)
+    project=${remote#*://*/}
+    project=${project#*:}
+    POLARIS_GITLAB_PROJECT=${project%.git} \
+      POLARIS_BRANCH=$(git branch --show-current) \
+      "$PYTHON_BIN" -I tools/mr.py "$@"
+    ;;
+  help | -h | --help)
+    usage
+    ;;
+  *)
+    echo "run: orden desconocida «$cmd»" >&2
+    usage >&2
+    exit 1
+    ;;
+esac
