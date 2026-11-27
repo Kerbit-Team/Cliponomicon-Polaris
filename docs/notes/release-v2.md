@@ -11,7 +11,13 @@ fichero se vacía. Un paso nuevo que cambie algo de esto lo añade aquí en su M
 - El comando de tests es `pytest -m "unit or http or db"` (marcador `db` desde el paso 0.7), más
   `lint-imports`; `./run check` hace lo mismo.
 
-**Compose de producción** (los de este repo no se han tocado; son de devops)
+**Compose de producción** (son de devops; los de este repo se borraron el 2026-11-27, B-092)
+- Ya no hay `docker-compose.yml`, `docker-compose-reverse-proxy.yml` ni `deploy/nginx/` en el repo,
+  ni las variables `API_DOMAIN`, `LETSENCRYPT_EMAIL`, `NGINX_*` y `PROXY_NETWORK_NAME`. Lo que
+  hacían y su compose debe cubrir: Nginx delante de la API con TLS (Let's Encrypt), subidas de hasta
+  600 MB (`client_max_body_size`), el backoffice en `/backoffice/` servido por la propia API,
+  MySQL, Redis y NATS sin puertos publicados, y un volumen de vídeos compartido por `api` y los
+  workers. El último estado está en el historial de git.
 - Servicio `nats` con JetStream en disco y su volumen, y `NATS_URL` en `api` y en el worker (1.5b).
 - El rol worker: `app worker` (supervisor, 1.7a) arranca relay del outbox, orquestador y ejecutores
   de trabajos. Mientras se prueba, también existen por separado `app worker relay`,

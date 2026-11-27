@@ -167,12 +167,12 @@ Los IDs son UUID guardados como `String(36)`.
 | Fichero | Uso |
 | --- | --- |
 | `docker-compose.dev.yml` | Código montado, `--reload`, puerto de la API publicado en `0.0.0.0`. |
-| `docker-compose.yml` | Producción simple: API (con el backoffice) en `127.0.0.1`, MySQL/Redis internos. |
-| `docker-compose-reverse-proxy.yml` | Producción con Nginx (TLS, solo `API_DOMAIN`), Certbot y perfil `bootstrap`. |
+
+Los compose de producción los construye devops (B-092).
 
 Contenedores `polaris_*` (salvo `jaimito_worker`) en la red `polaris_network`; volúmenes `mysql_data` y `video_storage`.
 
-Los compose leen `stack.env` (Portainer) y `.env` si existen.
+El compose lee `stack.env` (Portainer) y `.env` si existen.
 
 ## Flujos comunes
 
@@ -189,7 +189,7 @@ flowchart LR
         DC["Discord<br/>(abre /clip)"]
     end
 
-    NGX["nginx<br/>TLS, API_DOMAIN<br/>(solo compose reverse-proxy)"]
+    NGX["proxy TLS<br/>(compose de devops)"]
 
     subgraph Stack["Docker Compose"]
         API["api<br/>FastAPI + Uvicorn :8000<br/>migraciones al arrancar<br/>backoffice Mateu en /backoffice"]

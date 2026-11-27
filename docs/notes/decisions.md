@@ -90,7 +90,7 @@ Decisiones abiertas para el cambio de arquitectura y para V2. Al cerrar una, se 
 4. ~~Módulos nuevos de V2.~~ Decidido: mapa de módulos (ver arriba).
 5. ~~Sync o async.~~ Decidido: API síncrona y mensajería asíncrona; la API async, más adelante (ver arriba).
 6. ~~Versionado de la API.~~ Decidido: corte único sin prefijo; frontend y backend se despliegan siempre juntos (ver arriba).
-7. ~~Estructura de despliegue.~~ Decidido: imagen única con roles `api` y `worker` y controles de saturación (ver arriba). Los compose de producción se mantienen como referencia y se borran al final (B-092).
+7. ~~Estructura de despliegue.~~ Decidido: imagen única con roles `api` y `worker` y controles de saturación (ver arriba). Los compose de producción los construye devops; los de este repo se borraron el 2026-11-27 (B-092).
 
 ### Eventos y mensajería
 

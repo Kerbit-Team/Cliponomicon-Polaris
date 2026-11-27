@@ -61,13 +61,15 @@ Ajustar `DATABASE_URL`, `REDIS_URL` y `VIDEO_STORAGE_PATH` en `.env`.
 
 ## Docker y compose
 
-Antes de cambiar `Dockerfile`, `docker-compose*.yml` o `deploy/nginx/`:
+Antes de cambiar `Dockerfile` o `docker-compose.dev.yml`:
 
 - **API y worker comparten el mismo volumen de vídeos y la misma configuración.**
-- **MySQL, Redis y NATS solo en la red interna** en producción; no se publican puertos de más.
+- **MySQL, Redis y NATS solo en la red interna**; no se publican puertos de más (`nats-test` solo
+  en `127.0.0.1`).
 - **`docker compose -f <fichero> config`** valida el fichero tras el cambio.
-- **Los compose de producción se conservan como referencia** hasta que devops tenga el suyo
-  (B-092); la paridad de servicios, variables y volúmenes se mantiene mientras existan.
+- **El repo solo tiene el compose de desarrollo**: los de producción los construye devops y se
+  borraron (B-092, acordado 2026-11-27). Lo que su compose necesita saber de un cambio (un
+  servicio, una variable, un volumen) va a [release-v2.md](../notes/release-v2.md).
 - **Healthchecks y orden de arranque** correctos; versiones de imágenes fijadas.
 
 ## Variables y ficheros de cada persona
