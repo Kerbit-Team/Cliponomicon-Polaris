@@ -421,4 +421,4 @@ Anteriores a V2:
 - [-] B-061 [INFRA] Unificar los compose. Fuera del alcance del backend: el compose final lo monta devops en su pipeline. El backend mantiene solo `docker-compose.dev.yml` para desarrollar.
 - [-] B-062 [AUTH] Logout. Sustituido por B-067.
 - [ ] B-063 [SEC] Revisión de seguridad completa con `docs/rules/security.md`: subidas, permisos y CORS.
-- [ ] B-092 [INFRA] Retirar los compose de producción: borrar `docker-compose.yml`, `docker-compose-reverse-proxy.yml` y `deploy/nginx/` cuando devops tenga su compose final en la pipeline. Se mantienen como referencia hasta entonces. Es la última tarea; el backend conserva solo `docker-compose.dev.yml`.
+- [x] B-092 [INFRA] Retirar los compose de producción: borrar `docker-compose.yml`, `docker-compose-reverse-proxy.yml` y `deploy/nginx/` cuando devops tenga su compose final en la pipeline. Se mantienen como referencia hasta entonces. Es la última tarea; el backend conserva solo `docker-compose.dev.yml`. Hecho 2026-11-27, antes de lo previsto por decisión del usuario: los compose los construye devops.

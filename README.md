@@ -128,31 +128,14 @@ curl http://localhost:8000/version
 
 ## Docker y Servicios
 
-`docker-compose.yml` define produccion sin reverse proxy:
+Este repositorio solo tiene el compose de desarrollo, `docker-compose.dev.yml`. Los de producción los
+construye devops (B-092):
 
-- `api`: ejecuta migraciones, seed de super admin y arranca Uvicorn.
-- `worker`: ejecuta `python -m app.workers.video_processing`.
-- `redis`: cola RQ interna, sin puerto publicado en produccion.
-- `mysql`: base de datos con volumen persistente.
-- `video_storage`: volumen persistente para videos.
-
-`docker-compose-reverse-proxy.yml` define produccion con reverse proxy en un unico fichero:
-
-- `api`: ejecuta migraciones, seed de super admin y arranca Uvicorn.
-- `worker`: ejecuta `python -m app.workers.video_processing`.
-- `redis`: cola RQ interna.
-- `mysql`: base de datos con volumen persistente.
-- `nginx`: reverse proxy publico con HTTPS para la API (y con ella el backoffice, en `/backoffice`).
-- `nginx-bootstrap`: Nginx temporal HTTP para emitir certificados iniciales.
-- `certbot`: emision y renovacion de certificados Let's Encrypt.
-
-`docker-compose.dev.yml` define desarrollo:
-
-- Monta el codigo local en `/app`.
-- Arranca Uvicorn con `--reload`.
-- Publica la API solo en `127.0.0.1`.
-- Mantiene MySQL y Redis internos a la red Docker.
-- Monta `./storage/videos`.
+- `api`: aplica las migraciones y arranca Uvicorn con `--reload`, con el código montado en `/app`.
+- `worker`: procesado de vídeo con RQ (`python -m app.workers.video_processing`).
+- `supervisor`: el rol worker (`app worker`): relay del outbox, orquestador y ejecutores de trabajos.
+- `mysql`, `redis` y `nats`: internos a la red Docker.
+- `nats-test` (profile `test`): NATS vacío para los tests de integración.
 
 Comandos utiles:
 
@@ -162,78 +145,6 @@ docker compose -f docker-compose.dev.yml logs -f worker
 docker compose -f docker-compose.dev.yml exec api sh
 docker compose -f docker-compose.dev.yml down
 ```
-
-Produccion:
-
-```bash
-docker compose up --build -d
-```
-
-Produccion con reverse proxy:
-
-```bash
-docker compose -f docker-compose-reverse-proxy.yml up --build -d
-```
-
-## Reverse Proxy HTTPS con Nginx
-
-El reverse proxy vive en `docker-compose-reverse-proxy.yml`. Ese fichero incluye todos los servicios necesarios y su configuracion de Nginx vive en `deploy/nginx/nginx.conf`.
-
-La topologia queda asi:
-
-```text
-https://api.tudominio.com              -> nginx -> api:8000
-https://api.tudominio.com/backoffice/  -> nginx -> api:8000 (backoffice Mateu)
-```
-
-Antes de levantarlo en produccion:
-
-1. Crea un registro DNS `A` para `API_DOMAIN` apuntando a la IP publica del servidor.
-2. Abre los puertos `80` y `443` en firewall/proveedor.
-3. Configura `.env` o `stack.env` con tus dominios reales:
-
-```env
-API_DOMAIN=api.tudominio.com
-LETSENCRYPT_EMAIL=admin@tudominio.com
-APP_ROOT_PATH=
-NGINX_HTTP_PORT=80
-NGINX_HTTPS_PORT=443
-NGINX_CLIENT_MAX_BODY_SIZE=600m
-```
-
-Para emitir certificados por primera vez, levanta el Nginx temporal de bootstrap. Solo sirve HTTP y la carpeta de challenges de Let's Encrypt:
-
-```bash
-docker compose -f docker-compose-reverse-proxy.yml --profile bootstrap up -d nginx-bootstrap
-```
-
-Despues emite el certificado del dominio:
-
-```bash
-docker compose -f docker-compose-reverse-proxy.yml run --rm certbot certonly \
-  --webroot \
-  -w /var/www/certbot \
-  -d api.tudominio.com \
-  --email admin@tudominio.com \
-  --agree-tos \
-  --no-eff-email
-```
-
-Para cambiar del bootstrap al proxy HTTPS real:
-
-```bash
-docker compose -f docker-compose-reverse-proxy.yml --profile bootstrap stop nginx-bootstrap
-docker compose -f docker-compose-reverse-proxy.yml up --build -d
-```
-
-Renovacion con el servicio incluido:
-
-```bash
-docker compose -f docker-compose-reverse-proxy.yml run --rm certbot renew --webroot -w /var/www/certbot
-docker compose -f docker-compose-reverse-proxy.yml exec nginx nginx -s reload
-```
-
-Con el fichero de reverse proxy, Nginx publica `80` y `443`. La API mantiene su puerto directo ligado a `127.0.0.1`; MySQL y Redis quedan internos a la red Docker.
 
 ## Variables de Entorno
 
@@ -253,11 +164,6 @@ Variables principales:
 | `LOG_LEVEL` | Nivel opcional: `DEBUG`, `INFO`, `WARNING`, `ERROR` o `CRITICAL`. |
 | `APP_HOST` | Host esperado para arranque local si se usa externamente. |
 | `APP_PORT` | Puerto local publicado por Docker para la API. |
-| `API_DOMAIN` | Dominio publico HTTPS de la API cuando se usa Nginx. |
-| `LETSENCRYPT_EMAIL` | Email para emitir certificados Let's Encrypt. |
-| `NGINX_HTTP_PORT` | Puerto HTTP publicado por Nginx en produccion. Por defecto `80`. |
-| `NGINX_HTTPS_PORT` | Puerto HTTPS publicado por Nginx en produccion. Por defecto `443`. |
-| `NGINX_CLIENT_MAX_BODY_SIZE` | Limite de subida aceptado por Nginx. |
 | `DATABASE_URL` | URL SQLAlchemy usada por app y Alembic. |
 | `MYSQL_HOST` | Host MySQL para compose/configuracion auxiliar. |
 | `MYSQL_DATABASE` | Base de datos MySQL. |
@@ -279,12 +185,6 @@ APP_ENV=local
 LOG_FORMAT=pretty
 LOG_LEVEL=
 APP_PORT=8000
-
-API_DOMAIN=api.example.com
-LETSENCRYPT_EMAIL=admin@example.com
-NGINX_HTTP_PORT=80
-NGINX_HTTPS_PORT=443
-NGINX_CLIENT_MAX_BODY_SIZE=600m
 
 MYSQL_DATABASE=polaris
 MYSQL_USER=polaris
@@ -341,10 +241,10 @@ Migraciones actuales importantes:
 ## Comando app
 
 La imagen trae el comando de consola `app` para administrar la instancia. Se ejecuta dentro del
-contenedor `api` (con `docker-compose.yml`; en desarrollo, añadir `-f docker-compose.dev.yml`):
+contenedor `api`:
 
 ```bash
-docker compose exec api app --help
+docker compose -f docker-compose.dev.yml exec api app --help
 ```
 
 Fuera de Docker es lo mismo con `python -m app ...` desde la raíz del repositorio.
@@ -367,7 +267,7 @@ Imprime 32 bytes aleatorios en base64 (apto para URL). No guarda nada ni necesit
 así que sirve antes de configurar la instancia:
 
 ```bash
-docker compose run --rm --no-deps api app generate-key
+docker compose -f docker-compose.dev.yml run --rm --no-deps api app generate-key
 ```
 
 Copiar el valor en `SECRET_KEY` del `.env`. Cambiar `SECRET_KEY` invalida todos los tokens emitidos.
@@ -378,7 +278,7 @@ Ejecutarlo otra vez para `ENCRYPTION_KEY`: deben ser llaves distintas.
 Ya no hay super admin automático por variables de entorno: se crea a mano al poner en marcha la instancia.
 
 ```bash
-docker compose exec api app create-superuser
+docker compose -f docker-compose.dev.yml exec api app create-superuser
 ```
 
 - Pide el usuario y la contraseña dos veces, sin mostrarla. No guarda nada en ficheros.
@@ -387,7 +287,7 @@ docker compose exec api app create-superuser
 - Para scripts: `--username` y `--password-stdin`, que lee la contraseña de la primera línea de la entrada estándar:
 
 ```bash
-printf '%s\n' "$PASSWORD" | docker compose exec -T api app create-superuser --username admin --password-stdin
+printf '%s\n' "$PASSWORD" | docker compose -f docker-compose.dev.yml exec -T api app create-superuser --username admin --password-stdin
 ```
 
 Si no hay ningún `super_admin`, la API arranca igualmente y en cada arranque escribe en los logs un aviso
@@ -398,7 +298,7 @@ con la orden que hay que ejecutar.
 Para recuperar el acceso, por ejemplo si se olvida la contraseña del `super_admin`:
 
 ```bash
-docker compose exec api app reset-password admin
+docker compose -f docker-compose.dev.yml exec api app reset-password admin
 ```
 
 - Pide la contraseña nueva dos veces, sin mostrarla. Mismos límites que arriba.
@@ -419,7 +319,7 @@ se pueden borrar del `.env` (si siguen, se ignoran).
 
 El backoffice lo sirve la propia API, hecho con [Mateu](https://github.com/miguelperezcolom/mateu):
 
-- URL: `http://localhost:8000/backoffice/` (en producción, `https://<API_DOMAIN>/backoffice/`).
+- URL: `http://localhost:8000/backoffice/` (en producción, `/backoffice/` bajo el dominio de la API).
 - Entran solo `admin` y `super_admin`, con su usuario y contraseña locales. El primero se crea con `app create-superuser`.
 - La sesión dura 15 minutos (lo que dura el token de acceso); después pide entrar otra vez. Salir: `/backoffice/logout`.
 - Pantallas:

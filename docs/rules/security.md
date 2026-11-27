@@ -8,8 +8,8 @@ ficheros, CORS, cabeceras, logs o configuración con secretos. Sale de la antigu
 
 `app/modules/accounts/` (sobre todo `domain/user.py`), `app/shared/domain/actor.py` y
 `app/shared/wiring.py` (identidad con `Actor`), `app/modules/videos/domain/video.py`,
-`app/shared/infrastructure/logging.py`, `config/settings.py`, `.env.example`, los compose y
-`deploy/nginx/`.
+`app/shared/infrastructure/logging.py`, `config/settings.py`, `.env.example` y el compose de
+desarrollo.
 
 ## Autorización
 
