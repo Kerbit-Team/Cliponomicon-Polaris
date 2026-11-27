@@ -2,7 +2,7 @@
 
 Se lee antes de escribir Python, una migración o un ajuste. La raíz enuncia las reglas; aquí están
 su detalle y su motivo. Sale de las antiguas personas `backend` y `architect`. El modelo completo
-de capas y flujos está en [architecture.md](../../.agents/architecture.md).
+de capas está en [architecture.md](../notes/architecture.md); lo de cada módulo, en su `AGENTS.md`.
 
 ## Dónde va un fichero
 

@@ -14,7 +14,7 @@ Lista única de mejoras, deudas y bugs conocidos del backend. Sustituye al antig
   los sustituidos por V2, `[-] … Sustituido por B-NNN`.
 - Las ideas nuevas se añaden al final de su prioridad con el siguiente id libre.
 
-Siguiente id libre: **B-133**
+Siguiente id libre: **B-134**
 
 Requisitos de V2 sin trabajo de backend o sin definir, que no se apuntan aquí: RF-01 (SSO, ya hecho),
 RF-07 (server meshing, de momento solo una idea), RF-10 (página del clip, solo frontend), RNF-05 (OmniPOV, sin definir),
@@ -96,9 +96,9 @@ el proyecto también sirve para aprender y enseñar arquitectura):
   - Cada módulo expone `public.py`; desde fuera solo se importa eso. La comunicación asíncrona va por eventos.
   - `Actor` común en `shared` y dependencia única `get_current_actor`, implementada por `auth` detrás de un puerto.
   - Fusionar `auth` y `users` en `accounts` (elimina el ciclo `auth ↔ users`), y mover el storage y el transcoder de `shared` al nuevo módulo `media`.
-  - Reorganizar según el mapa de módulos de V2 (`architecture.md` › Ya decididas › (4)): sacar `media`, `catalog` e `interactions` de `videos`, y crear los módulos nuevos a medida que se aborde cada requisito.
+  - Reorganizar según el mapa de módulos de V2 (`docs/notes/decisions.md` › Ya decididas › (4)): sacar `media`, `catalog` e `interactions` de `videos`, y crear los módulos nuevos a medida que se aborde cada requisito.
   - Propiedad estricta de tablas: sin joins ni SQL entre tablas de módulos distintos; los datos ajenos se piden a `public.py` o se replican con eventos.
-  - Detalle en `.agents/architecture.md` › Cosas a decidir › Ya decididas.
+  - Detalle en `docs/notes/decisions.md` › Ya decididas.
   - ✅ Linter activado el 2026-11-24 (paso 0.2):
     - 9 normas y 72 excepciones en `.importlinter`;
     - se añadieron los `__init__.py` que faltaban en `app/`;
@@ -132,7 +132,7 @@ el proyecto también sirve para aprender y enseñar arquitectura):
     4. Documentar `lint-imports` y cómo funcionan las excepciones en `AGENTS.md` y `.agents/development.md`.
     5. Verificar: `lint-imports` pasa; un import prohibido nuevo hace que falle (probarlo y deshacerlo); los tests siguen en verde. No se cambia código de la aplicación.
   - Hacerlas cumplir con **import-linter**. El contrato vive en el repo y se ejecuta en local con `lint-imports`; devops lo integra en Jenkins.
-  - Documentarlas en `.agents/architecture.md`.
+  - Documentarlas en `docs/notes/architecture.md`.
   - Revisar las dependencias cruzadas actuales: `admin` usa la infraestructura de `videos` y `users`, y `videos` usa `steam/wiring`.
 - [ ] B-087 [INFRA] Bus de eventos con outbox transaccional:
   - Hecho 1.5a (2026-11-26): eventos y sobre CloudEvents en `shared`, unidad de trabajo que escribe el outbox, tablas `outbox` y `processed_messages`, eventos `videos.clip.created` y `videos.clip.deleted`. Hecho 1.5b (2026-11-26): NATS JetStream en el compose de desarrollo, puerto `EventBus`, adaptador y doble. Hecho 1.5c (2026-11-26): relay con candado, aviso tras el commit, revisión periódica, purga y sección «Mensajería». Falta: consumidores reales (auditoría, `worker_events`, notificaciones; 1.6 y 1.8) y las órdenes de trabajo por el outbox (1.8).
@@ -150,14 +150,14 @@ el proyecto también sirve para aprender y enseñar arquitectura):
   - Migraciones portables y revisión de colaciones, emoji y JSON.
   - Tests de integración en los tres motores; devops lo integra en Jenkins.
   - Mudanza entre motores mediante la exportación neutra de B-081.
-  - Detalle en `architecture.md` › Ya decididas › Motores de base de datos soportados.
+  - Detalle en `docs/notes/decisions.md` › Ya decididas › Motores de base de datos soportados.
 - [x] B-093 [ARQ] Orquestador central de flujos (cerebro).
   - Hecho 1.6a (2026-11-26): módulo `orchestration`, motor de flujos, reintentos, muertos y proceso con candado. Hecho 1.6b: ejecutor de trabajos y flujo piloto de borrado de ficheros. Hecho 1.6c: scheduler. Hecho 1.6d (2026-11-27): pantallas de flujos, muertos y tareas programadas. El procesado de vídeo en flujos es el 1.8.
   - Coordina todos los flujos entre módulos: escucha eventos y envía órdenes o trabajos.
   - Flujos definidos en código; estado de cada flujo en MySQL.
   - Corre en el rol `worker`, con una sola instancia activa (candado).
   - Vista de control en el backoffice: outbox, streams, trabajos muertos y flujos en curso.
-  - Depende de B-087 (outbox y bus). Detalle en `architecture.md` › Ya decididas › Orquestación central.
+  - Depende de B-087 (outbox y bus). Detalle en `docs/notes/decisions.md` › Ya decididas › Orquestación central.
   - Sustituye a `worker_events`: la actividad del backoffice sale de los flujos y de los eventos `worker.*`. Borrar la tabla cuando la vista nueva funcione (decisión 15).
 - [ ] B-088 [WORKER] Supervisor de workers con autoescalado:
   - Hecho 1.7a (2026-11-27): `app worker`, cuadrilla de procesos, sustitución de hijos muertos y apagado ordenado. Hecho 1.7b (2026-11-27): escalado por cola y memoria, `max_ack_pending` y eventos `worker.*`. Falta la visibilidad (1.7c).
@@ -165,8 +165,8 @@ el proyecto también sirve para aprender y enseñar arquitectura):
   - Límites mínimo y máximo, umbrales y CPU, configurables (B-064).
   - Plug and play: sin intervención de devops en la máquina del owner.
   - Puede alojar el scheduler de B-066.
-  - Controles contra la saturación acordados: tope automático según núcleos (ajustable), `max_ack_pending`, `nice` y límite de hilos de FFmpeg. Detalle en `architecture.md` › Ya decididas › (7).
-  - Reglas de escalado, modelo de procesos y apagado ordenado: `architecture.md` › decisión 20.
+  - Controles contra la saturación acordados: tope automático según núcleos (ajustable), `max_ack_pending`, `nice` y límite de hilos de FFmpeg. Detalle en `docs/notes/decisions.md` › Ya decididas › (7).
+  - Reglas de escalado, modelo de procesos y apagado ordenado: `docs/notes/decisions.md` › decisión 20.
   - Escalado acordado: procesos de procesamiento dentro del contenedor del worker, sin socket de Docker. Detrás de un puerto `WorkerScaler`, por si en el futuro se añade otro mecanismo.
 - [ ] B-090 [BACKOFFICE] Backoffice metadata-driven:
   - Sustituir el router `admin` y el backoffice actual por una SPA genérica que pinta vistas, formularios y acciones a partir de metadatos que expone el backend, al estilo de Mateu.
@@ -343,6 +343,7 @@ Anteriores a V2:
 - [ ] B-130 [DOCS] Organizar la documentación de agentes como el frontend: plan `docs/plans/2026-11-27-agentes-como-sirius.md`.
 - [ ] B-131 [TESTS] Tests dentro de Docker: una etapa o imagen de desarrollo con pytest, para que `./run check` ejecute lo mismo en cualquier equipo y en la CI. Hoy usa el `.venv` local.
 - [ ] B-132 [INFRA] Fijar ruff en `requirements/dev.txt` (hoy `./run` usa el ruff del equipo, 0.14.4, si no está en `.venv`) y, si se quiere, su configuración en el repo. Es una dependencia nueva: se acuerda antes.
+- [ ] B-133 [DOCS][HALLAZGO] Los flujos 1 (servicios) y 2 (dependencias entre módulos) de `docs/notes/architecture.md` describen la fase 0: no salen NATS, el rol worker (`app worker`), `orchestration` ni `settings`, y el grafo de imports no es el actual. Regenerar el 2 a partir de los imports y actualizar el 1. Encontrado en la fase C de `docs/plans/2026-11-27-agentes-como-sirius.md`.
 
 ## Prioridad baja
 
@@ -386,7 +387,7 @@ V2, las más pesadas o con más decisiones abiertas:
   - Composición persistida: clips, posición en el canvas, y tiempo y audio de cada uno.
   - El worker genera el vídeo sin audio y guarda las pistas de audio por separado.
   - Visionado parcial: un error por cada elemento sin permiso.
-  - Pendiente de debatir: si componer exige aprobación de los otros propietarios. Hay una propuesta de partida en `architecture.md` › punto 41.
+  - Pendiente de debatir: si componer exige aprobación de los otros propietarios. Hay una propuesta de partida en `docs/notes/decisions.md` › punto 41.
 - [ ] B-084 [API][V2.1 RNF-04] Modo demo (aplazado a V2.1): flag de instancia que limita funcionalidades. La lista de funcionalidades y RNF-04.1/04.2 están sin definir.
 - [ ] B-091 [API] API asíncrona: pasar rutas, repositorios y sesión a `async` (SQLAlchemy async y un driver de MySQL asíncrono), con tests adaptados. Solo cuando haya un motivo medible (concurrencia, latencia en ficheros o llamadas externas). Hasta entonces la API es síncrona y solo la mensajería es asíncrona.
 - [ ] B-085 [AUTH] SSO genérico: descubrimiento OIDC por `.well-known/openid-configuration` y claim de grupos configurable. Hoy los endpoints por defecto usan rutas de Keycloak. Propuesta técnica, no viene del documento de V2.
