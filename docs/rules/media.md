@@ -3,7 +3,7 @@
 Se lee antes de tocar el módulo `app/modules/media/`, el worker (`app worker`, `app/workers/`),
 FFmpeg/ffprobe, el almacenamiento o la entrega de ficheros (`/stream`, `/clip`, `/download`,
 `/thumbnail`). Sale de la antigua persona `media-worker`. El flujo completo está en
-[architecture.md](../../.agents/architecture.md) y el catálogo de órdenes y trabajos en
+[media/AGENTS.md](../../app/modules/media/AGENTS.md) y el catálogo de órdenes y trabajos en
 [events.md](../notes/events.md).
 
 ## Lo que se mira primero

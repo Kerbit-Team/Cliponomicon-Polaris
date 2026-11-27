@@ -1,13 +1,13 @@
 # Organizar la documentación de agentes como el frontend
 
-**Estado:** Fase B HECHA 2026-11-27
+**Estado:** Fase C HECHA 2026-11-27
 **Backlog:** B-130 · **Requisitos:** — · **Conduce:** SrSpooderman
 
 | Fase | Se ocupa de | Necesita | Estado |
 |---|---|---|---|
 | A | Herramientas: `./run`, comprobación de docs, `./run mr`, permisos compartidos, plantilla de planes y este plan | — | `HECHA (2026-11-27)` |
 | B | `AGENTS.md` raíz corto con *Antes de…* y `docs/rules/`; personas repartidas; `/grill-me` | A | `HECHA (2026-11-27)` |
-| C | Partir `.agents/architecture.md`: lo común a `docs/notes/architecture.md`, cada módulo a su `app/modules/<m>/AGENTS.md` | B | `PENDIENTE` |
+| C | Partir `.agents/architecture.md`: lo común a `docs/notes/architecture.md`, cada módulo a su `app/modules/<m>/AGENTS.md` | B | `HECHA (2026-11-27)` |
 | D | Repartir `session-notes.md`, mover el backlog, crear `docs/notes/findings/`, pasar la memoria del agente al repo y borrar `.agents/` | C | `PENDIENTE` |
 
 ## El encargo
@@ -49,6 +49,16 @@ script que lo comprueba.
   un contrato HTTP, una migración o más ficheros de los que nombró.
 - **¿Dónde van las personas de área?** Una regla por área: `security.md`, `media.md` y
   `backoffice.md` en `docs/rules/`; lo de `devops`, en `environment.md`.
+
+### Respondido al abrir la fase C
+
+- **¿Dónde van las 45 decisiones de V2?** Enteras en `docs/notes/decisions.md`, con su número:
+  el código las cita 64 veces por número.
+- **¿Los diagramas de los flujos?** Con su módulo.
+- **¿El plan de fases hacia V2?** Ya en la fase C, a `docs/plans/2026-11-24-fases-v2.md` con su
+  estado y su tablero; `.agents/architecture.md` se borra en esta fase.
+- **¿El flujo 12 (login del backoffice viejo de React)?** Se quita: describe código que ya no
+  existe, y el login de Mateu está en `docs/notes/backoffice.md`.
 
 ## Contra qué corre
 
@@ -92,13 +102,18 @@ script que lo comprueba.
 
 ## Fase C: notas por módulo
 
-- [ ] Un `AGENTS.md` por módulo de `app/modules/` con lo decidido, sus invariantes, lo que falta
-      y de qué depende; 150 líneas como máximo.
-- [ ] `docs/notes/architecture.md` con lo común: capas, flujos, modelo de datos, configuración.
+- [x] Un `AGENTS.md` por módulo de `app/modules/` (los nueve), más `app/shared/`,
+      `app/shared/infrastructure/messaging/` y `app/shared/infrastructure/workers/`; el más
+      largo, `media`, con 141 líneas.
+- [x] `docs/notes/architecture.md` con lo común: estructura, capas, comando `app`, modelo de
+      datos, logging, despliegue y los flujos 1 a 3.
+- [x] `docs/notes/decisions.md` y `docs/plans/2026-11-24-fases-v2.md`.
+- [x] Referencias a `.agents/architecture.md` actualizadas en `AGENTS.md`, `docs/` y el backlog;
+      `.agents/architecture.md` borrado.
 
 ## Fase D: estado y limpieza
 
-- [ ] Estado de la fase 1 del backend → su plan en `docs/plans/`.
+- [ ] Historial de la fase 1 de `session-notes.md` → `docs/plans/2026-11-24-fases-v2.md`.
 - [ ] Trampas de `session-notes.md` → `docs/rules/mistakes.md`; el resto, a las notas.
 - [ ] `.agents/backlog.md` → `docs/notes/backlog.md`; `docs/notes/findings/` con su README.
 - [ ] Memoria privada del agente sobre el proyecto → `docs/rules/`.
@@ -132,6 +147,12 @@ Ninguna.
 esa regla. Se actualizan las rutas de `events.md` en dos docstrings de `app/` (solo texto).
 La sección «Sin Docker» de `environment.md` añade `python -m app worker` (supervisor) junto al
 procesado con RQ (`python -m app.workers.video_processing`), que `development.md` no nombraba.
+
+**Fase C.** Los flujos 1 y 2 están desfasados desde la fase 1; se movieron tal cual y queda el
+hallazgo B-133. B-019 estaba sustituido por B-082: `accounts` cita B-082. Los diagramas
+pierden su número («6. Subida de vídeo» pasa a «Diagrama: subida de vídeo»). El `AGENTS.md` raíz
+gana la fila «trabajar en un módulo» y el aviso de que esas notas cargan tarde, como en el
+frontend.
 
 ## Al terminar
 

@@ -2,7 +2,7 @@
 
 El diseño del backoffice (pantallas, vistas, navegación y contrato de metadatos) se piensa aparte de la lógica del backend.
 
-- `architecture.md` decide **qué datos y qué acciones** expone el backend para operar y configurar el sistema.
+- [decisions.md](decisions.md) decide **qué datos y qué acciones** expone el backend para operar y configurar el sistema.
 - Este documento decide **cómo se presentan** en el backoffice.
 
 Estado: **base hecha (paso 1.2, 2026-11-25)**. Hay login, identidad, menú y una primera vista («Estado de la instancia»).
@@ -52,7 +52,7 @@ sequenceDiagram
   `build_section_views` crea dos vistas con `type()`: el formulario (`settings/<key>`, botones «Guardar» e «Historial») y el
   historial (`settings/<key>/history`, solo lectura, botones «Restaurar» y «Volver»). `shell.py` (`build_shell`) añade una
   entrada por sección en el grupo de menú «Configuración». Solo `super_admin`. La identidad lleva el claim `sub` (id del
-  usuario) para apuntar el autor de cada cambio. Detalle en `architecture.md` › Configuración persistida.
+  usuario) para apuntar el autor de cada cambio. Detalle en [settings](../../app/modules/settings/AGENTS.md).
 - **Usuarios** (paso 1.3c-1, `accounts/entrypoints/backoffice.py`, ruta `users`): listado de Mateu con capacidades
   (`Listing` + `Searchable`, `Filterable`, `Navigable`, `Editable`, `Creatable`, `Deletable`). Lo ven `admin` y `super_admin`;
   cada uno solo ve su cuenta y las de rango inferior.
@@ -104,12 +104,12 @@ sequenceDiagram
   - Así un admin puede usar y comprobar todo sin depender del diseño del frontend.
   - Esas pantallas comunes son funcionales, no de diseño cuidado.
 - ~~Primero, una prueba de concepto~~: hecha en el 1.2; Mateu funciona servido por la propia API (ver «Cómo está hecho»).
-- El backoffice es la fuente para editar la configuración interna (ver `architecture.md` › Configuración orientada al
+- El backoffice es la fuente para editar la configuración interna (ver [decisions.md](decisions.md) › Configuración orientada al
   backoffice).
 
 ## Fases
 
-Encajan en el plan general (`architecture.md` › Plan de fases hacia V2).
+Encajan en el plan general ([plan de fases](../plans/2026-11-24-fases-v2.md)).
 
 1. **Fase 0:** nada de Mateu. El diseño de este documento puede avanzar en paralelo, sin código.
 2. **Inicio de la fase 1 (paso 1.2):** ✅ prueba de concepto y base: login, identidad, menú, convención por módulo y la vista «Estado de la instancia».
@@ -127,8 +127,8 @@ Encajan en el plan general (`architecture.md` › Plan de fases hacia V2).
    - permisos por rol con `@eyes_only`, con la identidad que pone el middleware;
    - versionado: el de Mateu (compatible dentro de la versión mayor); `mateu-ui` y el jar van fijados a la misma versión.
    Queda: cómo se migra cada pantalla del backoffice actual y qué pasa con los elementos del backlog que dependen de `/admin` (al llegar al 1.10).
-2. **Vista de control de operación.** Cómo se presentan los datos y acciones de la decisión 23 de `architecture.md`: flujos en curso, muertos, estado de colas y tareas programadas.
+2. **Vista de control de operación.** Cómo se presentan los datos y acciones de la decisión 23 de [decisions.md](decisions.md): flujos en curso, muertos, estado de colas y tareas programadas.
 3. **Pantallas de funciones comunes.** Reproductor de vídeo, carrusel, listados de clips y perfil de clipeador, en versión funcional para admins. En Mateu pueden necesitar componentes propios (p. ej. el reproductor).
 4. **Edición de la configuración.** Cómo se presentan y validan los parámetros configurables. Incluye un editor sencillo de programaciones ("cada día a las…", "cada N horas") que genere cron sin escribirlo a mano (decisión 21).
 
-Cuando en `architecture.md` aparezca una cuestión de pantallas o de presentación, se apunta aquí.
+Cuando en [decisions.md](decisions.md) aparezca una cuestión de pantallas o de presentación, se apunta aquí.
