@@ -62,6 +62,7 @@ coverage.xml
 .env
 .env.*
 stack.env
+settings.env
 *.pem
 *.key
 *.crt
@@ -78,6 +79,9 @@ storage/videos/*
 tmp/
 temp/
 
-# Agent documentation
-.agents
-AGENTS.md
+# Agent documentation and tooling
+docs/
+**/AGENTS.md
+.claude/
+tools/
+run

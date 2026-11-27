@@ -55,5 +55,6 @@ ficheros, CORS, cabeceras, logs o configuración con secretos. Sale de la antigu
 ## Cómo se informa
 
 Un hallazgo de seguridad se da con su gravedad (alta, media, baja), `fichero:línea`, el escenario
-de explotación o fallo y la corrección propuesta. Si está fuera de la tarea, va al backlog con
-`[SEC]`; si es grave, se dice enseguida aunque no sea de la tarea.
+de explotación o fallo y la corrección propuesta. Si está fuera de la tarea, es un hallazgo de
+tipo `seguridad` en [findings/](../notes/findings/README.md); si es grave, se dice enseguida
+aunque no sea de la tarea.

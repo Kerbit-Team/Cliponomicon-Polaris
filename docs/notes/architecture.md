@@ -7,7 +7,7 @@ módulos. Lo propio de cada módulo, con sus flujos en Mermaid, está en su `AGE
 (`app/modules/<módulo>/AGENTS.md`, y los de `app/shared/`). Las decisiones de V2 están en
 [decisions.md](decisions.md); el plan de fases, en
 [docs/plans/2026-11-24-fases-v2.md](../plans/2026-11-24-fases-v2.md); lo que falta, en el
-[backlog](../../.agents/backlog.md).
+[backlog](backlog.md).
 
 - `api` y `worker` usan la misma imagen (`Dockerfile`, Python 3.12 slim + FFmpeg) y deben montar
   el **mismo volumen** de vídeos (`VIDEO_STORAGE_PATH`, por defecto `/app/storage/videos`).

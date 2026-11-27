@@ -1,6 +1,8 @@
 # Backlog
 
-Lista única de mejoras, deudas y bugs conocidos del backend. Sustituye al antiguo `TODO.md`.
+La cola priorizada de trabajo del backend: mejoras, deudas, bugs y requisitos de V2. Sustituye al
+antiguo `TODO.md`. Lo que una sesión encuentra mal fuera de su tarea no entra aquí directamente: va
+a [findings/](findings/README.md), y el usuario decide si pasa a la cola.
 
 ## Reglas
 
@@ -9,7 +11,9 @@ Lista única de mejoras, deudas y bugs conocidos del backend. Sustituye al antig
   - Áreas: `API`, `AUTH`, `WORKER`, `BACKOFFICE`, `LOGGING`, `INFRA`, `SEC`, `TESTS`, `DOCS`.
   - Los elementos de Cliponomicon V2 llevan además `[V2 RF-NN]` o `[V2 RNF-NN]`, con el id del documento de requisitos de V2.
     Este repositorio solo cubre el backend; aquí se apunta únicamente la parte de backend de cada requisito.
-- Los elementos se planifican con el usuario antes de trabajarlos; los planes no se guardan en ficheros.
+- Los elementos se planifican con el usuario antes de trabajarlos ([questions.md](../rules/questions.md)); el trabajo que no
+  cabe en una sesión lleva su plan en [docs/plans/](../plans/), que cita el `B-NNN`.
+- Las mejoras de Mateu Python llevan `[MATEU]` ([backoffice.md](../rules/backoffice.md)).
 - Al terminarlo se marca `[x]` y se deja aquí hasta la siguiente limpieza. Los descartados se marcan `[-]` con el motivo;
   los sustituidos por V2, `[-] … Sustituido por B-NNN`.
 - Las ideas nuevas se añaden al final de su prioridad con el siguiente id libre.
@@ -129,7 +133,7 @@ el proyecto también sirve para aprender y enseñar arquitectura):
        - `app/workers` como consumidor externo, que solo puede usar `public.py`.
        Comprobar antes la sintaxis exacta en la documentación de import-linter.
     3. Recoger lo que hoy incumple como excepciones con comentario `# B-086`: ciclo `auth ↔ users`, `admin` y el worker usando la infraestructura de otros módulos, `shared → videos` y `videos → steam/wiring`.
-    4. Documentar `lint-imports` y cómo funcionan las excepciones en `AGENTS.md` y `.agents/development.md`.
+    4. Documentar `lint-imports` y cómo funcionan las excepciones en `AGENTS.md` y `docs/rules/code.md`.
     5. Verificar: `lint-imports` pasa; un import prohibido nuevo hace que falle (probarlo y deshacerlo); los tests siguen en verde. No se cambia código de la aplicación.
   - Hacerlas cumplir con **import-linter**. El contrato vive en el repo y se ejecuta en local con `lint-imports`; devops lo integra en Jenkins.
   - Documentarlas en `docs/notes/architecture.md`.
@@ -340,10 +344,10 @@ Anteriores a V2:
   - bajar de rol revoca las sesiones.
 - [ ] B-039 [INFRA] Versiones de dependencias fijadas: en `requirements/*.txt` (o lockfile) y revisar si `httpx2` sobra en `dev.txt`.
 - [ ] B-040 [INFRA] Entrega de vídeo por Nginx: usar `X-Accel-Redirect` en vez de `FileResponse` desde Uvicorn en producción. Debe respetar las ACL (B-068) y los enlaces temporales (B-069).
-- [ ] B-130 [DOCS] Organizar la documentación de agentes como el frontend: plan `docs/plans/2026-11-27-agentes-como-sirius.md`.
+- [x] B-130 [DOCS] Organizar la documentación de agentes como el frontend: plan `docs/plans/archive/2026-11-27-agentes-como-sirius.md` (2026-11-27).
 - [ ] B-131 [TESTS] Tests dentro de Docker: una etapa o imagen de desarrollo con pytest, para que `./run check` ejecute lo mismo en cualquier equipo y en la CI. Hoy usa el `.venv` local.
 - [ ] B-132 [INFRA] Fijar ruff en `requirements/dev.txt` (hoy `./run` usa el ruff del equipo, 0.14.4, si no está en `.venv`) y, si se quiere, su configuración en el repo. Es una dependencia nueva: se acuerda antes.
-- [ ] B-133 [DOCS][HALLAZGO] Los flujos 1 (servicios) y 2 (dependencias entre módulos) de `docs/notes/architecture.md` describen la fase 0: no salen NATS, el rol worker (`app worker`), `orchestration` ni `settings`, y el grafo de imports no es el actual. Regenerar el 2 a partir de los imports y actualizar el 1. Encontrado en la fase C de `docs/plans/2026-11-27-agentes-como-sirius.md`.
+- [ ] B-133 [DOCS][HALLAZGO] Los flujos 1 (servicios) y 2 (dependencias entre módulos) de `docs/notes/architecture.md` describen la fase 0: no salen NATS, el rol worker (`app worker`), `orchestration` ni `settings`, y el grafo de imports no es el actual. Regenerar el 2 a partir de los imports y actualizar el 1. Encontrado en la fase C de `docs/plans/archive/2026-11-27-agentes-como-sirius.md`.
 
 ## Prioridad baja
 

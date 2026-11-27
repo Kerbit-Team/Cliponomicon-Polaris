@@ -27,7 +27,7 @@ guardan su estado en el cuerpo de su MR.
   o el despliegue) o una decisión de producto. La fase dice qué falta y qué se puede adelantar
   contra un fake mientras tanto.
 - **La cabecera nombra su elemento del backlog** (`B-NNN`). El orden entre planes vive en
-  [backlog.md](../../.agents/backlog.md); el plan no guarda una segunda lista de prioridades.
+  [backlog.md](../notes/backlog.md); el plan no guarda una segunda lista de prioridades.
 
 ## Cómo se trabaja
 

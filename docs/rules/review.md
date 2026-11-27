@@ -25,7 +25,7 @@ git diff origin/develop...HEAD
   `docs/notes/events.md` y el `AGENTS.md` del módulo (*Checklist al cambiar* de la raíz).
 - **Privacidad del diff**: sin secretos, IPs, hostnames, dominios privados ni rutas personales.
 - **Alcance**: nada fuera de la tarea. Lo que sobra sale de la rama; lo que está mal fuera de
-  ella, al backlog.
+  ella, a [findings/](../notes/findings/README.md).
 
 **Cada hallazgo tiene un escenario concreto de fallo**, no una sospecha. Lo que se puede arreglar
 dentro de la tarea se arregla en la rama, en un commit nuevo; lo que no, se pregunta. El resultado
@@ -55,7 +55,7 @@ Puede pedírsela a un agente en una sesión aparte. Entonces **quien conduce es 
   una sugerencia.
 - **Quien revisa decide qué se pide** y lo escribe en GitLab, sobre la línea a la que se refiere.
   La sesión que trabaja la rama lo lee con `./run mr comments`.
-- **Algo mal que ya estaba en `develop`** no es de esa MR: va al backlog como hallazgo.
+- **Algo mal que ya estaba en `develop`** no es de esa MR: va a [findings/](../notes/findings/README.md).
 - **No se da por bueno lo que no se vio**: un endpoint sin datos o un servicio que no estaba se
   dice tal cual.
 
