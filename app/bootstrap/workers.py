@@ -53,11 +53,33 @@ class SupervisorSettings(SettingsSection):
         title="Prioridad de los procesos (nice)",
         description="Más alto: menos prioridad.",
     )
+    heartbeat_seconds: int = Field(
+        10,
+        ge=2,
+        le=300,
+        title="Latido del supervisor (segundos)",
+        description="Cada cuánto anota su estado en la lista «Workers» de «Estado».",
+    )
+    down_after_seconds: int = Field(
+        30,
+        ge=5,
+        le=3600,
+        title="Sin latido para darlo por caído (segundos)",
+        description="Debe ser mayor que el latido.",
+    )
+    node_retention_hours: int = Field(
+        24,
+        ge=1,
+        le=720,
+        title="Horas que se guardan los workers parados o caídos",
+    )
 
     @model_validator(mode="after")
     def _max_not_below_min(self):
         if self.max_processes and self.max_processes < self.min_processes:
             raise ValueError("El máximo de procesos no puede ser menor que el mínimo")
+        if self.down_after_seconds <= self.heartbeat_seconds:
+            raise ValueError("El tiempo para dar un worker por caído debe ser mayor que su latido")
         return self
 
 
@@ -71,7 +93,13 @@ def supervisor_config() -> SupervisorConfig:
         cooldown_seconds=current.cooldown_seconds,
         shutdown_grace_seconds=current.shutdown_grace_minutes * 60,
         nice=current.nice,
+        heartbeat_seconds=current.heartbeat_seconds,
+        node_retention_seconds=current.node_retention_hours * 3600,
     )
+
+
+def node_down_after_seconds() -> int:
+    return read_settings(SupervisorSettings).down_after_seconds
 
 
 def max_jobs_in_flight() -> int:
@@ -153,8 +181,25 @@ def worker_event_announcer(session_factory):
     return announce
 
 
+def worker_node_heartbeat(session_factory):
+    """Notes each heartbeat in ``worker_nodes`` and forgets old nodes, on its own transaction."""
+    from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
+    from app.shared.infrastructure.workers.nodes import SqlAlchemyWorkerNodes
+
+    def beat(note, forget_before) -> None:
+        with session_factory() as session:
+            nodes = SqlAlchemyWorkerNodes(session)
+            nodes.save(note)
+            nodes.forget_before(forget_before)
+            SqlAlchemyUnitOfWork(session).commit()
+
+    return beat
+
+
 def build_supervisor():
     """The real supervisor: relay and orchestrator as threads on one bus, job runners as processes."""
+    import socket
+
     from app.bootstrap.messaging import relay_config
     from app.modules.orchestration.wiring import orchestrator_service
     from app.shared.domain.messaging import JOBS_STREAM
@@ -182,6 +227,8 @@ def build_supervisor():
         resources=ContainerResources(),
         announce=worker_event_announcer(SessionLocal),
         node=node_name(),
+        hostname=socket.gethostname(),
+        heartbeat=worker_node_heartbeat(SessionLocal),
     )
     return supervisor, bus
 

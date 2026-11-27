@@ -17,7 +17,9 @@ fichero se vacía. Un paso nuevo que cambie algo de esto lo añade aquí en su M
   de trabajos. Mientras se prueba, también existen por separado `app worker relay`,
   `app worker orchestrator` y `app worker jobs` (1.5c, 1.6a, 1.6b).
 - `stop_grace_period` del contenedor del supervisor mayor que su «Espera del apagado» (5 min por
-  defecto).
+  defecto). En el compose de desarrollo, un solo servicio `supervisor` con 6 min sustituye a `relay`,
+  `orchestrator` y `jobs` (1.7c).
+- Migración `worker_nodes` (1.7c): los supervisores anotan en ella su latido cada 10 s.
 - Ya no hay siembra del super admin en el arranque: sobran `SUPER_ADMIN_USERNAME` y
   `SUPER_ADMIN_PASSWORD`; el primero se crea con `app create-superuser` (1.1).
 - El backoffice viejo ya no existe: sobran su servicio, el bloque de `BACKOFFICE_DOMAIN` en Nginx

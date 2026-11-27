@@ -484,7 +484,7 @@ Ajustes disponibles:
 | Interacciones | Máximo de reacciones por usuario (1–20) | 2 | `MAX_VIDEO_REACTIONS_PER_USER` |
 | Aviso en Discord | Activado; webhook 🔒; URL pública de los clips | no; vacío; vacío | `DISCORD_WEBHOOK_ENABLED`, `DISCORD_WEBHOOK_URL`, `PUBLIC_CLIP_BASE_URL` |
 | Mensajería | Revisión del outbox, segundos (1–60); días que se guardan los mensajes publicados y los ya procesados (0: nunca se borran); días de los eventos en NATS; tamaño máximo de eventos y de la cola de trabajos en NATS, MB; aviso de trabajo en marcha, segundos (5–600) | 5; 7 y 14; 7; 1024 y 1024; 30 | nuevo |
-| Supervisor | Mínimo y máximo de procesos de trabajo (0: automático, núcleos − 1); minutos sin trabajo antes de quitar uno; tope de memoria, %; espera entre cambios, segundos; espera del apagado, minutos; prioridad de los procesos (nice) | 1 y 0; 2; 85; 15; 5; 10 | nuevo |
+| Supervisor | Mínimo y máximo de procesos de trabajo (0: automático, núcleos − 1); minutos sin trabajo antes de quitar uno; tope de memoria, %; espera entre cambios, segundos; espera del apagado, minutos; prioridad de los procesos (nice); latido del supervisor, segundos; sin latido para darlo por caído, segundos; horas que se guardan los workers parados o caídos | 1 y 0; 2; 85; 15; 5; 10; 10; 30; 24 | nuevo |
 | Orquestación | Reintentos de un paso que falla (0–10); esperas antes del 1.º, 2.º y 3.º reintento, minutos (el resto repite la última); tiempo sin respuesta de un paso, minutos; días que se guardan los flujos muertos y los terminados (0: nunca se borran); zona horaria de las tareas programadas (nombre IANA) | 3; 1, 5 y 15; 60; 30 y 30; UTC | nuevo |
 | Steam y SteamGridDB | Clave de Steam 🔒; URL de Steam; clave de SteamGridDB 🔒; URL de SteamGridDB | vacío; URL oficial; vacío; URL oficial | `STEAM_WEB_API_KEY`, `STEAM_WEB_API_BASE_URL`, `STEAMGRIDDB_API_KEY`, `STEAMGRIDDB_API_BASE_URL` |
 
@@ -891,11 +891,12 @@ set MYSQL_INTEGRATION_URL=mysql+pymysql://usuario:clave@localhost:3306/polaris
 pytest -m integration tests/integration/test_mysql_distributed_lock.py
 ```
 
-Test de integracion del bus de eventos (NATS JetStream), opt-in:
+Test de integracion del bus de eventos (NATS JetStream), opt-in. Usa un NATS propio (`nats-test`, profile
+`test` del compose de desarrollo), vacío en cada arranque y separado del consumidor `jobs` real (B-129):
 
 ```bash
-set NATS_INTEGRATION_URL=nats://localhost:4222
-pytest -m integration tests/integration/test_nats_event_bus.py
+docker compose -f docker-compose.dev.yml --profile test up -d nats-test
+NATS_INTEGRATION_URL=nats://localhost:4223 ./run test -m integration tests/integration/test_nats_event_bus.py
 ```
 
 ## CI/CD

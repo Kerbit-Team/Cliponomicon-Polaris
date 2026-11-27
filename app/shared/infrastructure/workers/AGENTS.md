@@ -48,9 +48,25 @@ está en [shared](../../AGENTS.md); el ejecutor de trabajos, en [messaging](../m
   `worker.started` (al arrancar, con los procesos iniciales), `worker.scaled` (cada cambio, con el motivo) y
   `worker.stopped` (tras el apagado). Cada supervisor se identifica con `node`: el hostname del contenedor y 6 caracteres
   aleatorios. El orquestador los recibe y, de momento, los ignora.
-- Docker debe dar al contenedor más tiempo de parada que la espera del apagado (`stop_grace_period`).
+- Docker debe dar al contenedor más tiempo de parada que la espera del apagado (`stop_grace_period`). En el compose de
+  desarrollo, el servicio `supervisor` (`app worker`) tiene 6 min; los servicios sueltos `relay`, `orchestrator` y `jobs` ya
+  no existen.
+
+## Visibilidad (paso 1.7c)
+
+- Tabla `worker_nodes`, una fila por supervisor (`node`): hostname, arranque, último latido, parada, procesos, ocupados,
+  máximo y memoria. Puerto `WorkerNodes` (`app/shared/domain/workers.py`) y adaptador `SqlAlchemyWorkerNodes`
+  (`app/shared/infrastructure/workers/nodes.py`).
+- Latido: al final de cada ronda, si han pasado «Latido del supervisor» segundos (10), el supervisor llama a `heartbeat`
+  con un `NodeBeat` y el corte de olvido (ahora − «Horas que se guardan…», 24 h). `worker_node_heartbeat`
+  (`app/bootstrap/workers.py`) guarda la fila y borra las vistas por última vez antes del corte, en una transacción propia.
+  Tras el apagado manda un último latido con `stopped`. Un latido que falla solo deja un aviso en el log.
+- «Caído» no se escribe: `WorkerNode.state` lo calcula al leer, si no hay latido en «Sin latido para darlo por caído» (30 s,
+  mayor que el latido). Un contenedor matado no puede anotar que murió.
+- Pantalla: sección «Workers» de «Estado» (`app/bootstrap/backoffice/status.py`, `worker_rows`), una fila por nodo con
+  estado Activo, Parado o Caído. Fechas en UTC.
+- Los tres valores están en los ajustes «Supervisor».
 
 ## Pendiente
 
-- Paso 1.7c: tabla `worker_nodes`, «Workers» en «Estado», servicio `supervisor` en el compose de
-  desarrollo y NATS de pruebas (B-129). Ver el [plan de fases](../../../../docs/plans/2026-11-24-fases-v2.md).
+- Nada del supervisor. El procesado de vídeo pasa al orquestador en el 1.8 (B-089), y con él sale el servicio `worker` de RQ.

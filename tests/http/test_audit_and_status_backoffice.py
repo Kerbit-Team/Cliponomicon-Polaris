@@ -1,7 +1,7 @@
 """Backoffice screens «Auditoría» and «Estado» (step 1.3c-4), driven with Mateu's test client."""
 
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -16,6 +16,7 @@ from app.modules.accounts.entrypoints.backoffice_auth import SESSION_COOKIE
 from app.modules.media.public import QueueJob, VideoProcessingStatus
 from app.modules.videos.application.list_videos import ListVideos
 from app.shared.domain.audit import AuditRecord
+from app.shared.domain.workers import WorkerNode
 from app.shared.entrypoints import audit_backoffice
 from tests.factories import make_user, make_video
 from tests.fakes import FakeAuditTrail, FakeProcessingQueueAdmin, FakeUserRepository, FakeVideoRepository
@@ -123,6 +124,15 @@ def test_status_panel_joins_the_figures_of_every_module(monkeypatch) -> None:
         ),
     )
 
+    now = datetime(2026, 11, 27, 10, 0, 0)
+
+    def node(name, seconds_ago, stopped=False, memory=None) -> WorkerNode:
+        seen = now - timedelta(seconds=seconds_ago)
+        return WorkerNode(name, "host", now - timedelta(hours=1), seen, stopped, 2, 1, 3, memory)
+
+    nodes = [node("w-live", 5, memory=62.4), node("w-killed", 31), node("w-stopped", 600, stopped=True)]
+    monkeypatch.setattr(status_backoffice, "_load_workers", lambda: status_backoffice.worker_rows(nodes, now, 30))
+
     screen = MateuTest(status_backoffice).open("/status", _identity())
 
     names = ("totalUsers", "hasSuperAdmin", "pending", "ready", "failed", "redis", "workers", "queuedJobs", "failedJobs")
@@ -136,6 +146,13 @@ def test_status_panel_joins_the_figures_of_every_module(monkeypatch) -> None:
     assert {name: screen.field(name).value for name in names} == {
         "runningFlows": 2, "deadFlows": 1, "unpublished": 3, "queuedOrders": "4",
     }
+
+    workers = screen.state["workerNodes"]
+    assert [(row["node"], row["state"], row["memory"]) for row in workers] == [
+        ("w-live", "Activo", "62 %"), ("w-killed", "Caído", "—"), ("w-stopped", "Parado", "—"),
+    ]
+    assert (workers[0]["busy"], workers[0]["processes"], workers[0]["maxProcesses"]) == (1, 2, 3)
+    assert workers[0]["lastSeen"] == "2026-11-27 09:59:55"
 
     queue.reachable = False
     nats["up"] = False

@@ -211,4 +211,5 @@ def quiet_status_panel(monkeypatch):
     monkeypatch.setattr(
         status_backoffice, "_load_messaging", lambda: status_backoffice.gather_messaging(dict, lambda: 0, lambda: 0)
     )
+    monkeypatch.setattr(status_backoffice, "_load_workers", list)
     return fakes

@@ -4,11 +4,13 @@ import threading
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 
 from app.shared.domain.events import DomainEvent
 from app.shared.domain.messaging import Backlog
 from app.shared.domain.workers import (
     CrewState,
+    NodeBeat,
     ScalingPolicy,
     SupervisorConfig,
     SystemResources,
@@ -17,6 +19,7 @@ from app.shared.domain.workers import (
     WorkerStarted,
     WorkerStopped,
 )
+from app.shared.infrastructure.db.types import utc_now
 from app.shared.infrastructure.logging import get_logger, set_worker_name
 
 logger = get_logger(__name__)
@@ -53,6 +56,11 @@ class Supervisor:
         child that dies is replaced. On shutdown the children go first, so the
         results they write reach the outbox; then the pieces in reverse order,
         so the relay is the last one and publishes what is left.
+
+        Every ``heartbeat_seconds`` it notes itself in ``worker_nodes``
+        (``heartbeat``) and, in the same call, asks to forget the nodes not
+        seen within ``node_retention_seconds``; a last note says it stopped.
+        A heartbeat that fails is only logged: the crew keeps working.
     """
 
     def __init__(
@@ -68,7 +76,15 @@ class Supervisor:
         resources: SystemResources | None = None,
         announce: Callable[[DomainEvent], None] = lambda _event: None,
         node: str = "-",
+        hostname: str = "-",
+        heartbeat: Callable[[NodeBeat, datetime], None] = lambda _beat, _forget_before: None,
+        wall_clock: Callable[[], datetime] = utc_now,
     ) -> None:
+        self.hostname = hostname
+        self.heartbeat = heartbeat
+        self.wall_clock = wall_clock
+        self.started_at: datetime | None = None
+        self.last_beat_at: float | None = None
         self.backlog = backlog
         self.resources = resources
         self.announce = announce
@@ -82,6 +98,7 @@ class Supervisor:
         self.clock = clock
 
     def run(self, stop: threading.Event) -> None:
+        self.started_at = self.wall_clock()
         logger.info("Supervisor started pieces=%s", ",".join(running.piece.name for running in self.pieces))
         for running in self.pieces:
             self._start(running)
@@ -99,6 +116,7 @@ class Supervisor:
                 stop.wait(self.check_seconds)
         finally:
             self.shutdown()
+            self._beat(self.config(), stopped=True)
             self._tell(WorkerStopped(node=self.node))
         logger.info("Supervisor stopped")
 
@@ -131,6 +149,10 @@ class Supervisor:
                 )
             )
         self._watch_pieces()
+        now = self.clock()
+        if self.last_beat_at is None or now - self.last_beat_at >= config.heartbeat_seconds:
+            self.last_beat_at = now
+            self._beat(config, memory_percent=state.memory_percent, cores=state.cores)
 
     def crew_state(self) -> CrewState:
         try:
@@ -147,6 +169,28 @@ class Supervisor:
             memory_percent=resources.memory_percent() if resources else None,
             cores=resources.cpu_count() if resources else 1,
         )
+
+    def _beat(
+        self, config: SupervisorConfig, *, memory_percent: float | None = None, cores: int | None = None, stopped: bool = False
+    ) -> None:
+        now = self.wall_clock()
+        if cores is None:
+            cores = self.resources.cpu_count() if self.resources else 1
+        beat = NodeBeat(
+            node=self.node,
+            hostname=self.hostname,
+            started_at=self.started_at or now,
+            at=now,
+            processes=self.pool.size(),
+            busy=self.pool.busy(),
+            max_processes=config.resolved_max(cores),
+            memory_percent=memory_percent,
+            stopped=stopped,
+        )
+        try:
+            self.heartbeat(beat, now - timedelta(seconds=config.node_retention_seconds))
+        except Exception:
+            logger.warning("Could not note the heartbeat in worker_nodes node=%s stopped=%s", self.node, stopped)
 
     def _tell(self, event: DomainEvent) -> None:
         try:

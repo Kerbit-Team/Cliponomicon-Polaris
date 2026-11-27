@@ -48,15 +48,17 @@ debe ejecutar la CI de devops.
 
 ## Tests de integración
 
-Se saltan si falta su variable. Con el stack de desarrollo, Redis, MySQL y NATS no se publican en
-el equipo, y el contenedor `api` no trae pytest (B-131), así que hoy se prueban apuntando a
-servicios accesibles o ejecutando el cuerpo del test dentro del contenedor.
+Se saltan si falta su variable. Con el stack de desarrollo, Redis y MySQL no se publican en el
+equipo, y el contenedor `api` no trae pytest (B-131), así que hoy se prueban apuntando a servicios
+accesibles o ejecutando el cuerpo del test dentro del contenedor. **NATS tiene su servicio de
+pruebas**, `nats-test` (profile `test`, `127.0.0.1:4223`, vacío en cada arranque): el NATS del
+stack tiene el consumidor `jobs` real, que choca con el del test (B-129).
 
 | Prueba | Variable |
 |---|---|
 | Cola y reencolado | `REDIS_INTEGRATION_URL=redis://localhost:6379/0` |
 | Candado distribuido | `MYSQL_INTEGRATION_URL=mysql+pymysql://usuario:clave@host/base` (el usuario debe poder hacer `KILL` de sus propias conexiones) |
-| Bus de eventos | `NATS_INTEGRATION_URL=nats://localhost:4222` (crea los streams si faltan y borra sus consumidores y mensajes al acabar) |
+| Bus de eventos | `NATS_INTEGRATION_URL=nats://localhost:4223`, tras `docker compose -f docker-compose.dev.yml --profile test up -d nats-test` (crea los streams si faltan y borra sus consumidores y mensajes al acabar) |
 
 Se lanzan con `./run test -m integration`.
 
