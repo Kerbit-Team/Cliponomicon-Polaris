@@ -110,6 +110,15 @@ class SqlAlchemyFlowRepository(FlowRepository):
         counts.update({FlowStatus(status): count for status, count in rows})
         return counts
 
+    def has_running(self, flow_type: str, context: dict) -> bool:
+        # Compared in Python: JSON equality is not portable in SQL, and running flows of one kind are few.
+        contexts = self.session.scalars(
+            select(FlowModel.context).where(
+                FlowModel.flow_type == flow_type, FlowModel.status == FlowStatus.RUNNING.value
+            )
+        )
+        return any(stored == context for stored in contexts)
+
     def find_by_job(self, job_id: str) -> Flow | None:
         flow_id = self.session.scalar(select(FlowStepModel.flow_id).where(FlowStepModel.job_id == job_id))
         return self.get(flow_id, lock=True) if flow_id is not None else None

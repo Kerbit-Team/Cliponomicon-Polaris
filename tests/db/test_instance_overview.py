@@ -6,7 +6,7 @@ import pytest
 from app.bootstrap.backoffice.status import gather_overview
 from app.modules.accounts.infrastructure.repository import SqlAlchemyUserRepository
 from app.modules.media.infrastructure.repository import SqlAlchemyMediaProcessingRepository
-from app.modules.media.public import QueueSummary, VideoProcessingStatus
+from app.modules.media.public import VideoProcessingStatus
 from app.modules.videos.application.list_videos import ListVideos
 from app.modules.videos.application.upload_video import UploadVideo, UploadVideoCommand
 from app.modules.videos.infrastructure.repository import SqlAlchemyVideoRepository
@@ -32,9 +32,8 @@ def test_overview_counts_accounts_and_clips_from_the_database(session, owner) ->
     )
     SqlAlchemyUnitOfWork(session).commit()
     admin = Actor(id=uuid4(), role=Role.ADMIN, name="boss")
-    queue = QueueSummary(reachable=True, detail="Healthy", queued=2, workers=1)
 
-    overview = gather_overview(admin, SqlAlchemyUserRepository(session), ListVideos(SqlAlchemyVideoRepository(session)), lambda: queue)
+    overview = gather_overview(admin, SqlAlchemyUserRepository(session), ListVideos(SqlAlchemyVideoRepository(session)))
 
     assert (overview.accounts.total_users, overview.accounts.active_users, overview.accounts.has_super_admin) == (1, 1, False)
     assert overview.clips == {
@@ -44,4 +43,3 @@ def test_overview_counts_accounts_and_clips_from_the_database(session, owner) ->
         VideoProcessingStatus.FAILED: 1,
     }
     assert [video.title for video in overview.recent_failures] == ["Roto"]
-    assert overview.queue is queue

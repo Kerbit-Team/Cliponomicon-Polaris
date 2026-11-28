@@ -9,25 +9,14 @@ from app.modules.media.application.retry_processing import (  # noqa: F401 (publ
     VideoAlreadyProcessedError,
     VideoNotFailedError,
 )
-from app.modules.media.application.queue_operations import (  # noqa: F401 (public: operate the queue, read worker events)
-    ClearFailedJobs,
-    DeleteQueueJob,
-    GetQueueSummary,
+from app.modules.media.application.worker_events import (  # noqa: F401 (public: read worker events, until B-134)
     GetWorkerEvent,
-    ListQueueJobs,
     ListWorkerEvents,
-    QueueJobNotFoundError,
-    QueueOperationError,
-    QueuePermissionError,
-    RequeueQueueJob,
     WorkerEventNotFoundError,
 )
 from app.modules.media.domain.media import VideoProcessingStatus  # noqa: F401 (public: clip processing states)
-from app.modules.media.domain.operations import (  # noqa: F401 (public: queue and worker-event data)
-    QUEUE_JOB_STATUSES,
+from app.modules.media.domain.operations import (  # noqa: F401 (public: worker-event data, until B-134)
     NewWorkerEvent,
-    QueueJob,
-    QueueSummary,
     WorkerEvent,
     WorkerEventFilters,
     WorkerEventLog,

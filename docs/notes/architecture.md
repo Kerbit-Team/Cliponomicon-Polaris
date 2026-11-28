@@ -58,14 +58,14 @@ app/
                (SectionRegistry, SettingsStore, UpdateSettings, RestoreSetting), infrastructure (tablas
                setting_values y setting_changes, cifrado Fernet), entrypoints (backoffice: formulario e historial
                generados por sección), public (SettingsSection, Field, SecretStr, read_settings, register_sections)
-    media/     domain (variantes, errores y estado de procesado, puertos de almacenamiento, FFmpeg y cola),
-               application (ProcessVideo), infrastructure (tablas video_variants y video_processing_errors,
-               LocalVideoStorage, FfmpegVideoTranscoder, cola RQ, aviso a Discord), entrypoints (ficheros:
+    media/     domain (variantes, errores y estado de procesado, puertos de almacenamiento y FFmpeg, órdenes),
+               application (ProcessVideo y los manejadores de sus órdenes), infrastructure (tablas video_variants y
+               video_processing_errors, LocalVideoStorage, FfmpegVideoTranscoder, aviso a Discord), entrypoints (ficheros:
                /videos/{id}/download|stream|thumbnail, /clip/*, /videos/{id}/processing/retry)
     videos/    domain, application (casos de uso), entrypoints (/videos/*); conserva las tablas de
                asignación clip↔categoría y clip↔tag, y las columnas de procesado de `videos`
     steam/     domain (SteamGame), application (upsert), entrypoints (juegos públicos de un perfil)
-    admin/     entrypoints + infrastructure (read model); la cola RQ y `worker_events` viven en media desde el 1.3c-3
+    admin/     entrypoints + infrastructure (read model); `worker_events` vive en media desde el 1.3c-3
   shared/
     domain/actor.py          Actor (id, rol), Role y rangos de rol
     domain/audit.py          Puerto AuditLog y AuditEntry (quién hizo qué)
@@ -75,10 +75,8 @@ app/
       db/                    Base declarativa, engine, SessionLocal, get_db
       idempotency.py         Modelo + repositorio de Idempotency-Key
       logging.py             contextvars, filtros (contexto, redacción de secretos), formato pretty/json
-      jaimito_logging.py     Mensajes "estilo Jaimito" del worker
       providers/
         steam/               SteamClient (Web API), SteamGridDbClient
-  workers/video_processing.py  main() del worker RQ y process_video_job(); usa media
 migrations/versions/         Alembic (MySQL)
 ```
 
@@ -89,7 +87,7 @@ migrations/versions/         Alembic (MySQL)
 | `domain` | Entidades (dataclasses), enums, reglas puras (`can_edit_video`, `can_manage_user`…), puertos `ABC` | nada del framework |
 | `application` | Casos de uso con `execute(...)`, comandos/queries como dataclasses frozen, errores de aplicación | `domain` |
 | `entrypoints` | Routers, schemas Pydantic, normalización de entrada, mapeo error→HTTP | `application`, `wiring` |
-| `infrastructure` | Modelos SQLAlchemy, mappers, repositorios, clientes HTTP, cola RQ | `domain` |
+| `infrastructure` | Modelos SQLAlchemy, mappers, repositorios, clientes HTTP | `domain` |
 | `wiring.py` | Fábricas `get_*` para `Depends` (punto de sustitución en tests) | todas |
 
 Desviaciones a tener en cuenta:
@@ -155,12 +153,11 @@ Los IDs son UUID guardados como `String(36)`.
   `user_id`, `username`, `user_role`, `user_agent`, `worker`, `job_id`, `video_id`.
 - `SensitiveDataFilter` redacta `token=`, `password=`, `Bearer ...`, etc.
 - `LOG_FORMAT=pretty|json`; nivel por `LOG_LEVEL` o DEBUG si `APP_ENV` es local/dev.
-- El router `admin` expone `worker_events` (`/admin/worker/events`, `/admin/worker/logs`), cola RQ
-  (`/admin/queue/jobs`) y auditoría (`/admin/audit`). Lo usaba el backoffice viejo; queda hasta el 1.10.
-- Desde el 1.3c-3, la cola y los eventos son de `media`: puertos `ProcessingQueueAdmin` y `WorkerEventLog`
-  (`media/domain/operations.py`), casos de uso en `media/application/queue_operations.py` y adaptadores
-  `RqProcessingQueueAdmin` y `SqlAlchemyWorkerEventLog` (misma tabla `worker_events`). El worker guarda sus
-  eventos con `media.public.record_worker_event`, que nunca falla. Las rutas `/admin/queue/*` usan esos casos de uso.
+- El router `admin` expone `worker_events` (`/admin/worker/events`, `/admin/worker/logs`) y auditoría
+  (`/admin/audit`). Lo usaba el backoffice viejo; queda hasta el 1.10. `/admin/queue/*` se fue con RQ (1.8b).
+- `worker_events` es de `media` desde el 1.3c-3: puerto `WorkerEventLog` (`media/domain/operations.py`), casos de uso
+  en `media/application/worker_events.py` y adaptador `SqlAlchemyWorkerEventLog`. Solo guarda lo histórico del
+  worker de RQ y las acciones de `admin`; se retira con B-134.
 
 ## Despliegue
 
@@ -170,7 +167,7 @@ Los IDs son UUID guardados como `String(36)`.
 
 Los compose de producción los construye devops (B-092).
 
-Contenedores `polaris_*` (salvo `jaimito_worker`) en la red `polaris_network`; volúmenes `mysql_data` y `video_storage`.
+Contenedores `polaris_*` y `supervisor` en la red `polaris_network`; volúmenes `mysql_data` y `video_storage`.
 
 El compose lee `stack.env` (Portainer) y `.env` si existen.
 

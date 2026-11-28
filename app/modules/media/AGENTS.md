@@ -1,9 +1,9 @@
 # media — notas
 
-Ficheros de vídeo: almacenamiento, FFmpeg, procesado, entrega y aviso a Discord. La cola RQ, «Cola» y
-`worker_events` siguen hasta el 1.8b, pero ya no procesan. Antes de tocarlo, lee [media.md](../../../docs/rules/media.md).
+Ficheros de vídeo: almacenamiento, FFmpeg, procesado, entrega y aviso a Discord. `worker_events` y su
+pantalla guardan lo que escribía el worker de RQ, retirado en el 1.8b (B-134). Antes de tocarlo, lee [media.md](../../../docs/rules/media.md).
 
-## Flujo de procesado (orquestador, 1.8a)
+## Flujo de procesado (orquestador, 1.8)
 
 Lo arranca `videos.clip.created` (subida) o `media.processing.requested` («Reprocesar»): flujo
 `media.clip.processing` del orquestador, con dos pasos que ejecuta el `JobRunner` del supervisor
@@ -30,6 +30,10 @@ El procesado ya no escribe en `worker_events` (B-134).
 «Reprocesar» (super_admin): `POST /videos/{id}/processing/retry`, `/admin/videos/{id}/processing/retry` o el
 backoffice → `RetryVideoProcessing`: solo si está `failed` (409 si no); borra salidas, deja `pending`, escribe
 `media.processing.requested` y la auditoría en un solo `commit`.
+
+`app media resume-processing` (`app/bootstrap/media_cli.py`, 1.8b) → `ResumeProcessing`: escribe
+`media.processing.requested` para los clips `pending` o `processing` sin flujo en marcha (clips de V1, flujos
+muertos a medias). El flujo es «uno en marcha por clip», así que repetirlo no duplica nada.
 
 ## Entrega de ficheros
 
@@ -114,8 +118,8 @@ flowchart TD
 
 ## Pendiente
 
-- Retirada de RQ, jaimito, «Cola» y `/admin/queue/*` (B-089, paso 1.8b); después, `worker_events` (B-134).
+- Retirar `worker_events`, su pantalla y su tabla (B-134).
 - Si el flujo muere sin que `ProcessVideo` termine (supervisor caído en el último intento, paso sin respuesta), el clip
-  queda en `pending` o `processing` y «Reprocesar» da 409. La salida es «Flujos muertos › Reintentar»; «Descartar» lo
-  deja así. Tampoco se impide reintentar un flujo muerto de un clip que ya se reprocesó con otro flujo.
+  queda en `pending` o `processing` y «Reprocesar» da 409. La salida es «Flujos muertos › Reintentar» o
+  `app media resume-processing`. Tampoco se impide reintentar un flujo muerto de un clip que ya se reprocesó con otro flujo.
 - Entrega por Nginx con `X-Accel-Redirect` (B-040).

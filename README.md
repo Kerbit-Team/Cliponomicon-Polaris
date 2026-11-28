@@ -1,6 +1,6 @@
 # Cliponomicon Polaris API
 
-Backend de Cliponomicon Polaris construido con FastAPI, SQLAlchemy, Alembic, MySQL, Redis y RQ. El proyecto esta organizado por modulos de negocio para mantener separadas las rutas HTTP, los casos de uso, el dominio y la infraestructura.
+Backend de Cliponomicon Polaris construido con FastAPI, SQLAlchemy, Alembic, MySQL y NATS. El proyecto esta organizado por modulos de negocio para mantener separadas las rutas HTTP, los casos de uso, el dominio y la infraestructura.
 
 ## Estado Actual
 
@@ -10,13 +10,12 @@ La API incluye:
 - Gestion de usuarios, roles, passwords, perfil y avatares.
 - Integracion publica con Steam para consultar juegos de perfiles publicos.
 - Gestion de videos: subida, listado publico, detalle, descarga, streaming, miniaturas, favoritos y reacciones.
-- Procesado asincrono de videos con Redis + RQ y worker separado.
+- Procesado asíncrono de vídeos como flujo del orquestador, ejecutado por el rol worker (`app worker`).
 - Estados de procesado: `pending`, `processing`, `ready`, `failed`.
 - Historial de errores de procesado en `video_processing_errors`.
 - Reintento de procesado para super admin.
 - Idempotencia en `POST /videos` mediante `Idempotency-Key`.
 - Logging con contexto de request, usuario, worker, job y video.
-- Worker de videos `jaimito_worker` con logs tecnicos y mensajes marcados estilo Jaimito.
 - Migraciones Alembic ejecutadas en el arranque Docker.
 - Seed automatico de super admin.
 - Tests unitarios y HTTP con dependencias fake.
@@ -28,7 +27,7 @@ La API incluye:
 - Pydantic Settings.
 - SQLAlchemy + Alembic.
 - MySQL 8.4.
-- Redis 7 + RQ.
+- NATS JetStream (eventos y órdenes). Redis 7 sigue en el stack, sin uso desde el 1.8b.
 - FFmpeg para transcodificacion y miniaturas.
 - python-jose para JWT.
 - bcrypt para passwords.
@@ -63,7 +62,7 @@ app/
       application/          Upload, list, get, update, delete, favorite, react, process.
       domain/               Video, estados, permisos y puertos.
       entrypoints/          Rutas, schemas, validacion e idempotencia HTTP.
-      infrastructure/       Modelos, mappers, repositorio y cola RQ.
+      infrastructure/       Modelos, mappers y repositorio.
       wiring.py
   shared/
     infrastructure/
@@ -73,9 +72,6 @@ app/
         storage/            VideoStorage y VideoTranscoder.
       idempotency.py        Tabla y repositorio de idempotencia.
       logging.py            Logging con contextvars.
-      jaimito_logging.py    Mensajes del worker Jaimito.
-  workers/
-    video_processing.py     Worker RQ de procesado de videos.
 config/
   settings.py               Variables de entorno.
 migrations/
@@ -132,7 +128,6 @@ Este repositorio solo tiene el compose de desarrollo, `docker-compose.dev.yml`. 
 construye devops (B-092):
 
 - `api`: aplica las migraciones y arranca Uvicorn con `--reload`, con el código montado en `/app`.
-- `worker`: procesado de vídeo con RQ (`python -m app.workers.video_processing`).
 - `supervisor`: el rol worker (`app worker`): relay del outbox, orquestador y ejecutores de trabajos.
 - `mysql`, `redis` y `nats`: internos a la red Docker.
 - `nats-test` (profile `test`): NATS vacío para los tests de integración.
@@ -257,6 +252,7 @@ Fuera de Docker es lo mismo con `python -m app ...` desde la raíz del repositor
 | `app worker` | El rol worker completo (supervisor): relay del outbox y orquestador en hilos, y procesos que ejecutan los trabajos. Se queda en marcha hasta SIGTERM o Ctrl+C; al parar, espera a los trabajos en curso. |
 | `app worker jobs` | Ejecuta las órdenes de los flujos (p. ej., borrar los ficheros de un clip borrado). Se queda en marcha hasta SIGTERM o Ctrl+C; pueden correr varios y se reparten el trabajo. |
 | `app worker orchestrator` | Ejecuta los flujos: escucha los eventos y manda las órdenes. Se queda en marcha hasta SIGTERM o Ctrl+C; si hay varios, solo uno trabaja. |
+| `app media resume-processing` | Vuelve a lanzar el procesado de los clips `pending` o `processing` que no tienen un flujo de procesado en marcha. Se ejecuta una vez al actualizar desde V1, o para un clip cuyo flujo murió a medias. |
 | `app worker relay` | Publica en NATS los eventos pendientes del outbox. Se queda en marcha hasta SIGTERM o Ctrl+C; si hay varios, solo uno publica. |
 
 Todas terminan con código 0 si van bien y 1 si hay un error (el mensaje sale por la salida de errores).
@@ -309,6 +305,21 @@ docker compose -f docker-compose.dev.yml exec api app reset-password admin
   refresco). La revocación llegará con las sesiones (B-067).
 
 Requiere acceso a la máquina y a Docker, así que no da poderes nuevos a quien ya controla la instalación.
+
+### `app media resume-processing`
+
+Tras actualizar desde V1, los clips que estaban en cola de RQ quedan en `pending` sin flujo, y
+«Reprocesar» los rechaza (409). Con el rol worker en marcha:
+
+```bash
+docker compose -f docker-compose.dev.yml exec api app media resume-processing
+```
+
+- Escribe `media.processing.requested` para cada clip `pending` o `processing` sin un flujo
+  `media.clip.processing` en marcha, y lista los clips.
+- No toca los `ready` ni los `failed` (esos se reprocesan con «Reprocesar»).
+- Se puede repetir: un clip que ya tiene un flujo en marcha no arranca otro.
+- Sirve también para un clip que se quedó en `pending` o `processing` porque su flujo murió a medias.
 
 ### Actualizar desde una versión con `SUPER_ADMIN_USERNAME`
 
@@ -503,11 +514,10 @@ Parametros:
 | `GET` | `/admin/dashboard` | Admin | Resumen de videos, cola y servicios. |
 | `GET` | `/admin/videos` | Admin | Lista administrativa de videos con filtros. |
 | `GET` | `/admin/videos/{video_id}` | Admin | Detalle operativo de un video. |
-| `POST` | `/admin/videos/{video_id}/processing/retry` | Super admin | Limpia salidas y reencola procesado de un video no completo. |
+| `POST` | `/admin/videos/{video_id}/processing/retry` | Super admin | Limpia salidas y vuelve a procesar un vídeo `failed`. |
 | `DELETE` | `/admin/videos/{video_id}` | Super admin | Borra un video desde backoffice. |
 | `GET` | `/admin/worker/events` | Admin | Eventos estructurados derivados del procesado. |
 | `GET` | `/admin/worker/logs` | Admin | Vista tipo consola generada desde `worker_events`. |
-| `GET` | `/admin/queue/jobs` | Admin | Jobs visibles en RQ. |
 | `GET` | `/admin/users` | Admin | Usuarios con conteo basico de videos. |
 | `GET` | `/admin/audit` | Admin | Registro de auditoria administrativa. |
 
@@ -611,25 +621,21 @@ Flujo:
 
 1. La API valida usuario, metadata, MIME type, tamano y duracion.
 2. Guarda el original en `VIDEO_STORAGE_PATH`.
-3. Crea el video en base de datos con `processing_status=pending`.
-4. Encola un job RQ con id `video-processing-{video_id}`.
-5. Responde `201` sin esperar a FFmpeg.
-6. El worker pasa el video a `processing`.
-7. Si FFmpeg termina bien, guarda variantes/thumbnail y marca `ready`.
-8. Si falla, marca `failed`, guarda una fila en `video_processing_errors` y deja logs con `video_id`, `job_id`, propietario, intento, duracion y error.
+3. Crea el video en base de datos con `processing_status=pending` y, en la misma transacción, el evento
+   `videos.clip.created` en el outbox.
+4. Responde `201` sin esperar a FFmpeg.
+5. El orquestador arranca el flujo `media.clip.processing` y el rol worker ejecuta sus dos pasos:
+   procesar (pasa el vídeo a `processing`, genera variantes y miniatura y lo marca `ready`) y avisar a Discord.
+6. Si falla, guarda una fila en `video_processing_errors`. Un fallo temporal deja el vídeo en `pending` hasta el
+   siguiente reintento de «Orquestación»; el último, o un original ausente o ilegible, lo deja en `failed`.
 
-El worker debe compartir el mismo volumen de videos que la API.
+El rol worker debe compartir el mismo volumen de vídeos que la API. El flujo se sigue en el backoffice,
+en «Flujos» y «Flujos muertos».
 
-Ver logs del worker:
-
-```bash
-docker compose -f docker-compose.dev.yml logs -f worker
-```
-
-Reejecutar worker manualmente dentro del stack:
+Ver logs del rol worker:
 
 ```bash
-docker compose -f docker-compose.dev.yml exec worker python -m app.workers.video_processing
+docker compose -f docker-compose.dev.yml logs -f supervisor
 ```
 
 Reintentar procesado como super admin:
@@ -639,7 +645,8 @@ curl -X POST http://localhost:8000/videos/<video_id>/processing/retry \
   -H "Authorization: Bearer <super-admin-token>"
 ```
 
-El reintento solo acepta videos no completos (`pending`, `processing` o `failed`). Antes de reencolar, borra variantes, miniatura y temporales del video, conserva el original y deja el estado en `pending`.
+El reintento solo acepta vídeos `failed` (409 en `pending`, `processing` o `ready`). Borra variantes, miniatura y
+temporales del vídeo, conserva el original, deja el estado en `pending` y arranca otra vez el flujo de procesado.
 
 ## Idempotencia
 
@@ -680,29 +687,16 @@ La API respeta `X-Request-ID` si llega y lo devuelve en la respuesta. Si no lleg
 
 Niveles:
 
-- `INFO`: requests correctas, login/register correctos, subida, encolado, procesado terminado.
+- `INFO`: requests correctas, login/register correctos, subida, flujos y órdenes, procesado terminado.
 - `WARNING`: errores esperados de cliente, credenciales invalidas, conflictos de idempotencia.
 - `ERROR`: respuestas `5xx`.
-- `EXCEPTION`: fallos con traceback, como Redis caido, FFmpeg fallando o errores no controlados.
+- `EXCEPTION`: fallos con traceback, como NATS caído, FFmpeg fallando o errores no controlados.
 
-El worker usa `worker=jaimito_worker`, rellena `job_id` y `video_id`, registra `owner_id`, `username`, estado anterior/nuevo, duracion de transcodificacion y error, y ademas emite eventos:
+Los procesos del rol worker rellenan `worker`, `job_id` y `video_id`. El procesado registra `owner_id`,
+`username`, estado anterior y nuevo, duración y error.
 
-- `event=jaimito.worker.waking_up`
-- `event=jaimito.worker.redis_ready`
-- `event=jaimito.worker.waiting`
-- `event=jaimito.job.started`
-- `event=jaimito.job.finished`
-- `event=jaimito.job.failed`
-- `event=jaimito.worker.shutting_down`
-
-Ademas, el worker persiste eventos operativos en `worker_events` para que el backoffice pueda mostrar timeline y logs:
-
-- arranque y apagado del worker
-- Redis listo
-- job recibido
-- procesado completado
-- procesado fallido
-- reintentos solicitados desde backoffice
+La tabla `worker_events` y la pantalla «Eventos del worker» guardan lo que escribía el worker de RQ hasta el
+1.8b; ya no recibe eventos del procesado y se retira con B-134.
 
 Las acciones sensibles del backoffice se registran en `admin_audit_entries`, incluyendo actor, accion, entidad afectada, resultado, metadata y fecha.
 

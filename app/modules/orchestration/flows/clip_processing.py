@@ -8,6 +8,9 @@ CLIP_PROCESSING = FlowDefinition(
     name="media.clip.processing",
     trigger=(ClipCreated, ProcessingRequested),
     context=lambda data: {"clip_id": data["clip_id"]},
+    # A second request while one runs (the resume command twice, an upload and a resume) is ignored:
+    # it would only send Discord the same notice again.
+    one_running_per_context=True,
     steps=(
         StepDefinition(
             "process",

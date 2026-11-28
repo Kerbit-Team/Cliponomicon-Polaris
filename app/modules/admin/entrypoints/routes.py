@@ -7,7 +7,6 @@ from app.modules.admin.entrypoints.schemas import (
     AdminAuditEntryResponse,
     AdminConfigEntryResponse,
     AdminDashboardResponse,
-    AdminQueueJobResponse,
     AdminRawLogLineResponse,
     AdminUserDetailResponse,
     AdminUserUpdateRequest,
@@ -38,22 +37,10 @@ from app.modules.media.domain.ports import MediaProcessingRepository, VideoStora
 from app.modules.media.domain.media import VideoProcessingStatus
 from app.modules.videos.wiring import get_delete_video
 from app.modules.media.wiring import (
-    get_clear_failed_jobs,
-    get_delete_queue_job,
-    get_list_queue_jobs,
-    get_requeue_queue_job,
     get_media_processing_repository,
     get_video_storage,
 )
 from app.modules.media.public import (
-    ClearFailedJobs,
-    DeleteQueueJob,
-    ListQueueJobs,
-    QueueJob,
-    QueueJobNotFoundError,
-    QueueOperationError,
-    QueuePermissionError,
-    RequeueQueueJob,
     RetryProcessingError,
     RetryVideoNotFoundError,
     RetryVideoProcessing,
@@ -323,71 +310,6 @@ def admin_worker_logs(
     read_model: AdminReadModel = Depends(get_admin_read_model),
 ) -> list[AdminRawLogLineResponse]:
     return read_model.raw_logs(limit=limit, offset=offset)
-
-
-def _queue_job_response(job: QueueJob) -> AdminQueueJobResponse:
-    return AdminQueueJobResponse(
-        id=job.id, video_id=job.video_id, status=job.status, attempts=job.attempts, enqueued_at=job.enqueued_at
-    )
-
-
-def _queue_actor(user: User) -> Actor:
-    return Actor(id=user.id, role=user.role, name=user.username)
-
-
-_QUEUE_ERROR_STATUS = {
-    QueuePermissionError: status.HTTP_403_FORBIDDEN,
-    QueueJobNotFoundError: status.HTTP_404_NOT_FOUND,
-}
-
-
-def _queue_http_error(error: QueueOperationError) -> HTTPException:
-    return HTTPException(status_code=_QUEUE_ERROR_STATUS.get(type(error), status.HTTP_400_BAD_REQUEST), detail=str(error))
-
-
-@router.get("/queue/jobs", response_model=list[AdminQueueJobResponse])
-def admin_queue_jobs(
-    _current_user: User = Depends(require_admin),
-    list_queue_jobs: ListQueueJobs = Depends(get_list_queue_jobs),
-) -> list[AdminQueueJobResponse]:
-    return [_queue_job_response(job) for job in list_queue_jobs.execute()]
-
-
-@router.post("/queue/jobs/{job_id}/requeue", response_model=AdminQueueJobResponse)
-def admin_requeue_job(
-    job_id: str,
-    current_user: User = Depends(require_super_admin),
-    requeue_queue_job: RequeueQueueJob = Depends(get_requeue_queue_job),
-) -> AdminQueueJobResponse:
-    try:
-        return _queue_job_response(requeue_queue_job.execute(job_id, _queue_actor(current_user)))
-    except QueueOperationError as error:
-        raise _queue_http_error(error) from None
-
-
-@router.delete("/queue/jobs/{job_id}", status_code=status.HTTP_204_NO_CONTENT)
-def admin_delete_job(
-    job_id: str,
-    current_user: User = Depends(require_super_admin),
-    delete_queue_job: DeleteQueueJob = Depends(get_delete_queue_job),
-) -> Response:
-    try:
-        delete_queue_job.execute(job_id, _queue_actor(current_user))
-    except QueueOperationError as error:
-        raise _queue_http_error(error) from None
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
-@router.delete("/queue/failed-jobs", status_code=status.HTTP_204_NO_CONTENT)
-def admin_clear_failed_jobs(
-    current_user: User = Depends(require_super_admin),
-    clear_failed_jobs: ClearFailedJobs = Depends(get_clear_failed_jobs),
-) -> Response:
-    try:
-        clear_failed_jobs.execute(_queue_actor(current_user))
-    except QueueOperationError as error:
-        raise _queue_http_error(error) from None
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/users", response_model=list[AdminUserResponse])

@@ -179,7 +179,8 @@ el proyecto también sirve para aprender y enseñar arquitectura):
   - ~~Empezar con una prueba de concepto del servidor Python de Mateu.~~ Hecho en el paso 1.2 (2026-11-25): base con login, identidad, menú y la vista «Estado de la instancia». Configuración hecha en el 1.3. El backoffice viejo (React) se borró el 2026-11-25 por decisión del usuario; faltan las pantallas de operación (B-117, paso 1.3c).
   - Diseño aparte de la lógica del backend: `docs/notes/backoffice.md`.
   - Afecta a B-014–B-016, B-025, B-029–B-033, B-048 y B-056, que habrá que revisar cuando se diseñe.
-- [ ] B-089 [WORKER] Retirar RQ cuanto antes:
+- [x] B-089 [WORKER] Retirar RQ cuanto antes:
+  - Hecho 1.8a (2026-11-27): el procesado es el flujo `media.clip.processing`. Hecho 1.8b (2026-11-28): fuera jaimito, «Cola», `/admin/queue/*`, el servicio `worker` y `rq`; `app media resume-processing` retoma, desde la base de datos, los clips sin flujo (no lee RQ).
   - Cola de trabajos sobre JetStream detrás de un puerto `JobQueue`: stream en modo work-queue, consumidor durable, redistribución por `ack_wait` si el worker cae, e `in_progress()` para no superar el `ack_wait` en transcodificaciones largas.
   - Deduplicación con `Nats-Msg-Id`, que sustituye al job id `video-processing-{id}`.
   - El estado de los trabajos (intentos, último error, muertos) vive en las tablas de pasos del orquestador (B-093); no hay tabla `jobs` ni stream `DEAD` (decisiones 16, 18 y 19). Los reintentos los decide el orquestador.

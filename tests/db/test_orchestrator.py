@@ -484,3 +484,30 @@ def test_each_order_knows_its_attempt_and_a_flow_may_start_from_several_events(s
         {"thing_id": "t-1", "attempt": 2, "last_attempt": True},
     ]
     assert other.flow_type == "tests.counted"
+
+
+@pytest.mark.db
+def test_a_flow_with_one_running_per_context_ignores_a_second_start_until_it_ends(session_factory, clock, read):
+    single = FlowDefinition(
+        name="tests.single",
+        trigger=ThingHappened,
+        context=lambda data: {"thing_id": data["thing_id"]},
+        steps=(StepDefinition("first", lambda context, attempt: DoFirst(thing_id=context["thing_id"])),),
+        one_running_per_context=True,
+    )
+
+    def handle(envelope):
+        with session_factory() as session:
+            flows = Orchestrator(
+                [single], SqlAlchemyFlowRepository(session), SqlAlchemyOutbox(session), RetryPolicy, clock
+            ).handle(envelope)
+            session.commit()
+            return flows
+
+    [first] = handle(_event("t-1"))
+    assert handle(_event("t-1")) == []  # same context, still running
+    assert len(handle(_event("t-2"))) == 1  # another context
+    handle(_result(_flow(session_factory, first.id).steps[0].job_id))
+    assert len(handle(_event("t-1"))) == 1  # the first one finished
+
+    assert len([row for row in _orders(read) if row.message_type == "tests.thing.first"]) == 3

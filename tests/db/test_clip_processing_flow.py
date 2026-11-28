@@ -195,3 +195,51 @@ def test_reprocessing_a_failed_clip_starts_the_same_flow_again(session_factory, 
             select(FlowModel).where(FlowModel.flow_type == "media.clip.processing").order_by(FlowModel.created_at)
         ).all()
         assert [flow.status for flow in flows] == [FlowStatus.DEAD.value, FlowStatus.COMPLETED.value]
+
+
+@pytest.mark.db
+def test_the_resume_command_restarts_only_clips_no_running_flow_handles(session_factory, owner) -> None:
+    """V1 leftovers and clips whose flow died get a new flow; running twice changes nothing (step 1.8b)."""
+    import io
+
+    from app.bootstrap.cli import main
+    from app.modules.accounts.entrypoints.cli import ConsoleIO
+
+    transcoder = FakeVideoTranscoder()
+    stack = Stack(session_factory, transcoder)
+    with session_factory() as session:
+        running = _upload(session, UUID(owner.id))  # its flow is started below and never answered
+        leftover = _upload(session, UUID(owner.id))
+        ready = _upload(session, UUID(owner.id))
+    with session_factory() as session:  # the V1 clips had no flow: forget their outbox rows
+        rows = session.scalars(select(OutboxMessageModel).where(OutboxMessageModel.message_type == "videos.clip.created"))
+        for row in rows:
+            if row.envelope["data"]["clip_id"] != str(running.id):
+                session.delete(row)
+        SqlAlchemyMediaProcessingRepository(session).mark_processing(leftover.id)
+        session.commit()
+    stack.relay.publish_pending()
+    stack.orchestrator.round()  # the running clip's flow, with its order still unanswered
+    with session_factory() as session:
+        repository = SqlAlchemyMediaProcessingRepository(session)
+        repository.mark_processed(ready.id, transcoder.transcode(ready.id))
+        session.commit()
+
+    def run() -> str:
+        terminal = ConsoleIO(stdin=io.StringIO(), stdout=io.StringIO(), stderr=io.StringIO())
+        assert main(["media", "resume-processing"], terminal, session_factory) == 0
+        return terminal.stdout.getvalue()
+
+    first = run()
+    assert "again: 1." in first and str(leftover.id) in first
+    assert "again: 1." in run()  # run again before the orchestrator saw the first request (as on the stack)
+    stack.relay.publish_pending()
+    stack.orchestrator.round()  # starts one flow for the leftover and ignores the second request
+    assert "again: 0." in run()  # both now have a running flow
+
+    stack.drive(hops=6)  # two flows of two steps each
+    with session_factory() as session:
+        assert {_status(session, clip.id) for clip in (running, leftover, ready)} == {VideoProcessingStatus.READY}
+        flows = [flow for flow in session.scalars(select(FlowModel)) if flow.flow_type == "media.clip.processing"]
+        assert sorted(flow.context["clip_id"] for flow in flows) == sorted([str(running.id), str(leftover.id)])
+    assert sorted(stack.notifier.notified) == sorted([running.id, leftover.id])  # one notice each

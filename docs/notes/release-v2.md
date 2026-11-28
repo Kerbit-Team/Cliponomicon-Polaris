@@ -26,6 +26,11 @@ fichero se vacía. Un paso nuevo que cambie algo de esto lo añade aquí en su M
   defecto). En el compose de desarrollo, un solo servicio `supervisor` con 6 min sustituye a `relay`,
   `orchestrator` y `jobs` (1.7c).
 - Migración `worker_nodes` (1.7c): los supervisores anotan en ella su latido cada 10 s.
+- Sin RQ (1.8b): sobra el servicio `worker` (`jaimito_worker`, `python -m app.workers.video_processing`);
+  el procesado lo hace el rol worker. El paquete `rq` ya no está en la imagen. Redis se mantiene en el
+  stack, aunque nada lo usa.
+- Tras actualizar desde V1, con el rol worker en marcha, ejecutar una vez `app media resume-processing`
+  para que los clips que estaban en cola de RQ se procesen (1.8b).
 - Ya no hay siembra del super admin en el arranque: sobran `SUPER_ADMIN_USERNAME` y
   `SUPER_ADMIN_PASSWORD`; el primero se crea con `app create-superuser` (1.1).
 - El backoffice viejo ya no existe: sobran su servicio, el bloque de `BACKOFFICE_DOMAIN` en Nginx
@@ -54,6 +59,8 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
 - «Reprocesar» (`POST /videos/{id}/processing/retry`) solo acepta vídeos `failed`: uno `pending` o `processing` da
   409 `Video processing is still in progress` (1.8a). Antes se aceptaba todo lo que no fuera `ready`.
 - La subida ya no responde 503 si la cola de procesado no está (1.8a).
+- `/admin/queue/*` desaparece con RQ y responde 404 (1.8b). `GET /admin/dashboard` mantiene sus campos;
+  `activeJobs` pasa a ser los clips en `processing` y `failedJobs` los flujos de procesado muertos.
 
 ## Para el changelog de V2
 
@@ -67,3 +74,5 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
   «Tiempo máximo por trabajo» pasa a ser el límite de cada paso de FFmpeg (1.8a).
 - Un clip que falla vuelve a `pending` mientras quedan reintentos; solo queda `failed` tras el último o si el
   original falta o no se puede leer (1.8a).
+- La pantalla «Cola» del backoffice desaparece con RQ; el procesado se sigue en «Flujos» y «Flujos muertos»
+  (1.8b). Tras actualizar, ejecutar `app media resume-processing` para los clips que quedaron en cola.

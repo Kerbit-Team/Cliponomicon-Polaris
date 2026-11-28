@@ -9,6 +9,7 @@ from collections.abc import Callable, Sequence
 from sqlalchemy.orm import Session
 
 from app.modules.accounts.entrypoints.cli import CommandError, ConsoleIO
+from app.bootstrap.media_cli import register_commands as register_media_commands
 from app.bootstrap.worker_cli import register_commands as register_worker_commands
 from app.modules.accounts.entrypoints.cli import register_commands as register_accounts_commands
 
@@ -47,6 +48,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     register_accounts_commands(subparsers)
     register_worker_commands(subparsers)
+    register_media_commands(subparsers)
     return parser
 
 

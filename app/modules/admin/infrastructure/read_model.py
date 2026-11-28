@@ -1,4 +1,6 @@
 import json
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
@@ -98,24 +100,58 @@ class AdminReadModel:
         raise NotImplementedError
 
 
+@dataclass(frozen=True)
+class DashboardSources:
+    """Where the dashboard reads what RQ used to tell it (step 1.8b); each one may fail on its own.
+
+    ``queued_jobs``: orders waiting in NATS (raises if NATS does not answer).
+    ``dead_processing_flows``: processing flows that ran out of attempts.
+    ``running_supervisors``: supervisors with a recent heartbeat.
+    ``redis_problem``: None if Redis answers, otherwise why not.
+    """
+
+    queued_jobs: Callable[[], int]
+    dead_processing_flows: Callable[[], int]
+    running_supervisors: Callable[[], int]
+    redis_problem: Callable[[], str | None]
+
+
 class SqlAlchemyAdminReadModel(AdminReadModel):
-    def __init__(self, session: Session, queue_inspector, worker_event_log: WorkerEventLog) -> None:
+    def __init__(self, session: Session, sources: DashboardSources, worker_event_log: WorkerEventLog) -> None:
         self.session = session
-        self.queue_inspector = queue_inspector
+        self.sources = sources
         self.worker_event_log = worker_event_log
 
     def dashboard(self) -> AdminDashboardResponse:
-        queue = self.queue_inspector.summary()
+        """The same response as with RQ, filled from the orchestrator, NATS and the heartbeats (step 1.8b).
+
+        Why it exists:
+            The frontend reads these fields; the contract was kept on purpose.
+            ``activeJobs`` is now the clips being processed and ``failedJobs``
+            the dead processing flows. A NATS that does not answer leaves
+            ``queuedJobs`` at 0 and the «Worker» service in warning.
+        """
         counts = self._video_status_counts()
-        if not queue.reachable:
-            worker_status, worker_detail = "warning", "Queue unavailable"
+        try:
+            queued_jobs, nats_problem = self.sources.queued_jobs(), None
+        except Exception as error:
+            queued_jobs, nats_problem = 0, type(error).__name__
+        dead_flows = self.sources.dead_processing_flows()
+        supervisors = self.sources.running_supervisors()
+        if nats_problem is not None:
+            worker_status, worker_detail = "warning", f"NATS unavailable ({nats_problem})"
+        elif supervisors == 0:
+            worker_status, worker_detail = "warning", "No supervisor running"
         else:
-            worker_status = "ok" if queue.started or queue.queued or queue.failed == 0 else "warning"
-            worker_detail = f"{queue.queued} queued, {queue.started} active, {queue.failed} failed"
+            worker_status = "ok"
+            worker_detail = f"{supervisors} supervisors, {queued_jobs} queued, {dead_flows} dead flows"
+        redis_problem = self.sources.redis_problem()
         services = [
             AdminServiceStatusResponse(name="API", status="ok", detail="Responding"),
             AdminServiceStatusResponse(name="MySQL", status="ok", detail="Session ready"),
-            AdminServiceStatusResponse(name="Redis", status="ok" if queue.reachable else "down", detail=queue.detail),
+            AdminServiceStatusResponse(
+                name="Redis", status="ok" if redis_problem is None else "down", detail=redis_problem or "Healthy"
+            ),
             AdminServiceStatusResponse(name="Worker", status=worker_status, detail=worker_detail),
         ]
 
@@ -126,9 +162,9 @@ class SqlAlchemyAdminReadModel(AdminReadModel):
                 processing=counts[VideoProcessingStatus.PROCESSING.value],
                 ready=counts[VideoProcessingStatus.READY.value],
                 failed=counts[VideoProcessingStatus.FAILED.value],
-                queued_jobs=queue.queued,
-                active_jobs=queue.started,
-                failed_jobs=queue.failed,
+                queued_jobs=queued_jobs,
+                active_jobs=counts[VideoProcessingStatus.PROCESSING.value],
+                failed_jobs=dead_flows,
             ),
             services=services,
             recent_failures=self.list_videos(

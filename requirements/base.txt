@@ -10,6 +10,5 @@ bcrypt==5.0.0
 python-multipart==0.0.34
 mateu-ui==3.0.6
 redis==8.2.0
-rq==3.0.0
 nats-py==2.16.0
 cronsim==2.8

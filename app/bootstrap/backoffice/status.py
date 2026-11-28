@@ -13,7 +13,7 @@ from mateu_ui.uidl import Label, Section, button, eyes_only, read_only, title, u
 
 from app.modules.accounts.application.overview import AccountsOverview, get_accounts_overview
 from app.modules.accounts.domain.ports import UserRepository
-from app.modules.media.public import QueueSummary, VideoProcessingStatus
+from app.modules.media.public import VideoProcessingStatus
 from app.modules.orchestration.domain.model import FlowStatus
 from app.modules.videos.application.list_videos import ListVideos, ListVideosQuery
 from app.modules.videos.domain.video import Video
@@ -29,7 +29,6 @@ RECENT_FAILURES = 5
 class InstanceOverview:
     accounts: AccountsOverview
     clips: dict[VideoProcessingStatus, int]
-    queue: QueueSummary
     recent_failures: list[Video]
 
 
@@ -37,7 +36,6 @@ def gather_overview(
     actor: Actor,
     user_repository: UserRepository,
     list_videos: ListVideos,
-    queue_summary: Callable[[], QueueSummary],
 ) -> InstanceOverview:
     """Collect the figures of the panel.
 
@@ -56,7 +54,6 @@ def gather_overview(
     return InstanceOverview(
         accounts=get_accounts_overview(user_repository),
         clips=clips,
-        queue=queue_summary(),
         recent_failures=list(failures),
     )
 
@@ -104,13 +101,12 @@ def _load_messaging() -> MessagingOverview:
 
 
 def _load_overview(actor: Actor) -> InstanceOverview:
-    # Imported here so the view can be registered without a database or Redis.
+    # Imported here so the view can be registered without a database.
     from app.modules.accounts.wiring import open_accounts_services
-    from app.modules.media.wiring import open_media_operations
     from app.modules.videos.wiring import open_videos_services
 
-    with open_accounts_services() as accounts, open_videos_services() as videos, open_media_operations() as media:
-        return gather_overview(actor, accounts.user_repository, videos.list_videos, media.queue_summary.execute)
+    with open_accounts_services() as accounts, open_videos_services() as videos:
+        return gather_overview(actor, accounts.user_repository, videos.list_videos)
 
 
 @dataclass
@@ -184,11 +180,6 @@ class InstanceStatus:
     processing: Annotated[int, Label("Procesando")] = 0
     ready: Annotated[int, Label("Listos")] = 0
     failed: Annotated[int, Label("Fallidos")] = 0
-    redis: Annotated[str, Label("Redis"), Section("Cola")] = ""
-    workers: Annotated[int, Label("Workers conectados")] = 0
-    queued_jobs: Annotated[int, Label("Jobs en cola")] = 0
-    started_jobs: Annotated[int, Label("Jobs en curso")] = 0
-    failed_jobs: Annotated[int, Label("Jobs fallidos")] = 0
     running_flows: Annotated[int, Label("Flujos en curso"), Section("Flujos y mensajería")] = 0
     dead_flows: Annotated[int, Label("Flujos muertos")] = 0
     unpublished: Annotated[int, Label("Mensajes sin publicar (outbox)")] = 0
@@ -212,12 +203,6 @@ class InstanceStatus:
         self.processing = overview.clips[VideoProcessingStatus.PROCESSING]
         self.ready = overview.clips[VideoProcessingStatus.READY]
         self.failed = overview.clips[VideoProcessingStatus.FAILED]
-        queue = overview.queue
-        self.redis = "Responde" if queue.reachable else f"No responde ({queue.detail})"
-        self.workers = queue.workers
-        self.queued_jobs = queue.queued
-        self.started_jobs = queue.started
-        self.failed_jobs = queue.failed
         self.recent_failures = [_failed_row(video) for video in overview.recent_failures]
         messaging = _load_messaging()
         self.running_flows = messaging.running_flows

@@ -19,10 +19,10 @@ clip↔categoría y clip↔tag. Emite `videos.clip.created` y `videos.clip.delet
    Repetición completada → devuelve la respuesta guardada; payload distinto o en curso → 409.
 3. `UploadVideo`: genera UUID, `LocalVideoStorage.save_original` valida MIME, tamaño (en streaming por
    chunks de 1 MiB) y duración (ffprobe), y guarda en `originals/<id>/original.<ext>`.
-4. Crea la fila `videos` con `processing_status=pending` y hace `commit`; si falla, `rollback` y borra el original.
-5. Encola en RQ con job id `video-processing-<id>` (idempotente: no reencola si ya está en cola/activo).
-   Si Redis falla → borra el vídeo (con su `commit`) y los ficheros y responde 503.
-6. Responde 201 sin esperar al procesado.
+4. Crea la fila `videos` con `processing_status=pending` y, en el mismo `commit`, `videos.clip.created` en el
+   outbox; si falla, `rollback` y borra el original.
+5. Responde 201 sin esperar al procesado: el evento arranca el flujo `media.clip.processing` (1.8a).
+   Ya no hay 503 por la cola.
 
 ## Diagrama: subida de vídeo
 
@@ -36,8 +36,7 @@ sequenceDiagram
     participant VS as LocalVideoStorage
     participant FP as ffprobe
     participant VR as VideoRepository
-    participant Q as RqVideoProcessingQueue
-    participant RD as Redis
+    participant OB as Outbox
 
     C->>R: multipart (file, metadata) + Idempotency-Key opcional
     R->>R: normaliza los campos y calcula el hash (metadata + contenido)
@@ -57,15 +56,8 @@ sequenceDiagram
         R-->>C: 400 / 413
     end
     UV->>VR: create(status=pending)
+    UV->>OB: videos.clip.created (arranca el flujo de procesado)
     UV->>UV: UnitOfWork.commit() (si falla: rollback y borra el original)
-    R->>Q: enqueue(video_id)
-    Q->>RD: fetch_job(video-processing-id); si no está activo, se encola
-    alt Redis falla
-        R->>VR: delete
-        R->>R: UnitOfWork.commit()
-        R->>VS: delete_video_files
-        R-->>C: 503
-    end
     R->>IR: complete(201, body)
     R-->>C: 201 VideoDetail (pending)
 ```
@@ -75,12 +67,12 @@ sequenceDiagram
 ```mermaid
 stateDiagram-v2
     [*] --> pending: POST /videos
-    pending --> processing: el worker toma el job
+    pending --> processing: el rol worker ejecuta jobs.media.clip.process
     processing --> ready: transcode correcto
-    processing --> failed: error (reintento de RQ ⇒ vuelve a processing)
-    failed --> pending: retry de super_admin (borra las salidas)
-    processing --> pending: retry de super_admin
-    pending --> pending: retry de super_admin / reconciliación al arrancar
+    processing --> pending: fallo temporal con reintentos por delante
+    processing --> failed: original ausente o ilegible, o último intento
+    failed --> pending: «Reprocesar» de super_admin (borra las salidas)
+    pending --> pending: app media resume-processing (clip sin flujo en marcha)
     ready --> [*]: DELETE
     failed --> [*]: DELETE
 ```

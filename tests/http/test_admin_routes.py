@@ -15,7 +15,6 @@ from app.modules.admin.entrypoints.schemas import (
 )
 from app.modules.admin.wiring import (
     get_admin_event_recorder,
-    get_admin_queue_inspector,
     get_admin_read_model,
 )
 from app.modules.accounts.wiring import get_current_user, require_admin, require_super_admin
@@ -24,10 +23,9 @@ from app.modules.media.public import ProcessingRequested
 from app.modules.media.wiring import get_video_storage
 from app.modules.videos.wiring import get_video_repository
 
-from app.modules.media.wiring import get_processing_queue_admin
 from app.shared.domain.audit import AuditRecord
 from app.shared.wiring import get_audit_trail
-from tests.fakes import FakeAuditTrail, FakeProcessingQueueAdmin, FakeVideoRepository, FakeVideoStorage
+from tests.fakes import FakeAuditTrail, FakeVideoRepository, FakeVideoStorage
 
 
 class FakeAdminReadModel:
@@ -122,16 +120,6 @@ class FakeAdminReadModel:
         return []
 
 
-class FakeAdminQueueInspector:
-    def summary(self):
-        from app.modules.media.domain.operations import QueueSummary
-
-        return QueueSummary(reachable=True, detail="Healthy", queued=1)
-
-    def jobs(self):
-        return []
-
-
 class FakeAdminEventRecorder:
     def __init__(self) -> None:
         self.worker_events = []
@@ -210,7 +198,7 @@ def test_admin_config_returns_safe_configuration_only(app, client, user_factory)
 
 
 @pytest.mark.http
-def test_admin_queue_and_audit_endpoints(
+def test_admin_audit_endpoint_and_the_queue_routes_are_gone(
     app,
     client,
     user_factory,
@@ -218,17 +206,16 @@ def test_admin_queue_and_audit_endpoints(
     admin = user_factory(role="admin")
     app.dependency_overrides[require_admin] = lambda: admin
     app.dependency_overrides[get_admin_read_model] = lambda: FakeAdminReadModel()
-    app.dependency_overrides[get_admin_queue_inspector] = lambda: FakeAdminQueueInspector()
-    app.dependency_overrides[get_processing_queue_admin] = lambda: FakeProcessingQueueAdmin()
     app.dependency_overrides[get_audit_trail] = lambda: FakeAuditTrail(
         [AuditRecord("a1", "u1", "root", "user.delete", "user", "u2", "success", {"username": "ana"}, datetime(2026, 11, 26))]
     )
 
-    queue_response = client.get("/admin/queue/jobs")
     audit_response = client.get("/admin/audit")
 
-    assert queue_response.status_code == 200
-    assert queue_response.json() == []
+    # RQ left in the 1.8b: its routes answer 404 (the frontend was told in release-v2.md).
+    assert client.get("/admin/queue/jobs").status_code == 404
+    assert client.post("/admin/queue/jobs/job-1/requeue").status_code == 404
+    assert client.delete("/admin/queue/failed-jobs").status_code == 404
     assert audit_response.status_code == 200
     [entry] = audit_response.json()
     assert (entry["actorUsername"], entry["action"], entry["entity"], entry["result"]) == (
@@ -268,37 +255,3 @@ def test_admin_retry_requires_super_admin_and_asks_for_processing_again(
     assert event_recorder.audit_entries[0]["action"] == "processing.retry.requested"
     assert event_recorder.audit_entries[0]["result"] == "success"
     assert event_recorder.worker_events == []  # processing no longer writes worker_events (decision 15)
-
-
-@pytest.mark.http
-def test_admin_queue_actions_keep_their_contract(app, client, user_factory, audit_log) -> None:
-    from uuid import uuid4
-
-    from app.modules.media.domain.operations import QueueJob
-    from app.modules.media.wiring import get_worker_event_log
-    from tests.fakes import FakeWorkerEventLog
-
-    super_admin = user_factory(role="super_admin")
-    video_id = str(uuid4())
-    queue = FakeProcessingQueueAdmin(
-        [QueueJob("job-1", video_id, "failed", 1, None), QueueJob("job-2", video_id, "failed", 1, None)]
-    )
-    app.dependency_overrides[require_super_admin] = lambda: super_admin
-    app.dependency_overrides[get_processing_queue_admin] = lambda: queue
-    app.dependency_overrides[get_worker_event_log] = lambda: FakeWorkerEventLog()
-
-    requeued = client.post("/admin/queue/jobs/job-1/requeue")
-    missing = client.post("/admin/queue/jobs/nope/requeue")
-    deleted = client.delete("/admin/queue/jobs/job-1")
-    not_found = client.delete("/admin/queue/jobs/nope")
-    cleared = client.delete("/admin/queue/failed-jobs")
-
-    assert requeued.status_code == 200
-    assert requeued.json() == {"id": "job-1", "videoId": video_id, "status": "queued", "attempts": 1, "enqueuedAt": None}
-    assert (missing.status_code, missing.json()["detail"]) == (404, "Job not found or cannot be requeued")
-    assert deleted.status_code == 204
-    assert (not_found.status_code, not_found.json()["detail"]) == (404, "Job not found")
-    assert cleared.status_code == 204 and queue.jobs() == []
-    assert [entry.action for entry in audit_log.entries] == [
-        "queue.job.requeue", "queue.job.requeue", "queue.job.delete", "queue.job.delete", "queue.failed_jobs.clear"
-    ]

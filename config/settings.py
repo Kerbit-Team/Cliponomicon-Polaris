@@ -6,8 +6,6 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 APP_NAME = "Cliponomicon Polaris"
 APP_VERSION = "1.2.0"
 JWT_ALGORITHM = "HS256"
-# RQ queue; goes away with RQ in step 1.8.
-VIDEO_PROCESSING_QUEUE_NAME = "video-processing"
 
 
 class Settings(BaseSettings):
