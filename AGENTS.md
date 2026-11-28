@@ -32,7 +32,8 @@ y consume esta API.
 - **Quien conduce** es el usuario (SrSpooderman): responde las preguntas, confirma el
   comportamiento y da el *adelante*.
 - **Quien revisa y mergea** también es el usuario. El agente abre la MR y **nunca mergea**.
-- **El frontend** decide su lado; un cambio de contrato HTTP se coordina con su equipo.
+- **El frontend se adapta a la API**: el contrato HTTP se diseña aquí, sin esperar a su equipo, y cada cambio se
+  avisa en [release-v2.md](docs/notes/release-v2.md) (acordado 2026-11-28).
 - Una regla que nace de una decisión se anota con su fecha.
 - **El vault ITmcp es la norma general del usuario; en polaris mandan las reglas de este repo**
   donde difieran (acordado 2026-11-27).
