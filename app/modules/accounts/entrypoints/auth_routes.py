@@ -1,10 +1,11 @@
+from uuid import UUID
 
 from datetime import datetime, timedelta, timezone
-from uuid import UUID, uuid4
+from uuid import uuid4
 from urllib.parse import urlencode, urlparse
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from fastapi.responses import RedirectResponse
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, Response, status
+from fastapi.responses import JSONResponse, RedirectResponse
 from jose import JWTError, jwt
 from pydantic import ValidationError
 
@@ -15,6 +16,15 @@ from app.modules.accounts.application.login import (
     LoginUser,
     LoginUserCommand,
 )
+from app.modules.accounts.application.session_management import CloseOwnSessions, ListOwnSessions, SessionNotFoundError
+from app.modules.accounts.application.sessions import (
+    ExchangeCode,
+    InvalidExchangeCodeError,
+    InvalidRefreshTokenError,
+    Logout,
+    RefreshSession,
+)
+from app.modules.accounts.domain.sessions import AuthSession
 from app.modules.accounts.application.oidc_login import (
     OidcAuthenticationError,
     OidcLogin,
@@ -32,24 +42,31 @@ from app.modules.accounts.entrypoints.auth_schemas import (
     LoginResponse,
     OidcAuthorizeResponse,
     OidcCallbackRequest,
+    OidcExchangeRequest,
     RefreshTokenRequest,
     RegisterRequest,
+    SessionResponse,
     UserResponse,
 )
 from app.modules.accounts.wiring import (
+    get_close_own_sessions,
+    get_current_session_id,
     get_current_user,
+    get_exchange_code,
+    get_list_own_sessions,
     get_jwt_service,
     get_login_user,
+    get_logout,
     get_oidc_login,
+    get_refresh_session,
     get_register_user,
     require_admin,
 )
 from app.modules.accounts.infrastructure.jwt_service import JwtService
-from app.modules.accounts.domain.ports import UserRepository
 from app.modules.accounts.domain.user import User
-from app.modules.accounts.wiring import get_user_repository
 from app.shared.infrastructure.logging import get_logger
-from app.modules.accounts.public import CorsSettings, OidcSettings
+from app.modules.accounts.public import CorsSettings, OidcSettings, RefreshTokenDelivery, SessionSettings
+from app.shared.infrastructure.db.types import utc_now
 from app.modules.settings.public import read_settings
 from config.settings import JWT_ALGORITHM, settings
 
@@ -57,6 +74,63 @@ from config.settings import JWT_ALGORITHM, settings
 router = APIRouter(prefix="/auth", tags=["auth"])
 logger = get_logger(__name__)
 OIDC_STATE_AUDIENCE = "oidc-login"
+REFRESH_COOKIE = "refresh_token"
+# /auth and not /auth/refresh (decision 30b): the logout needs the cookie too.
+REFRESH_COOKIE_PATH = "/auth"
+TRUE_VALUES = {"1", "true", "on", "yes"}
+
+
+def _uses_cookie(session_settings: SessionSettings) -> bool:
+    return session_settings.refresh_token_delivery == RefreshTokenDelivery.COOKIE
+
+
+def _set_refresh_cookie(response: Response, request: Request, token: str, session: AuthSession) -> None:
+    """Put the refresh token in its httpOnly cookie (decision 30b).
+
+    Why it exists:
+        Without «Recuérdame» the cookie has no date, so the browser drops it when
+        it closes; with it, it lasts as long as the session. ``Secure`` follows
+        the scheme the API sees: behind a TLS proxy, Uvicorn needs
+        ``--proxy-headers`` to see https.
+    """
+    session_settings = read_settings(SessionSettings)
+    max_age = max(int((session.expires_at - utc_now()).total_seconds()), 0) if session.remember else None
+    response.set_cookie(
+        REFRESH_COOKIE,
+        token,
+        max_age=max_age,
+        path=REFRESH_COOKIE_PATH,
+        domain=session_settings.cookie_domain,
+        secure=request.url.scheme == "https",
+        httponly=True,
+        samesite="strict",
+    )
+
+
+def _clear_refresh_cookie(response: Response) -> None:
+    response.delete_cookie(
+        REFRESH_COOKIE,
+        path=REFRESH_COOKIE_PATH,
+        domain=read_settings(SessionSettings).cookie_domain,
+        httponly=True,
+        samesite="strict",
+    )
+
+
+def _deliver(request: Request, response: Response, result: LoginResult) -> LoginResponse:
+    """The login response, with the refresh token in the cookie or in the body as the settings say."""
+    body = LoginResponse.from_result(result)
+    if _uses_cookie(read_settings(SessionSettings)):
+        _set_refresh_cookie(response, request, result.refresh_token, result.session)
+        body.refresh_token = None
+    return body
+
+
+def _presented_refresh_token(request: Request, body: RefreshTokenRequest | None) -> str | None:
+    """The body wins over the cookie, so a client in «body» mode works whatever cookie it still has."""
+    if body is not None and body.refresh_token:
+        return body.refresh_token
+    return request.cookies.get(REFRESH_COOKIE)
 
 
 async def _login_request_from_http_request(request: Request) -> LoginRequest:
@@ -68,6 +142,7 @@ async def _login_request_from_http_request(request: Request) -> LoginRequest:
             return LoginRequest(
                 username=str(form.get("username", "")),
                 password=str(form.get("password", "")),
+                remember_me=str(form.get("remember_me", "")).strip().lower() in TRUE_VALUES,
             )
 
         return LoginRequest.model_validate(await request.json())
@@ -240,6 +315,7 @@ def register(
 @router.post("/login", response_model=LoginResponse)
 async def login(
     request: Request,
+    response: Response,
     login_user: LoginUser = Depends(get_login_user),
 ) -> LoginResponse:
     login_request = await _login_request_from_http_request(request)
@@ -249,6 +325,8 @@ async def login(
             LoginUserCommand(
                 username=login_request.username,
                 password=login_request.password,
+                remember=login_request.remember_me,
+                user_agent=request.headers.get("user-agent"),
             )
         )
     except InvalidCredentialsError:
@@ -272,44 +350,66 @@ async def login(
         )
 
     logger.info(
-        "Login succeeded user_id=%s username=%s role=%s",
+        "Login succeeded user_id=%s username=%s role=%s session_id=%s remember=%s",
         result.user.id,
         result.user.username,
         result.user.role.value,
+        result.session.id,
+        result.session.remember,
     )
-    return LoginResponse.from_result(result)
+    return _deliver(request, response, result)
 
 
 @router.post("/refresh", response_model=LoginResponse)
 def refresh(
-    request: RefreshTokenRequest,
+    request: Request,
+    response: Response,
+    body: RefreshTokenRequest | None = Body(default=None),
+    refresh_session: RefreshSession = Depends(get_refresh_session),
     jwt_service: JwtService = Depends(get_jwt_service),
-    user_repository: UserRepository = Depends(get_user_repository),
-) -> LoginResponse:
-    credentials_error = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Could not refresh credentials",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
-
+):
+    """Swap the refresh token (cookie or body) for a new pair; the old one stops working (decision 25)."""
+    token = _presented_refresh_token(request, body)
     try:
-        payload = jwt_service.decode_refresh_token(request.refresh_token)
-        user_id = UUID(payload["sub"])
-    except (JWTError, KeyError, ValueError):
-        raise credentials_error
-
-    user = user_repository.get_by_id(user_id)
-    if user is None or not user.is_active:
-        raise credentials_error
-
-    return LoginResponse.from_result(
-        LoginResult(
-            access_token=jwt_service.create_access_token(user),
-            refresh_token=jwt_service.create_refresh_token(user),
-            token_type="bearer",
-            user=user_to_public(user),
+        if not token:
+            raise InvalidRefreshTokenError
+        result = refresh_session.execute(token)
+    except InvalidRefreshTokenError:
+        failed = JSONResponse(
+            {"detail": "Could not refresh credentials"},
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            headers={"WWW-Authenticate": "Bearer"},
         )
+        _clear_refresh_cookie(failed)
+        return failed
+
+    return _deliver(
+        request,
+        response,
+        LoginResult(
+            access_token=jwt_service.create_access_token(result.user, result.session.id),
+            refresh_token=result.refresh_token,
+            token_type="bearer",
+            user=user_to_public(result.user),
+            session=result.session,
+        ),
     )
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(
+    request: Request,
+    body: RefreshTokenRequest | None = Body(default=None),
+    logout_session: Logout = Depends(get_logout),
+) -> Response:
+    """Close the session of the refresh token (cookie or body) and drop the cookie; always 204.
+
+    The access token is not stored, so it keeps working until it expires (15 min by default).
+    """
+    logout_session.execute(_presented_refresh_token(request, body))
+    done = Response(status_code=status.HTTP_204_NO_CONTENT)
+    _clear_refresh_cookie(done)
+    return done
 
 
 @router.get("/oidc/authorize", response_model=OidcAuthorizeResponse)
@@ -345,6 +445,7 @@ def oidc_authorize(
 
 @router.get("/oidc/callback", response_class=RedirectResponse)
 def oidc_callback_redirect(
+    request: Request,
     code: str = Query(..., min_length=1),
     state: str = Query(..., min_length=1),
     oidc_login: OidcLogin = Depends(get_oidc_login),
@@ -360,10 +461,11 @@ def oidc_callback_redirect(
     )
 
     try:
-        result = oidc_login.execute(
+        exchange_code = oidc_login.start_exchange(
             OidcLoginCommand(
                 code=code,
                 redirect_uri=redirect_uri,
+                user_agent=request.headers.get("user-agent"),
             )
         )
     except InactiveUserError:
@@ -383,22 +485,54 @@ def oidc_callback_redirect(
         )
         return RedirectResponse(redirect_url, status_code=status.HTTP_303_SEE_OTHER)
 
+    # Only a one-time code: tokens in a URL stay in the history and the proxy logs (decision 29, B-003).
     return_to = str(state_payload.get("return_to") or "/dashboard")
-    redirect_url = _redirect_with_query(
-        _oidc_frontend_callback_uri(str(state_payload.get("frontend_origin") or "")),
-        {
-            "access_token": result.access_token,
-            "refresh_token": result.refresh_token,
-            "token_type": result.token_type,
-            "return_to": return_to,
-        },
+    return RedirectResponse(
+        _redirect_with_query(
+            _oidc_frontend_callback_uri(str(state_payload.get("frontend_origin") or "")),
+            {"code": exchange_code, "return_to": return_to},
+        ),
+        status_code=status.HTTP_303_SEE_OTHER,
     )
-    return RedirectResponse(redirect_url, status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/oidc/exchange", response_model=LoginResponse)
+def oidc_exchange(
+    body: OidcExchangeRequest,
+    request: Request,
+    response: Response,
+    exchange: ExchangeCode = Depends(get_exchange_code),
+    jwt_service: JwtService = Depends(get_jwt_service),
+) -> LoginResponse:
+    """Swap the code of the OIDC redirect for the tokens, as ``/auth/login`` returns them."""
+    _ensure_oidc_enabled()
+    try:
+        result = exchange.execute(body.code)
+    except InvalidExchangeCodeError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired code",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    logger.info("OIDC code exchanged user_id=%s session_id=%s", result.user.id, result.session.id)
+    return _deliver(
+        request,
+        response,
+        LoginResult(
+            access_token=jwt_service.create_access_token(result.user, result.session.id),
+            refresh_token=result.refresh_token,
+            token_type="bearer",
+            user=user_to_public(result.user),
+            session=result.session,
+        ),
+    )
 
 
 @router.post("/oidc/callback", response_model=LoginResponse)
 def oidc_callback(
     request: OidcCallbackRequest,
+    http_request: Request,
+    response: Response,
     oidc_login: OidcLogin = Depends(get_oidc_login),
 ) -> LoginResponse:
     _ensure_oidc_enabled()
@@ -409,6 +543,7 @@ def oidc_callback(
             OidcLoginCommand(
                 code=request.code,
                 redirect_uri=_oidc_redirect_uri(),
+                user_agent=http_request.headers.get("user-agent"),
             )
         )
     except InactiveUserError:
@@ -430,9 +565,47 @@ def oidc_callback(
         result.user.username,
         result.user.role.value,
     )
-    return LoginResponse.from_result(result)
+    return _deliver(http_request, response, result)
 
 
 @router.get("/me", response_model=UserResponse)
 def me(current_user: User = Depends(get_current_user)) -> UserResponse:
     return UserResponse.from_domain(current_user)
+
+
+@router.get("/sessions", response_model=list[SessionResponse])
+def list_my_sessions(
+    current_user: User = Depends(get_current_user),
+    current_session: UUID | None = Depends(get_current_session_id),
+    list_sessions: ListOwnSessions = Depends(get_list_own_sessions),
+) -> list[SessionResponse]:
+    """Your open sessions, most recently used first; ``current`` marks the one of this access token."""
+    return [
+        SessionResponse.from_domain(view.session, current=view.current)
+        for view in list_sessions.execute(current_user.id, current_session)
+    ]
+
+
+@router.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
+def close_my_session(
+    session_id: UUID,
+    current_user: User = Depends(get_current_user),
+    close: CloseOwnSessions = Depends(get_close_own_sessions),
+) -> Response:
+    try:
+        close.one(current_user.id, session_id)
+    except SessionNotFoundError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete("/sessions", status_code=status.HTTP_204_NO_CONTENT)
+def close_my_sessions(
+    keep_current: bool = Query(False),
+    current_user: User = Depends(get_current_user),
+    current_session: UUID | None = Depends(get_current_session_id),
+    close: CloseOwnSessions = Depends(get_close_own_sessions),
+) -> Response:
+    """Close every session of yours; with ``keep_current``, all but this one (a token without ``sid`` keeps none)."""
+    close.all(current_user.id, current_session if keep_current else None)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

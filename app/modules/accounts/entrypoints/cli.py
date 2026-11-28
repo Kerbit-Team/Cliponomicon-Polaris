@@ -82,7 +82,7 @@ def register_commands(subparsers: argparse._SubParsersAction) -> None:
         help="Set a new password for a local user.",
         description=(
             "Set a new password for a local user. Asks for it twice, without echo. "
-            "Tokens already issued stay valid until they expire."
+            "Closes every session of the user; an access token already issued lasts until it expires."
         ),
     )
     reset.add_argument("username", help="User whose password is reset.")
@@ -141,7 +141,8 @@ def reset_password_command(
 
     logger.warning("Password reset from console user_id=%s username=%s", user.id, user.username)
     print(
-        f"Password of '{user.username}' changed. Tokens already issued stay valid until they expire.",
+        f"Password of '{user.username}' changed and every session closed. "
+        "An access token already issued lasts until it expires.",
         file=io.stdout,
     )
     return 0

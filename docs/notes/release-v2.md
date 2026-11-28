@@ -46,6 +46,13 @@ fichero se vacía. Un paso nuevo que cambie algo de esto lo añade aquí en su M
 - +1,3 MB y una descarga de Maven Central al construir (el renderizador de Mateu, con checksum)
   (1.2).
 
+- Migración `auth_sessions` (1.9a): una fila por inicio de sesión.
+- La cookie del refresh token lleva `Secure` cuando la API ve la petición por HTTPS. Detrás del proxy con TLS,
+  Uvicorn tiene que fiarse de sus cabeceras: `--proxy-headers` y `--forwarded-allow-ips` con la IP del proxy (o la
+  variable `FORWARDED_ALLOW_IPS`). Si no, la cookie sale sin `Secure` (1.9a).
+- Si frontend y API van en subdominios distintos del mismo dominio, poner ese dominio en Configuración › Sesión ›
+  «Dominio de la cookie». Si van en dominios distintos, cambiar «Entrega del refresh token» a `body` (1.9a).
+
 **Al desplegar**
 - Migrar y reiniciar todos los procesos a la vez: un proceso con el código viejo no puede escribir
   `worker_events` ni la auditoría tras la migración de B-125 (1.5d).
@@ -61,6 +68,22 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
 - La subida ya no responde 503 si la cola de procesado no está (1.8a).
 - `/admin/queue/*` desaparece con RQ y responde 404 (1.8b). `GET /admin/dashboard` mantiene sus campos;
   `activeJobs` pasa a ser los clips en `processing` y `failedJobs` los flujos de procesado muertos.
+- Sesiones (1.9a):
+  - el refresh token va por defecto en una cookie `httpOnly` (`Path=/auth`): `refresh_token` llega `null` en el
+    cuerpo de `/auth/login`, `/auth/refresh` y `POST /auth/oidc/callback`. Las peticiones a `/auth/*` tienen que
+    mandar la cookie (`credentials: "include"` si el frontend está en otro origen);
+  - `POST /auth/refresh` sin cuerpo usa la cookie. Cada refresh token vale una vez: reutilizar uno viejo da 401 y
+    cierra la sesión. Excepción: durante 30 s tras renovar, el token anterior sirve una vez más (dos pestañas que
+    renuevan a la vez); el margen se cambia en Configuración › Sesión;
+  - `POST /auth/login` admite `remember_me`;
+  - nuevo `POST /auth/logout` (204);
+  - el callback OIDC por GET redirige al frontend solo con `code` y `return_to`, sin tokens (1.9b, B-003). El
+    frontend lo canjea con `POST /auth/oidc/exchange {code}` antes de 1 min y recibe lo mismo que en el login.
+    Un código usado dos veces cierra la sesión;
+  - los refresh tokens anteriores dan 401;
+  - el token de acceso lleva `sid`. Nuevos `GET /auth/sessions` (con `current`), `DELETE /auth/sessions/{id}` y
+    `DELETE /auth/sessions?keep_current=true`, y `GET`/`DELETE /users/{id}/sessions` para admins (1.9c);
+  - cambiar la contraseña cierra las demás sesiones del usuario, y desactivarlo las cierra todas (1.9c).
 
 ## Para el changelog de V2
 
@@ -76,3 +99,12 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
   original falta o no se puede leer (1.8a).
 - La pantalla «Cola» del backoffice desaparece con RQ; el procesado se sigue en «Flujos» y «Flujos muertos»
   (1.8b). Tras actualizar, ejecutar `app media resume-processing` para los clips que quedaron en cola.
+- Sesiones con «Recuérdame» y cierre de sesión. El refresh token va en una cookie `httpOnly` y cambia en cada uso.
+  Al actualizar, todos los usuarios tienen que volver a iniciar sesión una vez. `app reset-password` cierra todas
+  las sesiones del usuario. En Configuración › Sesión, «Duración del token de refresco» se sustituye por las
+  duraciones con y sin «Recuérdame» y un tope (1.9a).
+- El inicio de sesión con OIDC ya no pone tokens en la URL: el navegador vuelve con un código de un solo uso que el
+  frontend canjea (1.9b, B-003).
+- Lista de sesiones abiertas y cierre de cada una, desde la API y en la pantalla «Sesiones» del backoffice. El
+  backoffice tiene «Recuérdame» y ya no caduca a los 15 minutos. Cambiar la contraseña o desactivar una cuenta cierra
+  sus sesiones. Una tarea diaria borra las sesiones cerradas hace más de 30 días (1.9c).

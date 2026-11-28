@@ -3,7 +3,14 @@
 import pytest
 
 from app.modules.accounts.public import CorsSettings, OidcDefaultRole, OidcSettings, SessionSettings
-from app.modules.accounts.wiring import get_current_user, get_jwt_service, get_oidc_login, get_oidc_provider
+from app.modules.accounts.domain.sessions import SessionPolicy
+from app.modules.accounts.wiring import (
+    get_current_user,
+    get_jwt_service,
+    get_oidc_login,
+    get_oidc_provider,
+    session_policy,
+)
 from app.modules.media.application.errors import (
     VideoDurationTooShortError,
     VideoFileTooSmallError,
@@ -88,13 +95,17 @@ def test_upload_limit_errors(app, client, user_factory, video_repository, error,
 
 @pytest.mark.unit
 def test_wiring_builds_adapters_with_current_settings(configure) -> None:
-    configure(SessionSettings, access_token_minutes=30, refresh_token_days=2)
+    configure(SessionSettings, access_token_minutes=30, browser_session_hours=8, remember_days=10, absolute_days=20,
+              reuse_grace_seconds=5)
     configure(UploadSettings, min_size_mb=1, max_size_mb=None)
     configure(ProcessingSettings, job_timeout_seconds=120)
     configure(SteamSettings, steam_web_api_key="steam-key", steamgriddb_api_key="grid-key")
 
     jwt_service = get_jwt_service()
-    assert (jwt_service.access_token_minutes, jwt_service.refresh_token_days) == (30, 2)
+    assert jwt_service.access_token_minutes == 30
+    assert session_policy() == SessionPolicy(
+        browser_hours=8, remember_days=10, absolute_days=20, reuse_grace_seconds=5
+    )
     storage = get_video_storage()
     assert (storage.limits.min_size_bytes, storage.limits.max_size_bytes) == (1048576, None)
     assert get_video_transcoder().timeout_seconds() == 120

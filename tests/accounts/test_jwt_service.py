@@ -1,9 +1,11 @@
 import pytest
-from jose import JWTError
+from datetime import datetime, timedelta, timezone
+
+from jose import JWTError, jwt
 
 from app.modules.accounts.infrastructure.jwt_service import JwtService
 from app.modules.accounts.domain.user import UserRole
-from config.settings import settings
+from config.settings import JWT_ALGORITHM, settings
 
 
 @pytest.mark.unit
@@ -24,13 +26,6 @@ def test_jwt_service_creates_decodable_access_token(
     assert payload["type"] == "access"
     assert "exp" in payload
 
-    refresh_token = jwt_service.create_refresh_token(user)
-    refresh_payload = jwt_service.decode_refresh_token(refresh_token)
-
-    assert refresh_payload["sub"] == str(user.id)
-    assert refresh_payload["type"] == "refresh"
-    assert "exp" in refresh_payload
-
 
 @pytest.mark.unit
 def test_jwt_service_raises_for_invalid_token(monkeypatch) -> None:
@@ -42,16 +37,14 @@ def test_jwt_service_raises_for_invalid_token(monkeypatch) -> None:
 
 
 @pytest.mark.unit
-def test_jwt_service_rejects_wrong_token_type(monkeypatch, user_factory) -> None:
+def test_jwt_service_rejects_an_old_refresh_jwt_as_access_token(monkeypatch, user_factory) -> None:
+    # Refresh tokens were JWTs of type "refresh" before step 1.9a; one still around must not open the API.
     monkeypatch.setattr(settings, "secret_key", "test-secret")
-    user = user_factory(username="alice")
-    jwt_service = JwtService()
-
-    refresh_token = jwt_service.create_refresh_token(user)
-    access_token = jwt_service.create_access_token(user)
-
-    with pytest.raises(ValueError):
-        jwt_service.decode_access_token(refresh_token)
+    old_refresh = jwt.encode(
+        {"sub": str(user_factory().id), "type": "refresh", "exp": datetime.now(timezone.utc) + timedelta(days=1)},
+        "test-secret",
+        algorithm=JWT_ALGORITHM,
+    )
 
     with pytest.raises(ValueError):
-        jwt_service.decode_refresh_token(access_token)
+        JwtService().decode_access_token(old_refresh)

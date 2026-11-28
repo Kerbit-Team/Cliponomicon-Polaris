@@ -31,18 +31,21 @@ sequenceDiagram
     B->>M: GET /backoffice/status
     M-->>B: página; sin sesión, el renderizador redirige
     B->>L: GET /backoffice/login?continue=...
-    B->>L: POST usuario y contraseña
-    L->>L: LoginUser; solo admin y super_admin
-    L-->>B: 303 a continue + cookie httpOnly backoffice_session (token de acceso)
+    B->>L: POST usuario, contraseña y «Recuérdame»
+    L->>L: LoginUser abre una sesión backoffice; solo admin y super_admin
+    L-->>B: 303 a continue + cookie httpOnly backoffice_session (token de la sesión)
     B->>M: POST /backoffice/mateu/v3/sync/status (con la cookie)
-    MW->>MW: token → usuario activo → request.state.mateu_identity (rol)
+    MW->>MW: sesión abierta → usuario activo → request.state.mateu_identity (rol)
     M->>M: @eyes_only(roles) decide 200 o 403
 ```
 
   - Cookie `httpOnly`, `SameSite=Strict`, `Path=/backoffice`, `Secure` si la petición llega por HTTPS.
-  - Dura lo mismo que el token de acceso (15 minutos); después hay que volver a entrar. Las sesiones con renovación llegan con B-067.
+  - Guarda el token de una sesión `backoffice` de `auth_sessions` (1.9c), comprobada en cada petición: cerrarla desde
+    «Sesiones» o la API tiene efecto al momento. Duraciones de Configuración › Sesión: sin «Recuérdame», 12 h desde el
+    login y cookie de sesión del navegador; con él, 30 días desde el último uso (se escribe como mucho una vez por
+    minuto), con tope de 90.
   - `continue` solo acepta rutas de `/backoffice` del mismo host (evita redirecciones abiertas).
-  - Cerrar sesión: `/backoffice/logout`.
+  - Cerrar sesión: `/backoffice/logout`, que también cierra la sesión en la tabla.
 - **Permisos:** cada vista lleva `@eyes_only(roles=...)`; sin identidad o con otro rol, Mateu responde 403 y la oculta del menú.
   Las acciones no declaradas (`@button`, `@toolbar`, `@action`) también dan 403.
 - **Datos:** Mateu crea la vista en cada petición, así que se carga en `__init__`. Fuera de `Depends`, la sesión de base de datos
@@ -68,6 +71,12 @@ sequenceDiagram
 - **Cola** y **Eventos del worker** (1.3c-3, `media/entrypoints/backoffice.py`, rutas `queue` y `worker-events`).
 - **Auditoría** (1.3c-4, `app/shared/entrypoints/audit_backoffice.py`, ruta `audit`): solo lectura, paginada, búsqueda por
   usuario o id, filtros por acción, tipo y resultado; el detalle muestra los metadatos (antes y después de un cambio).
+- **Sesiones** (1.9c, `accounts/entrypoints/backoffice.py`, ruta `sessions`): sesiones de la API y del backoffice, las
+  propias y las de rangos inferiores. Búsqueda por usuario, filtro abiertas o cerradas (abiertas por defecto) y
+  «Cerrar» en la barra para las seleccionadas (auditado si no es tuya). El estado de una cerrada dice su motivo.
+  En **Usuarios**, «Cerrar sesiones» cierra todas las de los usuarios seleccionados. Va en la barra del listado y no
+  en el detalle: Mateu no ejecuta un `view_toolbar_button` en el detalle de un `Listing` (hallazgo
+  `2026-11-28-mateu-boton-detalle`).
 - **Flujos**, **Flujos muertos** y **Tareas programadas** (1.6d, `orchestration/entrypoints/backoffice.py`, rutas `flows`,
   `dead-flows` y `scheduled-tasks`). Las ven `admin` y `super_admin`; actuar es solo de `super_admin` y queda auditado:
   - Flujos: listado paginado en la base, filtros por estado y tipo, detalle con todos los pasos; «Cancelar» sobre filas

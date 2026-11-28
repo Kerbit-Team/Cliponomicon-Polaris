@@ -5,7 +5,7 @@ import pytest
 from app.modules.accounts.application.oidc_login import OidcIdentity, OidcLogin, OidcLoginCommand
 from app.modules.accounts.domain.user import AuthProvider
 from tests.fakes import FakeAccessTokenService, FakeUserRepository
-from tests.fakes import FakeUnitOfWork
+from tests.fakes import FakeSessionRepository, FakeUnitOfWork, fake_session_tokens
 
 
 @dataclass
@@ -24,6 +24,7 @@ class StubOidcProvider:
 @pytest.mark.unit
 def test_oidc_login_creates_oidc_user_and_returns_internal_token() -> None:
     repository = FakeUserRepository()
+    sessions = FakeSessionRepository()
     access_tokens = FakeAccessTokenService(token="clip-token")
     provider = StubOidcProvider(
         OidcIdentity(
@@ -33,7 +34,7 @@ def test_oidc_login_creates_oidc_user_and_returns_internal_token() -> None:
             groups=["cliponomicon-admins"],
         )
     )
-    login = OidcLogin(repository, access_tokens, provider, FakeUnitOfWork())
+    login = OidcLogin(repository, access_tokens, provider, fake_session_tokens(sessions), FakeUnitOfWork())
 
     result = login.execute(
         OidcLoginCommand(
@@ -43,6 +44,8 @@ def test_oidc_login_creates_oidc_user_and_returns_internal_token() -> None:
     )
 
     assert result.access_token == "clip-token"
+    [session] = sessions.of(result.user.id)
+    assert session.remember is False and result.refresh_token.startswith(f"{session.id}.")
     assert result.user.auth_provider == AuthProvider.OIDC
     assert result.user.oidc_subject == "keycloak-user-id"
     assert result.user.oidc_email == "alice@example.com"
@@ -55,6 +58,7 @@ def test_oidc_login_creates_oidc_user_and_returns_internal_token() -> None:
 def test_oidc_login_does_not_link_existing_local_user_by_email(user_factory) -> None:
     local_user = user_factory(username="alice")
     repository = FakeUserRepository([local_user])
+    sessions = FakeSessionRepository()
     access_tokens = FakeAccessTokenService()
     provider = StubOidcProvider(
         OidcIdentity(
@@ -64,7 +68,7 @@ def test_oidc_login_does_not_link_existing_local_user_by_email(user_factory) -> 
             groups=[],
         )
     )
-    login = OidcLogin(repository, access_tokens, provider, FakeUnitOfWork())
+    login = OidcLogin(repository, access_tokens, provider, fake_session_tokens(sessions), FakeUnitOfWork())
 
     result = login.execute(
         OidcLoginCommand(
@@ -88,6 +92,7 @@ def test_oidc_login_reuses_local_user_linked_by_keycloak_subject(user_factory) -
         oidc_groups=["old-group"],
     )
     repository = FakeUserRepository([oidc_user])
+    sessions = FakeSessionRepository()
     access_tokens = FakeAccessTokenService()
     provider = StubOidcProvider(
         OidcIdentity(
@@ -97,7 +102,7 @@ def test_oidc_login_reuses_local_user_linked_by_keycloak_subject(user_factory) -
             groups=["cliponomicon-admins"],
         )
     )
-    login = OidcLogin(repository, access_tokens, provider, FakeUnitOfWork())
+    login = OidcLogin(repository, access_tokens, provider, fake_session_tokens(sessions), FakeUnitOfWork())
 
     result = login.execute(
         OidcLoginCommand(
@@ -113,3 +118,18 @@ def test_oidc_login_reuses_local_user_linked_by_keycloak_subject(user_factory) -
     assert result.user.oidc_name == "Alice Doe"
     assert result.user.oidc_groups == ["cliponomicon-admins"]
     assert repository.created == []
+
+
+@pytest.mark.unit
+def test_start_exchange_opens_a_waiting_session_and_returns_only_a_code() -> None:
+    repository = FakeUserRepository()
+    sessions = FakeSessionRepository()
+    access_tokens = FakeAccessTokenService()
+    provider = StubOidcProvider(OidcIdentity(subject="kc-1", name="Alice", email="alice@example.com", groups=[]))
+    login = OidcLogin(repository, access_tokens, provider, fake_session_tokens(sessions), FakeUnitOfWork())
+
+    code = login.start_exchange(OidcLoginCommand(code="auth-code", redirect_uri="https://api.example.com/cb"))
+
+    [session] = sessions.sessions.values()
+    assert code.startswith(f"{session.id}.") and session.waiting_exchange
+    assert access_tokens.users == []  # no access token until the exchange

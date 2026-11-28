@@ -11,11 +11,31 @@ from app.modules.accounts.application.login import LoginUser
 from app.modules.accounts.application.oidc_login import OidcLogin, OidcProvider
 from app.modules.accounts.application.password_hasher import PasswordHasher
 from app.modules.accounts.application.register import RegisterUser
+from app.modules.accounts.application.session_management import (
+    CloseOwnSessions,
+    CloseSession,
+    CloseUserSessions,
+    ListOwnSessions,
+    ListUserSessions,
+    PurgeClosedSessions,
+    SearchSessions,
+)
+from app.modules.accounts.application.sessions import (
+    ExchangeCode,
+    Logout,
+    RefreshSession,
+    ResolveBackofficeSession,
+    SessionTokens,
+)
 from app.modules.accounts.application.superuser import CreateSuperuser, ResetPassword
 from app.modules.accounts.application.user_management import ChangePassword, DeleteUser, GetUser, ListUsers, UpdateUser
 from app.modules.accounts.infrastructure.jwt_service import JwtService
 from app.modules.accounts.infrastructure.oidc_provider import KeycloakOidcProvider
 from app.modules.accounts.domain.ports import UserRepository
+from app.modules.accounts.domain.jobs import PurgeSessions
+from app.modules.accounts.domain.sessions import SessionClient, SessionPolicy, SessionRepository
+from app.modules.accounts.infrastructure.sessions import SqlAlchemySessionRepository
+from app.shared.infrastructure.db.types import utc_now
 from app.modules.accounts.domain.user import User, UserRole, has_role_at_least
 from app.modules.accounts.public import OidcSettings, SessionSettings
 from app.modules.settings.public import read_settings
@@ -32,6 +52,7 @@ from app.shared.infrastructure.logging import (
 from app.shared.domain.audit import AuditLog
 from app.shared.infrastructure.audit import SqlAlchemyAuditLog
 from app.shared.wiring import get_audit_log, get_unit_of_work, oauth2_scheme, optional_oauth2_scheme
+from app.shared.domain.jobs import JobRoute
 from app.shared.domain.unit_of_work import UnitOfWork
 
 
@@ -51,11 +72,82 @@ def _remember_authenticated_user(request: Request, user: User) -> None:
 
 
 def get_jwt_service() -> JwtService:
-    session = read_settings(SessionSettings)
-    return JwtService(
-        access_token_minutes=session.access_token_minutes,
-        refresh_token_days=session.refresh_token_days,
+    return JwtService(access_token_minutes=read_settings(SessionSettings).access_token_minutes)
+
+
+def session_policy() -> SessionPolicy:
+    settings = read_settings(SessionSettings)
+    return SessionPolicy(
+        browser_hours=settings.browser_session_hours,
+        remember_days=settings.remember_days,
+        absolute_days=settings.absolute_days,
+        reuse_grace_seconds=settings.reuse_grace_seconds,
     )
+
+
+def get_session_repository(db: Session = Depends(get_db)) -> SessionRepository:
+    return SqlAlchemySessionRepository(db)
+
+
+def get_session_tokens(sessions: SessionRepository = Depends(get_session_repository)) -> SessionTokens:
+    return SessionTokens(sessions, session_policy, utc_now)
+
+
+def get_refresh_session(
+    sessions: SessionRepository = Depends(get_session_repository),
+    user_repository: UserRepository = Depends(get_user_repository),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
+) -> RefreshSession:
+    return RefreshSession(sessions, user_repository, session_policy, utc_now, unit_of_work)
+
+
+def get_exchange_code(
+    sessions: SessionRepository = Depends(get_session_repository),
+    user_repository: UserRepository = Depends(get_user_repository),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
+) -> ExchangeCode:
+    return ExchangeCode(sessions, user_repository, utc_now, unit_of_work)
+
+
+def get_list_own_sessions(sessions: SessionRepository = Depends(get_session_repository)) -> ListOwnSessions:
+    return ListOwnSessions(sessions, utc_now)
+
+
+def get_close_own_sessions(
+    sessions: SessionRepository = Depends(get_session_repository),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
+) -> CloseOwnSessions:
+    return CloseOwnSessions(sessions, utc_now, unit_of_work)
+
+
+def get_list_user_sessions(
+    user_repository: UserRepository = Depends(get_user_repository),
+    sessions: SessionRepository = Depends(get_session_repository),
+) -> ListUserSessions:
+    return ListUserSessions(user_repository, sessions, utc_now)
+
+
+def get_close_user_sessions(
+    user_repository: UserRepository = Depends(get_user_repository),
+    sessions: SessionRepository = Depends(get_session_repository),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
+    audit_log: AuditLog = Depends(get_audit_log),
+) -> CloseUserSessions:
+    return CloseUserSessions(user_repository, sessions, utc_now, unit_of_work, audit_log)
+
+
+def get_backoffice_logout(
+    sessions: SessionRepository = Depends(get_session_repository),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
+) -> Logout:
+    return Logout(sessions, utc_now, unit_of_work, SessionClient.BACKOFFICE)
+
+
+def get_logout(
+    sessions: SessionRepository = Depends(get_session_repository),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
+) -> Logout:
+    return Logout(sessions, utc_now, unit_of_work)
 
 
 def get_password_hasher() -> PasswordHasher:
@@ -83,8 +175,9 @@ def get_update_user(
     user_repository: UserRepository = Depends(get_user_repository),
     unit_of_work: UnitOfWork = Depends(get_unit_of_work),
     audit_log: AuditLog = Depends(get_audit_log),
+    sessions: SessionRepository = Depends(get_session_repository),
 ) -> UpdateUser:
-    return UpdateUser(user_repository, unit_of_work, audit_log)
+    return UpdateUser(user_repository, unit_of_work, audit_log, sessions, utc_now)
 
 
 def get_delete_user(
@@ -100,17 +193,19 @@ def get_change_password(
     password_hasher: PasswordHasher = Depends(get_password_hasher),
     unit_of_work: UnitOfWork = Depends(get_unit_of_work),
     audit_log: AuditLog = Depends(get_audit_log),
+    sessions: SessionRepository = Depends(get_session_repository),
 ) -> ChangePassword:
-    return ChangePassword(user_repository, password_hasher, unit_of_work, audit_log)
+    return ChangePassword(user_repository, password_hasher, unit_of_work, audit_log, sessions, utc_now)
 
 
 def get_login_user(
     user_repository: UserRepository = Depends(get_user_repository),
     password_hasher: PasswordHasher = Depends(get_password_hasher),
     jwt_service: JwtService = Depends(get_jwt_service),
+    session_tokens: SessionTokens = Depends(get_session_tokens),
     unit_of_work: UnitOfWork = Depends(get_unit_of_work),
 ) -> LoginUser:
-    return LoginUser(user_repository, password_hasher, jwt_service, unit_of_work)
+    return LoginUser(user_repository, password_hasher, jwt_service, session_tokens, unit_of_work)
 
 
 def get_oidc_provider() -> OidcProvider:
@@ -121,6 +216,7 @@ def get_oidc_login(
     user_repository: UserRepository = Depends(get_user_repository),
     jwt_service: JwtService = Depends(get_jwt_service),
     oidc_provider: OidcProvider = Depends(get_oidc_provider),
+    session_tokens: SessionTokens = Depends(get_session_tokens),
     unit_of_work: UnitOfWork = Depends(get_unit_of_work),
 ) -> OidcLogin:
     oidc = read_settings(OidcSettings)
@@ -128,6 +224,7 @@ def get_oidc_login(
         user_repository,
         jwt_service,
         oidc_provider,
+        session_tokens,
         unit_of_work,
         default_role=UserRole(oidc.default_role.value),
         admin_group=oidc.admin_group,
@@ -149,6 +246,8 @@ def get_current_user(
     try:
         payload = jwt_service.decode_access_token(token)
         user_id = UUID(payload["sub"])
+        # The session the token came from (1.9c); tokens issued before it have none.
+        request.state.session_id = UUID(payload["sid"]) if payload.get("sid") else None
     except (JWTError, KeyError, ValueError):
         set_auth_status("invalid_token")
         raise credentials_error
@@ -169,6 +268,11 @@ def get_current_user(
     return user
 
 
+def get_current_session_id(request: Request, current_user: User = Depends(get_current_user)) -> UUID | None:
+    """The ``sid`` of the access token of this request (1.9c); None for a token issued before it."""
+    return getattr(request.state, "session_id", None)
+
+
 def get_optional_current_user(
     request: Request,
     token: str | None = Depends(optional_oauth2_scheme),
@@ -181,6 +285,8 @@ def get_optional_current_user(
     try:
         payload = jwt_service.decode_access_token(token)
         user_id = UUID(payload["sub"])
+        # The session the token came from (1.9c); tokens issued before it have none.
+        request.state.session_id = UUID(payload["sid"]) if payload.get("sid") else None
     except (JWTError, KeyError, ValueError):
         set_auth_status("invalid_token")
         return None
@@ -254,6 +360,12 @@ class AccountsServices:
     update_user: UpdateUser
     delete_user: DeleteUser
     change_password: ChangePassword
+    session_tokens: SessionTokens
+    search_sessions: SearchSessions
+    close_session: CloseSession
+    close_user_sessions: CloseUserSessions
+    resolve_backoffice_session: ResolveBackofficeSession
+    backoffice_logout: Logout
 
 
 @contextmanager
@@ -274,40 +386,53 @@ def open_accounts_services(
         password_hasher = PasswordHasher()
         unit_of_work = SqlAlchemyUnitOfWork(session)
         audit_log = SqlAlchemyAuditLog(session)
+        sessions = SqlAlchemySessionRepository(session)
         yield AccountsServices(
             user_repository=user_repository,
             create_superuser=CreateSuperuser(user_repository, password_hasher, unit_of_work),
-            reset_password=ResetPassword(user_repository, password_hasher, unit_of_work),
+            reset_password=ResetPassword(user_repository, password_hasher, sessions, utc_now, unit_of_work),
             jwt_service=get_jwt_service(),
             register_user=RegisterUser(user_repository, password_hasher, unit_of_work, audit_log),
             list_users=ListUsers(user_repository),
             get_user=GetUser(user_repository),
-            update_user=UpdateUser(user_repository, unit_of_work, audit_log),
+            update_user=UpdateUser(user_repository, unit_of_work, audit_log, sessions, utc_now),
             delete_user=DeleteUser(user_repository, unit_of_work, audit_log),
-            change_password=ChangePassword(user_repository, password_hasher, unit_of_work, audit_log),
+            change_password=ChangePassword(user_repository, password_hasher, unit_of_work, audit_log, sessions, utc_now),
+            session_tokens=SessionTokens(sessions, session_policy, utc_now),
+            search_sessions=SearchSessions(sessions, utc_now),
+            close_session=CloseSession(user_repository, sessions, utc_now, unit_of_work, audit_log),
+            close_user_sessions=CloseUserSessions(user_repository, sessions, utc_now, unit_of_work, audit_log),
+            resolve_backoffice_session=ResolveBackofficeSession(
+                sessions, user_repository, session_policy, utc_now, unit_of_work
+            ),
+            backoffice_logout=Logout(sessions, utc_now, unit_of_work, SessionClient.BACKOFFICE),
         )
 
 
-def resolve_user_from_access_token(
+def resolve_user_from_backoffice_session(
     token: str,
     session_factory: Callable[[], Session] | None = None,
 ) -> User | None:
-    """Return the active user an access token belongs to, or None.
+    """Return the active user behind the backoffice session cookie, or None.
 
     Why it exists:
-        The backoffice reads the token from its cookie in a middleware, outside
-        ``Depends``, so it cannot use ``get_current_user``. It applies the same
-        rules: a valid access token, an existing user and an active account.
+        The backoffice reads its cookie in a middleware, outside ``Depends``.
+        Since step 1.9c the cookie holds the token of a ``backoffice`` session,
+        checked on every request, so closing it from «Sesiones» applies at once.
     """
     with open_accounts_services(session_factory) as services:
-        try:
-            payload = services.jwt_service.decode_access_token(token)
-            user_id = UUID(payload["sub"])
-        except (JWTError, KeyError, ValueError):
-            return None
+        return services.resolve_backoffice_session.execute(token)
 
-        user = services.user_repository.get_by_id(user_id)
 
-    if user is None or not user.is_active:
-        return None
-    return user
+def _purge_sessions(_order: PurgeSessions) -> None:
+    with SessionLocal() as session:
+        PurgeClosedSessions(
+            SqlAlchemySessionRepository(session),
+            SqlAlchemyUnitOfWork(session),
+            utc_now,
+            read_settings(SessionSettings).closed_retention_days,
+        ).execute()
+
+
+# The orders accounts runs (step 1.9c); app.bootstrap gives them to the job runner.
+JOB_ROUTES = (JobRoute(PurgeSessions, _purge_sessions),)

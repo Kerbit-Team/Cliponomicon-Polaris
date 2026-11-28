@@ -110,6 +110,25 @@ def test_reset_password_changes_password(session_factory, owner, read) -> None:
 
 
 @pytest.mark.db
+def test_reset_password_closes_every_session_of_the_user(session_factory, owner, read) -> None:
+    from app.modules.accounts.application.sessions import SessionTokens
+    from app.modules.accounts.domain.sessions import SessionPolicy
+    from app.modules.accounts.infrastructure.mappers import user_model_to_domain
+    from app.modules.accounts.infrastructure.sessions import AuthSessionModel, SqlAlchemySessionRepository
+    from tests.fakes import FakeClock
+
+    with session_factory() as db:
+        SessionTokens(SqlAlchemySessionRepository(db), SessionPolicy, FakeClock()).open(
+            user_model_to_domain(owner), remember=True, user_agent=None
+        )
+        db.commit()
+
+    assert main(["reset-password", "owner"], console(secrets=["new-long-secret"] * 2), session_factory) == 0
+    with session_factory() as db:
+        assert [row.revoked_reason for row in db.query(AuthSessionModel)] == ["password_reset"]
+
+
+@pytest.mark.db
 def test_reset_password_fails_for_unknown_user(session_factory) -> None:
     terminal = console(stdin="new-long-secret\n")
 

@@ -18,7 +18,7 @@ a [findings/](findings/README.md), y el usuario decide si pasa a la cola.
   los sustituidos por V2, `[-] … Sustituido por B-NNN`.
 - Las ideas nuevas se añaden al final de su prioridad con el siguiente id libre.
 
-Siguiente id libre: **B-135**
+Siguiente id libre: **B-137**
 
 Requisitos de V2 sin trabajo de backend o sin definir, que no se apuntan aquí: RF-01 (SSO, ya hecho),
 RF-07 (server meshing, de momento solo una idea), RF-10 (página del clip, solo frontend), RNF-05 (OmniPOV, sin definir),
@@ -59,7 +59,7 @@ V2, bases técnicas (las necesitan muchos otros requisitos):
       - `APP_DEBUG`, que se revisa al implementar.
 - [x] B-065 [AUTH][V2 RNF-12] Primer superusuario por comando de consola: usuario y contraseña introducidos en la terminal al poner en marcha la instancia. Quitar `SUPER_ADMIN_USERNAME`/`SUPER_ADMIN_PASSWORD` del `.env` y del arranque automático. Diseño acordado (decisión 31):
   - `app create-superuser`, interactivo o con `--username` y `--password-stdin`;
-  - `app reset-password <usuario>`, que revoca las sesiones (la revocación queda pendiente en B-067);
+  - `app reset-password <usuario>`, que revoca las sesiones (desde el 1.9a);
   - sin superusuario, la aplicación arranca y avisa.
 - [ ] B-066 [WORKER][V2 RF-08/RNF-07] Worker con varios tipos de trabajo:
   - Scheduler dentro del orquestador (B-093), con programación cron editable en el backoffice y opción por tarea de «lanzar al iniciar» o «saltar» si se perdió la hora (decisión 21).
@@ -67,7 +67,7 @@ V2, bases técnicas (las necesitan muchos otros requisitos):
   - Tipos de trabajo (procesar vídeo, backup, carrusel diario) declarados por cada módulo en su `public.py`, sin enum central (decisión 17). Se transportan por JetStream (B-089).
   - Permitir N workers: quitar el `container_name` fijo de los compose.
   - Ampliable a nuevos tipos; el versionado del enum no está acordado.
-- [ ] B-067 [AUTH][V2 RNF-10/RNF-01] Sesiones revocables y «Recuérdame»:
+- [x] B-067 [AUTH][V2 RNF-10/RNF-01] Sesiones revocables y «Recuérdame»:
   - Diseño acordado (decisión 25): sesiones en MySQL (`accounts`), refresh token con id de sesión y rotación con detección de reutilización, access token corto sin estado, listado y cierre de sesiones por usuario.
   - Refresh tokens persistidos con rotación y revocación por usuario, más logout.
   - Duración configurable desde el backoffice (B-064); la de referencia es unos 7 días.
@@ -78,6 +78,7 @@ V2, bases técnicas (las necesitan muchos otros requisitos):
     - refresh token en cookie `httpOnly` por defecto, con modo `body` opcional para dominios distintos;
     - access token en memoria.
   - Al crear las sesiones, que `app reset-password` (paso 1.1) revoque todas las del usuario (decisión 31).
+  - Hecho 1.9a (2026-11-28): tabla `auth_sessions`, refresh token opaco con rotación y detección de reutilización, «Recuérdame», modo `cookie`/`body`, `POST /auth/logout` y `reset-password` que revoca. Hecho 1.9c (2026-11-28): listado y cierre (API y pantalla «Sesiones»), sesión del backoffice con «Recuérdame» y purga diaria.
   - El backoffice (paso 1.2) guarda en su cookie el token de acceso, que caduca a los 15 minutos. Pasarlo a la sesión con renovación.
 - [ ] B-068 [SEC][V2 RF-03] ACL:
   - Reglas en base de datos por usuario, con alcance de instancia, categoría, tag y clip.
@@ -196,7 +197,7 @@ Anteriores a V2:
 
 - [-] B-001 [INFRA] CI en GitLab. Fuera del alcance del equipo de backend: la CI/CD la gestiona devops con Jenkins. Backend deja en el repo los comandos y configuraciones (tests, import-linter) para que devops los integre. `.github/` ya está borrado.
 - [ ] B-002 [SEC] `.env.example` sin datos de red: sustituir la IP local de `OIDC_REDIRECT_URI` y `OIDC_ALLOWED_FRONTEND_DOMAINS` por placeholders `example.com` y dejar `OIDC_ENABLED=false`.
-- [ ] B-003 [SEC] Tokens OIDC fuera de la URL: el callback redirige con `access_token` y `refresh_token` en la query string, que queda en el historial y en los logs del proxy. Decidido (decisión 29): código de un solo uso (1 min) canjeable por POST, guardado en la tabla de sesiones. Depende de B-067.
+- [x] B-003 [SEC] Tokens OIDC fuera de la URL: el callback redirige con `access_token` y `refresh_token` en la query string, que queda en el historial y en los logs del proxy. Decidido (decisión 29): código de un solo uso (1 min) canjeable por POST, guardado en la tabla de sesiones. Depende de B-067. Hecho 1.9b (2026-11-28): `POST /auth/oidc/exchange`.
 - [ ] B-004 [API] Validación de categorías: comprobar que `category_ids` existen antes de crear o editar vídeos y devolver `422` con los ids inválidos en vez de fallar por FK.
 - [ ] B-005 [API] Auditoría de importación SteamGridDB: registrar actor, `steam_appid`, `steamgriddb_game_id`, thumbnails encontrados y resultado.
 - [-] B-006 [API] Evento `video.upload.received`. Sustituido por B-087: se define como evento del catálogo, y la correlación va en el `correlation_id` del envelope.
@@ -350,6 +351,8 @@ Anteriores a V2:
 - [ ] B-132 [INFRA] Fijar ruff en `requirements/dev.txt` (hoy `./run` usa el ruff del equipo, 0.14.4, si no está en `.venv`) y, si se quiere, su configuración en el repo. Es una dependencia nueva: se acuerda antes.
 - [ ] B-133 [DOCS][HALLAZGO] Los flujos 1 (servicios) y 2 (dependencias entre módulos) de `docs/notes/architecture.md` describen la fase 0: no salen NATS, el rol worker (`app worker`), `orchestration` ni `settings`, y el grafo de imports no es el actual. Regenerar el 2 a partir de los imports y actualizar el 1. Encontrado en la fase C de `docs/plans/archive/2026-11-27-agentes-como-sirius.md`.
 - [ ] B-134 [API] Retirar `worker_events`: el procesado deja de escribir en ella en el 1.8a y los arranques de jaimito se van con RQ en el 1.8b. Borrar la pantalla «Eventos del worker», sus casos de uso, `WorkerEventLog` y la tabla con su migración (acordado 2026-11-27).
+- [ ] B-135 [PERF] Caché en Redis de «usuario activo»: hoy cada petición autenticada lee el usuario en MySQL para comprobar que existe y está activo. Decidido en el 1.9 seguir con MySQL (2026-11-28); se retoma si esa lectura pesa.
+- [x] B-136 [AUTH][SEC] Revocar las sesiones al cambiar la contraseña desde la API (`ChangePassword`) y al desactivar un usuario. Hoy solo lo hace `app reset-password`; el refresh ya rechaza a un inactivo, pero sus sesiones quedan abiertas si se reactiva. Fuera del 1.9a (2026-11-28). Hecho 1.9c.
 
 ## Prioridad baja
 

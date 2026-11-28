@@ -133,7 +133,9 @@ def test_admins_see_flows_but_only_super_admins_act(session_factory, screens):
 @pytest.mark.db
 def test_the_tasks_screen_shows_when_each_task_runs_and_runs_it_now(session_factory, screens, read):
     screen = screens("/scheduled-tasks")
-    [row] = screen.listing().rows
+    rows = {row["id"]: row for row in screen.listing().rows}
+    assert set(rows) == {PURGE, "accounts.sessions.purge"}
+    row = rows[PURGE]
     assert (row["id"], row["title"], row["when"], row["missed"], row["result"]) == (
         PURGE,
         "Purga de flujos antiguos",
@@ -146,7 +148,7 @@ def test_the_tasks_screen_shows_when_each_task_runs_and_runs_it_now(session_fact
     result = _press(screen, "Lanzar ahora")
 
     assert result.last_message.text.startswith("Tareas lanzadas: 1.")
-    [row] = screens("/scheduled-tasks").listing().rows
+    row = {row["id"]: row for row in screens("/scheduled-tasks").listing().rows}[PURGE]
     assert row["result"] == "En curso" and row["lastRun"]
     assert [entry.action for entry in read(select(AuditEntryModel))] == ["schedule.run_now"]
 

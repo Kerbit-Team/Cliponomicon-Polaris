@@ -1,4 +1,6 @@
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 
 from app.modules.accounts.application.password_hasher import PasswordHasher
 from app.modules.accounts.application.register import (
@@ -8,6 +10,7 @@ from app.modules.accounts.application.register import (
 )
 from app.modules.accounts.domain.ports import UserPersistenceConflictError, UserRepository
 from app.modules.accounts.domain.user import AuthProvider, UserCreate, UserRole
+from app.modules.accounts.domain.sessions import RevokeReason, SessionRepository
 from app.shared.domain.unit_of_work import UnitOfWork
 
 __all__ = [
@@ -110,8 +113,9 @@ class ResetPassword:
         It is the way back in when the owner loses the super_admin password
         (decision 31). It needs access to the machine, so it gives no new power
         to whoever already controls the installation.
-        Existing tokens are not revoked yet: they stay valid until they expire,
-        because sessions arrive in step 1.9 (B-067), which adds the revocation.
+        Every session of the user is revoked (decision 31), so whoever had the
+        old password cannot renew; an access token already issued lasts until
+        it expires (15 min by default).
 
     Raises:
         UserNotFoundError: no user has that username.
@@ -122,10 +126,14 @@ class ResetPassword:
         self,
         user_repository: UserRepository,
         password_hasher: PasswordHasher,
+        sessions: SessionRepository,
+        now: Callable[[], datetime],
         unit_of_work: UnitOfWork,
     ) -> None:
         self.user_repository = user_repository
         self.password_hasher = password_hasher
+        self.sessions = sessions
+        self.now = now
         self.unit_of_work = unit_of_work
 
     def execute(self, command: ResetPasswordCommand) -> PublicUser:
@@ -140,6 +148,7 @@ class ResetPassword:
             user.id,
             password_hash=self.password_hasher.hash_password(command.new_password),
         )
+        self.sessions.revoke_all(user.id, RevokeReason.PASSWORD_RESET, self.now())
         self.unit_of_work.commit()
 
         return user_to_public(updated_user)

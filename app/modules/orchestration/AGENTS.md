@@ -62,6 +62,8 @@ Flujos de varios pasos, sus reintentos y muertos, y las tareas programadas. Due�
 
 ## Acciones de las personas sobre flujos y tareas (paso 1.6d)
 
+- Segunda tarea: `accounts.sessions.purge` (1.9c), cada día a las 03:45, «lanzar al iniciar». Su flujo manda la orden
+  `accounts.sessions.purge`, que ejecuta `accounts` (ver su `AGENTS.md`).
 - El motor gana `cancel`, `retry` y `discard`; el scheduler, `reschedule` y `run_now`. Las pantallas los usan a través de
   `ManageFlows` y `ManageScheduledTasks` (`application/operations.py`), que auditan y guardan en la misma transacción.
 - Cancelar: solo un flujo en curso. No se manda nada más y un resultado tardío se ignora; un trabajo que ya está en

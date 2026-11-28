@@ -5,13 +5,16 @@ API and the backoffice apply exactly the same ones. Error messages are the
 ``detail`` the API has always answered.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
 from app.modules.accounts.application.password_hasher import PasswordHasher
 from app.modules.accounts.domain.ports import UserPersistenceConflictError, UserRepository
 from app.modules.accounts.domain.user import AuthProvider, User, UserRole, can_create_user_with_role, can_manage_user
+from app.modules.accounts.domain.sessions import RevokeReason, SessionRepository
 from app.shared.domain.audit import AuditEntry, AuditLog
 from app.shared.domain.unit_of_work import UnitOfWork
 
@@ -51,7 +54,7 @@ class InvalidCurrentPasswordError(UserManagementError):
         super().__init__("Invalid current password")
 
 
-def _load_target(user_repository: UserRepository, actor: User, user_id: UUID) -> tuple[User, bool]:
+def load_target(user_repository: UserRepository, actor: User, user_id: UUID) -> tuple[User, bool]:
     """The user ``actor`` wants to act on, and whether it is the actor itself.
 
     Raises:
@@ -105,7 +108,7 @@ class GetUser:
 
     def execute(self, actor: User, user_id: UUID) -> User:
         """Raises ``UserNotFoundError`` or ``UserPermissionError``."""
-        return _load_target(self.user_repository, actor, user_id)[0]
+        return load_target(self.user_repository, actor, user_id)[0]
 
 
 @dataclass(frozen=True)
@@ -121,10 +124,19 @@ class UpdateUserCommand:
 
 
 class UpdateUser:
-    def __init__(self, user_repository: UserRepository, unit_of_work: UnitOfWork, audit_log: AuditLog) -> None:
+    def __init__(
+        self,
+        user_repository: UserRepository,
+        unit_of_work: UnitOfWork,
+        audit_log: AuditLog,
+        sessions: SessionRepository,
+        now: Callable[[], datetime],
+    ) -> None:
         self.user_repository = user_repository
         self.unit_of_work = unit_of_work
         self.audit_log = audit_log
+        self.sessions = sessions
+        self.now = now
 
     def execute(self, actor: User, command: UpdateUserCommand) -> User:
         """Edit a profile, role or active flag with the rank rules.
@@ -132,7 +144,8 @@ class UpdateUser:
         Why it exists:
             Nobody changes their own role or active flag, super_admin is never
             assigned, and each role may only give the roles it may create.
-            Every change is audited with its old and new values.
+            Every change is audited with its old and new values. Deactivating
+            an account closes its sessions (B-136), so it cannot renew.
 
         Raises:
             UserNotFoundError, UserPermissionError, UsernameTakenError.
@@ -140,7 +153,7 @@ class UpdateUser:
         unknown = set(command.changes) - set(EDITABLE_FIELDS)
         if unknown:
             raise ValueError(f"Fields that cannot be edited: {sorted(unknown)}")
-        target, is_self = _load_target(self.user_repository, actor, command.user_id)
+        target, is_self = load_target(self.user_repository, actor, command.user_id)
         changes = command.changes
 
         if is_self and ({"role", "is_active"} & set(changes)):
@@ -180,6 +193,8 @@ class UpdateUser:
             }
             if differences:
                 _audit(self.audit_log, actor, "user.update", target.id, {"changes": differences})
+            if "is_active" in differences and not updated.is_active:
+                self.sessions.revoke_all(target.id, RevokeReason.DEACTIVATED, self.now())
             self.unit_of_work.commit()
         except UserPersistenceConflictError:
             raise UsernameTakenError() from None
@@ -194,7 +209,7 @@ class DeleteUser:
 
     def execute(self, actor: User, user_id: UUID) -> None:
         """Raises ``UserNotFoundError`` or ``UserPermissionError`` (a super_admin is never deleted)."""
-        target, _ = _load_target(self.user_repository, actor, user_id)
+        target, _ = load_target(self.user_repository, actor, user_id)
         if target.role == UserRole.SUPER_ADMIN:
             raise UserPermissionError("Not allowed to delete a super admin")
         self.user_repository.delete(target.id)
@@ -207,6 +222,7 @@ class ChangePasswordCommand:
     user_id: UUID
     new_password: str
     current_password: str | None = None
+    keep_session_id: UUID | None = None  # the session of whoever changes their own password stays open
 
 
 class ChangePassword:
@@ -216,11 +232,15 @@ class ChangePassword:
         password_hasher: PasswordHasher,
         unit_of_work: UnitOfWork,
         audit_log: AuditLog,
+        sessions: SessionRepository,
+        now: Callable[[], datetime],
     ) -> None:
         self.user_repository = user_repository
         self.password_hasher = password_hasher
         self.unit_of_work = unit_of_work
         self.audit_log = audit_log
+        self.sessions = sessions
+        self.now = now
 
     def execute(self, actor: User, command: ChangePasswordCommand) -> None:
         """Set a local account's password.
@@ -228,13 +248,15 @@ class ChangePassword:
         Why it exists:
             Your own password needs the current one; an admin sets the password
             of a lower-rank account without it (audited, never the password
-            itself). OIDC accounts keep theirs in the provider.
+            itself). OIDC accounts keep theirs in the provider. Every session of
+            the account is closed (B-136), but the one of whoever changes their
+            own password (``keep_session_id``).
 
         Raises:
             UserNotFoundError, UserPermissionError, PasswordNotChangeableError,
             CurrentPasswordRequiredError, InvalidCurrentPasswordError.
         """
-        target, is_self = _load_target(self.user_repository, actor, command.user_id)
+        target, is_self = load_target(self.user_repository, actor, command.user_id)
         if target.auth_provider != AuthProvider.LOCAL:
             raise PasswordNotChangeableError()
         if is_self:
@@ -243,6 +265,9 @@ class ChangePassword:
             if not self.password_hasher.verify_password(command.current_password, target.password_hash):
                 raise InvalidCurrentPasswordError()
         self.user_repository.update(target.id, password_hash=self.password_hasher.hash_password(command.new_password))
+        self.sessions.revoke_all(
+            target.id, RevokeReason.PASSWORD_CHANGED, self.now(), keep=command.keep_session_id if is_self else None
+        )
         if not is_self:
             _audit(self.audit_log, actor, "user.password.set", target.id, {"username": target.username})
         self.unit_of_work.commit()

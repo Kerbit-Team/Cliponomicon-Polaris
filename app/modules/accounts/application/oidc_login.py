@@ -5,6 +5,7 @@ from typing import Protocol
 
 from app.modules.accounts.application.login import AccessTokenService, InactiveUserError, LoginResult
 from app.modules.accounts.application.register import user_to_public
+from app.modules.accounts.application.sessions import OpenedSession, SessionTokens
 from app.modules.accounts.domain.ports import UserPersistenceConflictError, UserRepository
 from app.modules.accounts.domain.user import AuthProvider, User, UserCreate, UserRole
 from app.shared.domain.unit_of_work import UnitOfWork
@@ -34,6 +35,7 @@ class OidcProvider(Protocol):
 class OidcLoginCommand:
     code: str
     redirect_uri: str
+    user_agent: str | None = None
 
 
 class OidcLogin:
@@ -42,6 +44,7 @@ class OidcLogin:
         user_repository: UserRepository,
         access_token_service: AccessTokenService,
         oidc_provider: OidcProvider,
+        session_tokens: SessionTokens,
         unit_of_work: UnitOfWork,
         *,
         default_role: UserRole = UserRole.USER,
@@ -50,6 +53,7 @@ class OidcLogin:
         self.user_repository = user_repository
         self.access_token_service = access_token_service
         self.oidc_provider = oidc_provider
+        self.session_tokens = session_tokens
         self.default_role = default_role
         self.admin_group = admin_group.strip() if admin_group and admin_group.strip() else None
         self.unit_of_work = unit_of_work
@@ -58,6 +62,22 @@ class OidcLogin:
         return self.oidc_provider.authorization_url(state=state, redirect_uri=redirect_uri)
 
     def execute(self, command: OidcLoginCommand) -> LoginResult:
+        """Sign in and return the tokens (``POST /auth/oidc/callback``, where they travel in a response body)."""
+        user, opened = self._sign_in(command, for_exchange=False)
+        return LoginResult(
+            access_token=self.access_token_service.create_access_token(user, opened.session.id),
+            refresh_token=opened.refresh_token,
+            token_type="bearer",
+            user=user_to_public(user),
+            session=opened.session,
+        )
+
+    def start_exchange(self, command: OidcLoginCommand) -> str:
+        """Sign in and return only a one-time code, for the browser redirect (decision 29, B-003)."""
+        _, opened = self._sign_in(command, for_exchange=True)
+        return opened.refresh_token
+
+    def _sign_in(self, command: OidcLoginCommand, *, for_exchange: bool) -> tuple[User, OpenedSession]:
         identity = self.oidc_provider.authenticate(
             code=command.code,
             redirect_uri=command.redirect_uri,
@@ -82,16 +102,14 @@ class OidcLogin:
             oidc_groups=identity.groups,
             last_login_at=datetime.now(timezone.utc),
         )
-        self.unit_of_work.commit()
         if updated_user is not None:
             user = updated_user
-
-        return LoginResult(
-            access_token=self.access_token_service.create_access_token(user),
-            refresh_token=self.access_token_service.create_refresh_token(user),
-            token_type="bearer",
-            user=user_to_public(user),
+        # No «Recuérdame» for OIDC: the provider keeps its own session (decision 30a).
+        opened = self.session_tokens.open(
+            user, remember=False, user_agent=command.user_agent, for_exchange=for_exchange
         )
+        self.unit_of_work.commit()
+        return user, opened
 
     def _create_user(self, identity: OidcIdentity) -> User:
         username = self._unique_username(identity)

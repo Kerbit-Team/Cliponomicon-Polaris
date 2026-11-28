@@ -13,6 +13,7 @@ from app.modules.settings.wiring import settings_store
 from app.modules.videos.wiring import get_video_repository
 from app.shared.infrastructure.messaging.outbox import set_outbox_notifier
 from app.shared.wiring import get_audit_log, get_idempotency_repository, get_outbox, get_unit_of_work
+from app.modules.accounts.wiring import get_session_repository
 from tests.factories import make_steam_game, make_user, make_video
 from tests.fakes import (
     FakeAccessTokenService,
@@ -148,6 +149,13 @@ def access_token_service():
 
 
 @pytest.fixture
+def session_repository():
+    from tests.fakes import FakeSessionRepository
+
+    return FakeSessionRepository()
+
+
+@pytest.fixture
 def steam_client():
     return FakeSteamClient()
 
@@ -163,13 +171,14 @@ def audit_log():
 
 
 @pytest.fixture
-def app(outbox, idempotency_repository, unit_of_work, audit_log):
+def app(outbox, idempotency_repository, unit_of_work, audit_log, session_repository):
     app = create_app()
     set_outbox_notifier(None)  # create_app installs the real NATS signal; tests must not reach NATS
     app.dependency_overrides[get_audit_log] = lambda: audit_log
     app.dependency_overrides[get_outbox] = lambda: outbox
     app.dependency_overrides[get_idempotency_repository] = lambda: idempotency_repository
     app.dependency_overrides[get_unit_of_work] = lambda: unit_of_work
+    app.dependency_overrides[get_session_repository] = lambda: session_repository
 
     def current_video_fake():
         # Interactions and media share state with the video fake the test installed (B-086, 0.4 and 0.5).

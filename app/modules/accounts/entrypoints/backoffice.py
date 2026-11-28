@@ -22,10 +22,12 @@ from mateu_ui.uidl import (
     Navigable,
     Password,
     Required,
+    Message,
     Searchable,
     SearchRequest,
     UserFacingException,
     eyes_only,
+    list_toolbar_button,
     title,
     ui,
 )
@@ -45,6 +47,8 @@ from app.modules.accounts.application.user_management import (
     UsernameTakenError,
     UserNotFoundError,
 )
+from app.modules.accounts.application.session_management import SessionNotFoundError
+from app.modules.accounts.domain.sessions import AuthSession, RevokeReason, SessionClient
 from app.modules.accounts.domain.user import AuthProvider, User, UserRole
 from app.modules.accounts.entrypoints.backoffice_auth import BACKOFFICE_ADMIN_ROLES
 
@@ -193,6 +197,14 @@ def _actor(services) -> User:
     return actor
 
 
+def _current_session_id() -> UUID | None:
+    """The backoffice session of this request (the ``sid`` claim the middleware sets), or None."""
+    request = current_request()
+    principal = request.principal if request is not None else None
+    raw = dict(principal.claims or {}).get("sid") if principal is not None else None
+    return UUID(raw) if raw else None
+
+
 def _user_facing(error: Exception) -> UserFacingException:
     if isinstance(error, UserNotFoundError):
         text = "Ese usuario ya no existe."
@@ -298,6 +310,7 @@ class UsersListing(
                             user_id=user_id,
                             new_password=editor.new_password,
                             current_password=editor.current_password or None,
+                            keep_session_id=_current_session_id(),
                         ),
                     )
                 if changes:
@@ -305,6 +318,24 @@ class UsersListing(
             except UserManagementError as error:
                 raise _user_facing(error) from None
         return editor.id
+
+    @list_toolbar_button("Cerrar sesiones", confirmation_required=True)
+    def close_sessions(self, rows: list[UserRow]):
+        """Close every session of the selected users, in the API and the backoffice (audited).
+
+        A toolbar button of the listing and not of the detail: Mateu draws a
+        ``view_toolbar_button`` on a ``Listing`` detail but refuses to run it
+        (finding ``2026-11-28-mateu-boton-detalle``).
+        """
+        closed = 0
+        with _open_accounts_services() as services:
+            actor = _actor(services)
+            for row in rows:
+                try:
+                    closed += services.close_user_sessions.execute(actor, UUID(row.id))
+                except UserManagementError as error:
+                    raise _user_facing(error) from None
+        return Message(f"Sesiones cerradas: {closed}.")
 
     def creation_form(self, http=None) -> NewUserForm:
         return NewUserForm()
@@ -340,3 +371,114 @@ class UsersListing(
                 return services.get_user.execute(_actor(services), UUID(str(id)))
             except (UserManagementError, ValueError) as error:
                 raise _user_facing(error if isinstance(error, UserManagementError) else UserNotFoundError()) from None
+
+
+# ── Sesiones (step 1.9c) ──────────────────────────────────────────────────────
+
+SESSIONS_ROUTE = "sessions"
+
+CLIENT_LABELS = {SessionClient.API: "API", SessionClient.BACKOFFICE: "Backoffice"}
+REASON_LABELS = {
+    RevokeReason.LOGOUT: "Cerró sesión",
+    RevokeReason.REUSED: "Token reutilizado",
+    RevokeReason.PASSWORD_RESET: "Contraseña restablecida (consola)",
+    RevokeReason.CODE_REUSED: "Código OIDC reutilizado",
+    RevokeReason.CLOSED: "La cerró su usuario",
+    RevokeReason.CLOSED_BY_ADMIN: "La cerró un admin",
+    RevokeReason.PASSWORD_CHANGED: "Cambio de contraseña",
+    RevokeReason.DEACTIVATED: "Cuenta desactivada",
+}
+
+
+class SessionState(Enum):
+    OPEN = "open"
+    CLOSED = "closed"
+
+    def __str__(self) -> str:
+        return "Abiertas" if self is SessionState.OPEN else "Cerradas"
+
+
+@dataclass
+class SessionRowView:
+    id: str = ""
+    username: Annotated[str, Label("Usuario")] = ""
+    client: Annotated[str, Label("Cliente")] = ""
+    user_agent: Annotated[str, Label("Navegador o programa")] = ""
+    remember: Annotated[bool, Label("Recuérdame")] = False
+    created_at: Annotated[str, Label("Inicio")] = ""
+    last_used_at: Annotated[str, Label("Último uso")] = ""
+    expires_at: Annotated[str, Label("Caduca")] = ""
+    state: Annotated[str, Label("Estado")] = ""
+
+
+@dataclass
+class SessionFiltersForm:
+    state: Annotated[SessionState | None, Label("Estado")] = SessionState.OPEN
+
+
+def _session_state(session: AuthSession, now) -> str:
+    if session.revoked_reason is not None:
+        return REASON_LABELS[session.revoked_reason]
+    if session.is_live(now):
+        return "Esperando canje OIDC" if session.waiting_exchange else "Abierta"
+    return "Caducada"
+
+
+def _session_row(session: AuthSession, username: str, now) -> SessionRowView:
+    return SessionRowView(
+        id=str(session.id),
+        username=username,
+        client=CLIENT_LABELS[session.client],
+        user_agent=session.user_agent or "",
+        remember=session.remember,
+        created_at=_when(session.created_at),
+        last_used_at=_when(session.last_used_at),
+        expires_at=_when(session.expires_at),
+        state=_session_state(session, now),
+    )
+
+
+@ui(SESSIONS_ROUTE)
+@title("Sesiones")
+@eyes_only(roles=list(BACKOFFICE_ADMIN_ROLES))
+class SessionsListing(Listing[SessionRowView], Searchable, Filterable[SessionFiltersForm]):
+    """Sign-in sessions of the API and the backoffice: the admin's own and those of lower ranks.
+
+    The search box looks in the username. Dates in UTC, as in «Estado».
+    """
+
+    def search(self, request: SearchRequest, http=None) -> ListingData:
+        form = self.filters(request)
+        raw_state = getattr(form, "state", SessionState.OPEN.value) if form is not None else SessionState.OPEN.value
+        state = SessionState(raw_state.value if isinstance(raw_state, SessionState) else raw_state) if raw_state else None
+        pageable = request.pageable
+        with _open_accounts_services() as services:
+            found = services.search_sessions.execute(
+                _actor(services),
+                username=(request.search_text or "").strip() or None,
+                live=None if state is None else state is SessionState.OPEN,
+                limit=pageable.size,
+                offset=pageable.page * pageable.size,
+            )
+        return ListingData(
+            rows=[_session_row(row.session, row.username, found.now) for row in found.page.items],
+            total_elements=found.page.total,
+        )
+
+    @list_toolbar_button("Cerrar", confirmation_required=True)
+    def close(self, rows: list[SessionRowView]):
+        """Close the selected sessions; one already closed or out of reach does not stop the others."""
+        done, problems = 0, []
+        with _open_accounts_services() as services:
+            actor = _actor(services)
+            for row in rows:
+                try:
+                    services.close_session.execute(actor, UUID(row.id))
+                    done += 1
+                except SessionNotFoundError:
+                    problems.append(f"{row.username} (ya estaba cerrada)")
+                except UserManagementError as error:
+                    problems.append(f"{row.username} ({_user_facing(error)})")
+        if problems:
+            raise UserFacingException(f"Cerradas: {done}. No se pudo con: " + ", ".join(problems) + ".")
+        return Message(f"Cerradas: {done}.")

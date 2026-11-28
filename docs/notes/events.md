@@ -89,6 +89,7 @@ y cada una es un paso de un flujo.
 | Orden | La ejecuta | La envía | Campos principales |
 | --- | --- | --- | --- |
 | `jobs.orchestration.flows.purge` | `orchestration` | orquestador (tarea programada de purga) | sin campos |
+| `jobs.accounts.sessions.purge` | `accounts` | orquestador (tarea programada `accounts.sessions.purge`, 1.9c) | sin campos |
 | `jobs.media.files.delete` | `media` | orquestador (flujo `videos.clip.deletion`) | `clip_id` |
 | `jobs.media.clip.process` | `media` | orquestador (flujo `media.clip.processing`, 1.8a) | `clip_id`, `attempt`, `last_attempt` |
 | `jobs.media.discord.notify` | `media` | orquestador (flujo `media.clip.processing`, segundo paso) | `clip_id` |

@@ -1008,23 +1008,98 @@ class FakePasswordHasher:
 
 
 class FakeAccessTokenService:
-    def __init__(
-        self,
-        token: str = "fake-access-token",
-        refresh_token: str = "fake-refresh-token",
-    ) -> None:
+    def __init__(self, token: str = "fake-access-token") -> None:
         self.token = token
-        self.refresh_token = refresh_token
         self.users: list[User] = []
-        self.refresh_users: list[User] = []
+        self.session_ids: list = []
 
-    def create_access_token(self, user: User) -> str:
+    def create_access_token(self, user: User, session_id=None) -> str:
         self.users.append(user)
+        self.session_ids.append(session_id)
         return self.token
 
-    def create_refresh_token(self, user: User) -> str:
-        self.refresh_users.append(user)
-        return self.refresh_token
+
+class FakeSessionRepository:
+    """In-memory ``auth_sessions``: ``sessions`` by id, as the repository would store them."""
+
+    def __init__(self, users=None) -> None:
+        self.sessions: dict = {}
+        self.users = {user.id: user for user in (users or [])}  # for search: username and role
+
+    def add(self, session) -> None:
+        self.sessions[session.id] = session
+
+    def get(self, session_id, *, lock: bool = False):
+        return self.sessions.get(session_id)
+
+    def save(self, session) -> None:
+        if session.id not in self.sessions:
+            raise LookupError(session.id)
+        self.sessions[session.id] = session
+
+    def revoke_all(self, user_id, reason, now, *, keep=None) -> int:
+        open_ones = [
+            s for s in self.sessions.values() if s.user_id == user_id and s.revoked_at is None and s.id != keep
+        ]
+        for session in open_ones:
+            self.sessions[session.id] = session.revoked(reason, now)
+        return len(open_ones)
+
+    def search(self, filters, *, limit: int, offset: int):
+        """Filters by user, open or closed; ``users`` gives the username and role of each row."""
+        from app.modules.accounts.domain.sessions import SessionPage, SessionRow
+
+        rows = []
+        for session in sorted(self.sessions.values(), key=lambda s: s.last_used_at, reverse=True):
+            user = self.users.get(session.user_id)
+            username, role = (user.username, user.role.value) if user else ("", "user")
+            if filters.user_id is not None and session.user_id != filters.user_id:
+                continue
+            if filters.username and filters.username.lower() not in username.lower():
+                continue
+            if filters.lower_roles is not None and role not in filters.lower_roles and session.user_id != filters.own_user_id:
+                continue
+            if filters.open_at is not None and not session.is_live(filters.open_at):
+                continue
+            if filters.closed_at is not None and session.is_live(filters.closed_at):
+                continue
+            rows.append(SessionRow(session, username, role))
+        return SessionPage(rows[offset : offset + limit], len(rows))
+
+    def purge(self, closed_before) -> int:
+        gone = [
+            s.id
+            for s in self.sessions.values()
+            if (s.revoked_at and s.revoked_at < closed_before)
+            or s.expires_at < closed_before
+            or (s.exchange_until and s.exchange_until < closed_before)
+        ]
+        for session_id in gone:
+            del self.sessions[session_id]
+        return len(gone)
+
+    def of(self, user_id) -> list:
+        return [s for s in self.sessions.values() if s.user_id == user_id]
+
+
+class FakeClock:
+    def __init__(self, now: datetime | None = None) -> None:
+        self.now = now or datetime(2026, 11, 28, 12, 0, 0)
+
+    def __call__(self) -> datetime:
+        return self.now
+
+    def advance(self, **delta) -> None:
+        from datetime import timedelta
+
+        self.now += timedelta(**delta)
+
+
+def fake_session_tokens(sessions: FakeSessionRepository | None = None, clock: FakeClock | None = None):
+    from app.modules.accounts.application.sessions import SessionTokens
+    from app.modules.accounts.domain.sessions import SessionPolicy
+
+    return SessionTokens(sessions or FakeSessionRepository(), SessionPolicy, clock or FakeClock())
 
 
 class FakeSteamClient:
@@ -1441,3 +1516,17 @@ class FakeWorkerPool:
     def stop(self, grace_seconds: float) -> None:
         self.log.append(("stop", grace_seconds))
         self.alive = 0
+
+
+def stub_session(user_id, *, remember: bool = False):
+    """An open session for stubs that return a ``LoginResult`` without opening one."""
+    from datetime import timedelta
+
+    from app.modules.accounts.domain.sessions import AuthSession
+
+    now = datetime(2026, 11, 28, 12, 0, 0)
+    return AuthSession(
+        id=uuid4(), user_id=user_id, user_agent=None, remember=remember, token_hash="x" * 64,
+        created_at=now, last_used_at=now, expires_at=now + timedelta(hours=12),
+        absolute_expires_at=now + timedelta(days=90),
+    )
