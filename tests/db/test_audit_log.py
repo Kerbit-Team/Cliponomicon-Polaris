@@ -1,6 +1,9 @@
 from uuid import UUID
 
 import pytest
+
+from app.modules.accounts.infrastructure.sessions import SqlAlchemySessionRepository
+from app.shared.infrastructure.db.types import utc_now
 from sqlalchemy import select
 
 from app.modules.accounts.application.user_management import UpdateUser, UpdateUserCommand, UsernameTakenError
@@ -22,7 +25,13 @@ def _user(session_factory, username: str, role: str) -> UserModel:
 
 
 def _update_user(session) -> UpdateUser:
-    return UpdateUser(SqlAlchemyUserRepository(session), SqlAlchemyUnitOfWork(session), SqlAlchemyAuditLog(session))
+    return UpdateUser(
+        SqlAlchemyUserRepository(session),
+        SqlAlchemyUnitOfWork(session),
+        SqlAlchemyAuditLog(session),
+        SqlAlchemySessionRepository(session),
+        utc_now,
+    )
 
 
 @pytest.mark.db

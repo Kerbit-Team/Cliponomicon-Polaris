@@ -2,12 +2,21 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.modules.accounts.domain.sessions import SessionClient
+
 from app.modules.accounts.application.login import LoginUser
 from app.modules.accounts.domain.user import UserRole
 from app.modules.accounts.entrypoints.backoffice_auth import SESSION_COOKIE
 from app.modules.accounts.wiring import get_login_user
 from config.settings import APP_VERSION
-from tests.fakes import FakeAccessTokenService, FakePasswordHasher, FakeUnitOfWork, FakeUserRepository
+from tests.fakes import (
+    FakeAccessTokenService,
+    FakeSessionRepository,
+    FakePasswordHasher,
+    FakeUnitOfWork,
+    FakeUserRepository,
+    fake_session_tokens,
+)
 
 SYNC = "/backoffice/mateu/v3/sync"
 
@@ -48,10 +57,11 @@ def backoffice(app, client, user_factory, quiet_status_panel):
     def use_login(token_for: str | None = None):
         access_tokens = FakeAccessTokenService(token=f"token-{token_for}" if token_for else "token")
         app.dependency_overrides[get_login_user] = lambda: LoginUser(
-            users, FakePasswordHasher(), access_tokens, FakeUnitOfWork()
+            users, FakePasswordHasher(), access_tokens, fake_session_tokens(sessions), FakeUnitOfWork()
         )
 
-    return SimpleNamespace(users=users, sync=sync, use_login=use_login)
+    sessions = FakeSessionRepository()
+    return SimpleNamespace(users=users, sync=sync, use_login=use_login, sessions=sessions)
 
 
 @pytest.mark.http
@@ -115,11 +125,14 @@ def test_login_sets_httponly_cookie_and_redirects(backoffice, client) -> None:
     assert response.status_code == 303
     assert response.headers["location"] == "/backoffice/status"
     cookie = response.headers["set-cookie"]
-    assert f"{SESSION_COOKIE}=token-boss" in cookie
+    # The token of a backoffice session (1.9c), as a browser-session cookie without «Recuérdame».
+    [session] = backoffice.sessions.sessions.values()
+    assert f"{SESSION_COOKIE}={session.id}." in cookie
+    assert session.client == SessionClient.BACKOFFICE and not session.remember
     assert "HttpOnly" in cookie
     assert "Path=/backoffice" in cookie
     assert "SameSite=strict" in cookie
-    assert "Max-Age=900" in cookie
+    assert "Max-Age" not in cookie
 
 
 @pytest.mark.http
@@ -155,3 +168,32 @@ def test_logout_clears_the_cookie(client) -> None:
 def test_api_routes_are_not_affected(client) -> None:
     assert client.get("/health").json() == {"status": "ok"}
     assert "/backoffice/login" not in client.get("/openapi.json").text
+
+
+
+@pytest.mark.http
+def test_remember_me_keeps_the_backoffice_cookie_and_logout_closes_the_session(backoffice, client) -> None:
+    from app.modules.accounts.domain.sessions import RevokeReason
+    from app.modules.accounts.wiring import get_backoffice_logout
+    from app.modules.accounts.application.sessions import Logout
+    from tests.fakes import FakeClock
+
+    backoffice.use_login(token_for="boss")
+    response = client.post(
+        "/backoffice/login",
+        data={"username": "boss", "password": "password", "remember_me": "on"},
+        follow_redirects=False,
+    )
+
+    assert "Max-Age=7776000" in response.headers["set-cookie"]  # the 90-day cap; the server ends it sooner
+    [session] = backoffice.sessions.sessions.values()
+    assert session.remember is True
+    client.app.dependency_overrides[get_backoffice_logout] = lambda: Logout(
+        backoffice.sessions, FakeClock(), FakeUnitOfWork(), SessionClient.BACKOFFICE
+    )
+    client.cookies.set(SESSION_COOKIE, response.cookies[SESSION_COOKIE], path="/backoffice")
+
+    logout = client.get("/backoffice/logout", follow_redirects=False)
+
+    assert logout.status_code == 303
+    assert backoffice.sessions.sessions[session.id].revoked_reason == RevokeReason.LOGOUT

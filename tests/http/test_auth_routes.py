@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 
+from uuid import uuid4
+
 import pytest
 
 from app.modules.accounts.application.login import (
@@ -15,14 +17,10 @@ from app.modules.accounts.application.register import (
 )
 from app.modules.accounts.entrypoints.auth_routes import get_current_user, get_login_user
 from app.modules.accounts.entrypoints.auth_routes import get_register_user, require_admin
-from app.modules.accounts.infrastructure.jwt_service import JwtService
-from app.modules.accounts.wiring import get_jwt_service
 from app.modules.accounts.wiring import get_oidc_login
 from app.modules.accounts.domain.user import UserRole
-from app.modules.accounts.wiring import get_user_repository
 from app.modules.accounts.public import OidcSettings
-from config.settings import settings
-from tests.fakes import FakePasswordHasher, FakeUnitOfWork, FakeUserRepository
+from tests.fakes import FakePasswordHasher, FakeUnitOfWork, FakeUserRepository, stub_session
 
 
 @dataclass
@@ -70,6 +68,12 @@ class StubOidcLogin:
         assert self.result is not None
         return self.result
 
+    def start_exchange(self, command: OidcLoginCommand) -> str:
+        self.command = command
+        if self.error is not None:
+            raise self.error
+        return "one-time-code"
+
 
 @pytest.mark.http
 def test_login_returns_token_for_valid_credentials(app, client, user_factory) -> None:
@@ -79,6 +83,7 @@ def test_login_returns_token_for_valid_credentials(app, client, user_factory) ->
             access_token="token-123",
             refresh_token="refresh-token-123",
             token_type="bearer",
+            session=stub_session(user.id),
             user=PublicUser(
                 id=user.id,
                 username=user.username,
@@ -103,7 +108,9 @@ def test_login_returns_token_for_valid_credentials(app, client, user_factory) ->
 
     assert response.status_code == 200
     assert response.json()["access_token"] == "token-123"
-    assert response.json()["refresh_token"] == "refresh-token-123"
+    # Cookie mode by default (decision 30b): the refresh token is not in the body.
+    assert response.json()["refresh_token"] is None
+    assert response.cookies["refresh_token"] == "refresh-token-123"
     assert response.json()["token_type"] == "bearer"
     assert response.json()["user"]["username"] == "alice"
     assert login_user.command.username == "alice"
@@ -126,6 +133,7 @@ def test_oidc_authorize_and_callback_return_internal_token(
             access_token="oidc-token",
             refresh_token="oidc-refresh-token",
             token_type="bearer",
+            session=stub_session(user.id),
             user=PublicUser(
                 id=user.id,
                 username=user.username,
@@ -159,7 +167,8 @@ def test_oidc_authorize_and_callback_return_internal_token(
 
     assert callback_response.status_code == 200
     assert callback_response.json()["access_token"] == "oidc-token"
-    assert callback_response.json()["refresh_token"] == "oidc-refresh-token"
+    assert callback_response.json()["refresh_token"] is None
+    assert callback_response.cookies["refresh_token"] == "oidc-refresh-token"
     assert oidc_login.command.code == "code-123"
     assert oidc_login.command.redirect_uri == "https://api.example.com/auth/oidc/callback"
 
@@ -180,6 +189,7 @@ def test_oidc_authorize_and_callback_strip_configured_redirect_uri(
             access_token="oidc-token",
             refresh_token="oidc-refresh-token",
             token_type="bearer",
+            session=stub_session(user.id),
             user=PublicUser(
                 id=user.id,
                 username=user.username,
@@ -227,6 +237,7 @@ def test_oidc_authorize_and_get_callback_use_configured_redirect_uri(
             access_token="oidc-token",
             refresh_token="oidc-refresh-token",
             token_type="bearer",
+            session=stub_session(user.id),
             user=PublicUser(
                 id=user.id,
                 username=user.username,
@@ -263,8 +274,12 @@ def test_oidc_authorize_and_get_callback_use_configured_redirect_uri(
     assert callback_response.headers["location"].startswith(
         "https://admin.example.com/login/oidc/callback?"
     )
-    assert "access_token=oidc-token" in callback_response.headers["location"]
     assert "return_to=https%3A%2F%2Fadmin.example.com%2Fvideos" in callback_response.headers["location"]
+    # Only the one-time code travels in the URL (decision 29, B-003), and no cookie is set yet.
+    assert "code=one-time-code" in callback_response.headers["location"]
+    assert "access_token" not in callback_response.headers["location"]
+    assert "refresh_token" not in callback_response.headers["location"]
+    assert "refresh_token" not in callback_response.cookies
     assert oidc_login.command.code == "code-123"
     assert oidc_login.command.redirect_uri == "https://api.example.com/auth/oidc/callback"
 
@@ -320,6 +335,7 @@ def test_oidc_authorize_rejects_unallowed_return_domain(
             access_token="oidc-token",
             refresh_token="oidc-refresh-token",
             token_type="bearer",
+            session=stub_session(uuid4()),
             user=PublicUser(
                 id=user_factory().id,
                 username="alice",
@@ -353,6 +369,7 @@ def test_login_accepts_swagger_oauth2_password_form(app, client, user_factory) -
             access_token="token-123",
             refresh_token="refresh-token-123",
             token_type="bearer",
+            session=stub_session(user.id),
             user=PublicUser(
                 id=user.id,
                 username=user.username,
@@ -382,38 +399,9 @@ def test_login_accepts_swagger_oauth2_password_form(app, client, user_factory) -
 
     assert response.status_code == 200
     assert response.json()["access_token"] == "token-123"
-    assert response.json()["refresh_token"] == "refresh-token-123"
+    assert response.cookies["refresh_token"] == "refresh-token-123"
     assert login_user.command.username == "alice"
     assert login_user.command.password == "supersecret"
-
-
-@pytest.mark.http
-def test_refresh_returns_new_tokens_for_valid_refresh_token(
-    app,
-    client,
-    monkeypatch,
-    user_factory,
-    user_repository,
-) -> None:
-    monkeypatch.setattr(settings, "secret_key", "test-secret")
-    user = user_factory(username="alice")
-    user_repository.add(user)
-    jwt_service = JwtService()
-    refresh_token = jwt_service.create_refresh_token(user)
-    app.dependency_overrides[get_user_repository] = lambda: user_repository
-    app.dependency_overrides[get_jwt_service] = lambda: jwt_service
-
-    response = client.post(
-        "/auth/refresh",
-        json={"refresh_token": refresh_token},
-    )
-
-    assert response.status_code == 200
-    body = response.json()
-    assert body["access_token"]
-    assert body["refresh_token"]
-    assert body["token_type"] == "bearer"
-    assert body["user"]["username"] == "alice"
 
 
 @pytest.mark.http

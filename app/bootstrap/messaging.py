@@ -67,10 +67,11 @@ def job_heartbeat_seconds() -> float:
 
 def job_routes() -> tuple:
     """Every order the instance knows how to run: each module lists its own in its ``wiring.py`` (``JOB_ROUTES``)."""
+    from app.modules.accounts.wiring import JOB_ROUTES as ACCOUNTS_JOB_ROUTES
     from app.modules.media.wiring import JOB_ROUTES as MEDIA_JOB_ROUTES
     from app.modules.orchestration.wiring import JOB_ROUTES as ORCHESTRATION_JOB_ROUTES
 
-    return (*MEDIA_JOB_ROUTES, *ORCHESTRATION_JOB_ROUTES)
+    return (*ACCOUNTS_JOB_ROUTES, *MEDIA_JOB_ROUTES, *ORCHESTRATION_JOB_ROUTES)
 
 
 def signal_relay() -> None:

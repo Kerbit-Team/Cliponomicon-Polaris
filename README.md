@@ -301,8 +301,8 @@ docker compose -f docker-compose.dev.yml exec api app reset-password admin
 - Solo para cuentas locales: las de OIDC tienen la contraseña en el proveedor.
 - Queda registrado en los logs (sin la contraseña).
 - Admite `--password-stdin` igual que `create-superuser`.
-- Los tokens ya emitidos siguen valiendo hasta que caducan (15 minutos el de acceso, 7 días el de
-  refresco). La revocación llegará con las sesiones (B-067).
+- Cierra todas las sesiones del usuario: nadie puede renovar con la contraseña vieja. Un token de
+  acceso ya emitido vale hasta que caduca (15 minutos por defecto).
 
 Requiere acceso a la máquina y a Docker, así que no da poderes nuevos a quien ya controla la instalación.
 
@@ -375,7 +375,13 @@ Ajustes disponibles:
 | Sección | Ajuste | Por defecto | Antes en el `.env` |
 | --- | --- | --- | --- |
 | Sesión | Duración del token de acceso, minutos (1–1440). También es lo que dura la sesión del backoffice | 15 | `ACCESS_TOKEN_EXPIRE_MINUTES` |
-| Sesión | Duración del token de refresco, días (1–365) | 7 | `REFRESH_TOKEN_EXPIRE_DAYS` |
+| Sesión | Sesión sin «Recuérdame», horas desde el login (1–168) | 12 | — |
+| Sesión | Sesión con «Recuérdame», días desde el último uso (1–365) | 30 | `REFRESH_TOKEN_EXPIRE_DAYS` (antes, 7 días sin distinción) |
+| Sesión | Tope de una sesión, días desde el login (1–3650); no puede ser menor que las otras dos | 90 | — |
+| Sesión | Margen al renovar, segundos (0–300): el token recién sustituido aún sirve una vez; 0, sin margen | 30 | — |
+| Sesión | Conservar sesiones cerradas, días (0–3650): la purga diaria borra las cerradas o caducadas hace más; 0, nunca | 30 | — |
+| Sesión | Entrega del refresh token: `cookie` (httpOnly, mismo dominio o subdominios) o `body` (dominios distintos) | `cookie` | — |
+| Sesión | Dominio de la cookie; vacío, el de la API | vacío | — |
 | Inicio de sesión OIDC | Activado | no | `OIDC_ENABLED` |
 | Inicio de sesión OIDC | Issuer; endpoints de autorización y token; JWKS (vacíos: se deducen del issuer) | vacío | `OIDC_ISSUER_URL`, `OIDC_AUTHORIZATION_ENDPOINT`, `OIDC_TOKEN_ENDPOINT`, `OIDC_JWKS_URI` |
 | Inicio de sesión OIDC | Client ID; client secret 🔒 | vacío | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` |
@@ -450,7 +456,11 @@ Authorization: Bearer <token>
 
 | Metodo | Ruta | Auth | Descripcion |
 | --- | --- | --- | --- |
-| `POST` | `/auth/login` | No | Login con JSON o form `username/password`. |
+| `POST` | `/auth/login` | No | Login con JSON o form `username/password/remember_me`. Abre una sesión. |
+| `POST` | `/auth/refresh` | No | Renueva con el refresh token (cookie o cuerpo); el usado deja de valer. |
+| `POST` | `/auth/logout` | No | Cierra la sesión del refresh token y borra la cookie. |
+| `GET` | `/auth/sessions` | Si | Tus sesiones abiertas, marcando la actual. |
+| `DELETE` | `/auth/sessions` | Si | Cierra tus sesiones (`?keep_current=true`: menos la actual), o una con `/auth/sessions/{id}`. |
 | `POST` | `/auth/register` | Admin | Crea un usuario permitido por rol. |
 | `GET` | `/auth/me` | Si | Devuelve el usuario autenticado. |
 
@@ -461,7 +471,8 @@ Authorization: Bearer <token>
 | `GET` | `/users` | Admin | Lista usuarios visibles para el admin actual. |
 | `GET` | `/users/{user_id}` | Si | Obtiene un usuario si hay permiso. |
 | `PATCH` | `/users/{user_id}` | Si | Actualiza username, display name, bio, rol o estado. |
-| `PATCH` | `/users/{user_id}/password` | Si | Cambia password. Para uno mismo exige password actual. |
+| `PATCH` | `/users/{user_id}/password` | Si | Cambia password. Para uno mismo exige password actual. Cierra las demás sesiones. |
+| `GET` / `DELETE` | `/users/{user_id}/sessions` | Si | Sesiones abiertas de un usuario que gestionas, o cerrarlas todas. |
 | `PUT` | `/users/{user_id}/avatar` | Si | Sube avatar. Maximo 2 MB. |
 | `GET` | `/users/{user_id}/avatar` | Si | Descarga avatar. |
 | `DELETE` | `/users/{user_id}/avatar` | Si | Elimina avatar. |

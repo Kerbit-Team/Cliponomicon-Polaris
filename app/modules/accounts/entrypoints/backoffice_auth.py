@@ -1,10 +1,10 @@
 """Sign-in for the backoffice: login page, session cookie and the identity Mateu reads.
 
 Mateu does not authenticate. When there is no session, its page sends the browser to
-``/backoffice/login?continue=<url>``; this login uses ``LoginUser`` and keeps the access
-token in an httpOnly cookie limited to ``/backoffice``. On every backoffice request,
-``identity_for_request`` turns that cookie into the ``Identity`` Mateu checks against
-``@eyes_only``.
+``/backoffice/login?continue=<url>``; this login uses ``LoginUser`` to open a
+``backoffice`` session (step 1.9c) and keeps its token in an httpOnly cookie limited to
+``/backoffice``. On every backoffice request, ``identity_for_request`` checks that session
+and turns it into the ``Identity`` Mateu checks against ``@eyes_only``.
 """
 
 from collections.abc import Callable
@@ -21,8 +21,10 @@ from app.modules.accounts.application.login import (
     LoginUser,
     LoginUserCommand,
 )
+from app.modules.accounts.application.sessions import Logout
+from app.modules.accounts.domain.sessions import RefreshToken, SessionClient
 from app.modules.accounts.domain.user import User, UserRole
-from app.modules.accounts.wiring import get_login_user
+from app.modules.accounts.wiring import get_backoffice_logout, get_login_user
 from app.modules.accounts.public import SessionSettings
 from app.modules.settings.public import read_settings
 from config.settings import APP_NAME
@@ -34,13 +36,13 @@ BACKOFFICE_ADMIN_ROLES = (UserRole.ADMIN.value, UserRole.SUPER_ADMIN.value)
 router = APIRouter(prefix=BACKOFFICE_PATH, include_in_schema=False)
 
 
-def identity_for_user(user: User) -> Identity:
-    return Identity(
-        roles=(user.role.value,),
-        name=user.username,
-        # "sub" lets screens record who made a change (e.g. the settings history).
-        claims={"sub": str(user.id), "preferred_username": user.username},
-    )
+def identity_for_user(user: User, session_id: str | None = None) -> Identity:
+    # "sub" lets screens record who made a change (e.g. the settings history); "sid" is the backoffice
+    # session, so changing your own password keeps it open.
+    claims = {"sub": str(user.id), "preferred_username": user.username}
+    if session_id:
+        claims["sid"] = session_id
+    return Identity(roles=(user.role.value,), name=user.username, claims=claims)
 
 
 def identity_for_request(
@@ -63,7 +65,8 @@ def identity_for_request(
     if user is None:
         return None
 
-    request.state.mateu_identity = identity_for_user(user)
+    parsed = RefreshToken.parse(token)
+    request.state.mateu_identity = identity_for_user(user, str(parsed.session_id) if parsed else None)
     request.state.authenticated_user = user
     return user
 
@@ -111,6 +114,8 @@ def _login_page(*, continue_path: str, username: str = "", error: str | None = N
   input {{ width: 100%; box-sizing: border-box; padding: .55rem; font-size: 1rem; }}
   button {{ margin-top: 1.4rem; width: 100%; padding: .6rem; font-size: 1rem; cursor: pointer; }}
   .error {{ color: #b00020; }}
+  label.check {{ display: flex; gap: .5rem; align-items: center; }}
+  label.check input {{ width: auto; }}
 </style>
 </head>
 <body>
@@ -123,6 +128,7 @@ def _login_page(*, continue_path: str, username: str = "", error: str | None = N
     <input id="username" name="username" autocomplete="username" required value="{escape(username)}">
     <label for="password">Contraseña</label>
     <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <label class="check"><input type="checkbox" name="remember_me" value="on"> Recuérdame</label>
     <button type="submit">Entrar</button>
   </form>
 </main>
@@ -142,13 +148,23 @@ def login(
     username: str = Form(...),
     password: str = Form(...),
     continue_: str | None = Form(default=None, alias="continue"),
+    remember_me: str | None = Form(default=None),
     login_user: LoginUser = Depends(get_login_user),
 ) -> Response:
     continue_path = safe_continue_path(continue_, request)
     username = username.strip()
+    remember = remember_me == "on"
 
     try:
-        result = login_user.execute(LoginUserCommand(username=username, password=password))
+        result = login_user.execute(
+            LoginUserCommand(
+                username=username,
+                password=password,
+                remember=remember,
+                user_agent=request.headers.get("user-agent"),
+                client=SessionClient.BACKOFFICE,
+            )
+        )
     except (InvalidCredentialsError, InactiveUserError):
         return HTMLResponse(
             _login_page(continue_path=continue_path, username=username, error="Usuario o contraseña incorrectos."),
@@ -162,11 +178,12 @@ def login(
         )
 
     response = RedirectResponse(continue_path, status_code=status.HTTP_303_SEE_OTHER)
+    # The token of the session, checked on every request. Without «Recuérdame» it is a browser-session
+    # cookie; with it, it lasts up to the cap and the server decides when the session ends.
     response.set_cookie(
         SESSION_COOKIE,
-        result.access_token,
-        # Same life as the access token: after it, the user signs in again (sessions arrive in B-067).
-        max_age=read_settings(SessionSettings).access_token_minutes * 60,
+        result.refresh_token,
+        max_age=read_settings(SessionSettings).absolute_days * 86400 if remember else None,
         path=BACKOFFICE_PATH,
         httponly=True,
         samesite="strict",
@@ -176,7 +193,8 @@ def login(
 
 
 @router.get("/logout")
-def logout() -> Response:
+def logout(request: Request, close: Logout = Depends(get_backoffice_logout)) -> Response:
+    close.execute(request.cookies.get(SESSION_COOKIE))
     response = RedirectResponse(f"{BACKOFFICE_PATH}/login", status_code=status.HTTP_303_SEE_OTHER)
     response.delete_cookie(SESSION_COOKIE, path=BACKOFFICE_PATH, httponly=True, samesite="strict")
     return response

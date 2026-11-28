@@ -1,6 +1,7 @@
 import pytest
 
 from app.modules.accounts.application.register import RegisterUser, RegisterUserCommand, RoleNotAllowedError
+from app.modules.accounts.domain.sessions import RevokeReason
 from app.modules.accounts.application.user_management import (
     ChangePassword,
     ChangePasswordCommand,
@@ -19,7 +20,14 @@ from app.modules.accounts.application.user_management import (
 )
 from app.modules.accounts.domain.user import AuthProvider, UserRole
 from tests.factories import make_user
-from tests.fakes import FakeAuditLog, FakePasswordHasher, FakeUnitOfWork, FakeUserRepository
+from tests.fakes import (
+    FakeAuditLog,
+    FakeClock,
+    FakePasswordHasher,
+    FakeSessionRepository,
+    FakeUnitOfWork,
+    FakeUserRepository,
+)
 
 
 @pytest.fixture
@@ -37,9 +45,10 @@ def world():
     w = World()
     w.root, w.boss, w.other_admin, w.ana, w.sso, w.users = root, boss, other_admin, ana, sso, users
     w.uow, w.audit, w.hasher = FakeUnitOfWork(), FakeAuditLog(), FakePasswordHasher()
-    w.update = UpdateUser(users, w.uow, w.audit)
+    w.sessions, w.clock = FakeSessionRepository([root, boss, other_admin, ana, sso]), FakeClock()
+    w.update = UpdateUser(users, w.uow, w.audit, w.sessions, w.clock)
     w.delete = DeleteUser(users, w.uow, w.audit)
-    w.password = ChangePassword(users, w.hasher, w.uow, w.audit)
+    w.password = ChangePassword(users, w.hasher, w.uow, w.audit, w.sessions, w.clock)
     return w
 
 
@@ -175,3 +184,48 @@ def test_register_with_actor_checks_rank_and_audits(world) -> None:
     assert world.audit.entries[0].action == "user.create"
     assert world.audit.entries[0].entity_id == str(created.id)
     assert world.audit.entries[0].metadata == {"username": "eve", "role": "user"}
+
+
+# --- sessions closed on password change and deactivation (B-136) -----------------
+
+
+def _open(world, user):
+    from tests.fakes import fake_session_tokens
+
+    return fake_session_tokens(world.sessions, world.clock).open(user, remember=False, user_agent=None).session
+
+
+@pytest.mark.unit
+def test_an_admin_setting_a_password_closes_every_session(world) -> None:
+    first, second = _open(world, world.ana), _open(world, world.ana)
+
+    world.password.execute(world.boss, ChangePasswordCommand(user_id=world.ana.id, new_password="new-secret-1",
+                                                              keep_session_id=first.id))
+
+    assert {s.revoked_reason for s in world.sessions.of(world.ana.id)} == {RevokeReason.PASSWORD_CHANGED}
+    assert second.id != first.id
+
+
+@pytest.mark.unit
+def test_changing_your_own_password_keeps_the_current_session(world) -> None:
+    current, other = _open(world, world.ana), _open(world, world.ana)
+
+    world.password.execute(
+        world.ana,
+        ChangePasswordCommand(user_id=world.ana.id, new_password="new-secret-1", current_password="old",
+                              keep_session_id=current.id),
+    )
+
+    sessions = {s.id: s.revoked_reason for s in world.sessions.of(world.ana.id)}
+    assert sessions == {current.id: None, other.id: RevokeReason.PASSWORD_CHANGED}
+
+
+@pytest.mark.unit
+def test_deactivating_a_user_closes_its_sessions_and_other_edits_do_not(world) -> None:
+    _open(world, world.ana)
+
+    world.update.execute(world.boss, UpdateUserCommand(user_id=world.ana.id, changes={"bio": "hola"}))
+    assert [s.revoked_at for s in world.sessions.of(world.ana.id)] == [None]
+    world.update.execute(world.boss, UpdateUserCommand(user_id=world.ana.id, changes={"is_active": False}))
+
+    assert [s.revoked_reason for s in world.sessions.of(world.ana.id)] == [RevokeReason.DEACTIVATED]

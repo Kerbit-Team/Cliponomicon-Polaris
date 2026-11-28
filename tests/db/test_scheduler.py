@@ -373,12 +373,13 @@ def test_the_orchestrator_syncs_schedules_when_it_takes_over_and_runs_them_each_
 
 
 @pytest.mark.unit
-def test_the_purge_is_a_declared_nightly_task() -> None:
+def test_the_purges_are_declared_nightly_tasks() -> None:
     from app.modules.orchestration.flows import FLOWS, SCHEDULES
 
-    [purge] = SCHEDULES
-    assert purge.flow in {flow.name for flow in FLOWS}
+    flows, purge, sessions = {flow.name for flow in FLOWS}, *SCHEDULES
+    assert purge.flow in flows and sessions.flow in flows
     assert (purge.cron, purge.missed) == ("30 3 * * *", MissedRun.RUN_ON_START)
+    assert (sessions.name, sessions.cron, sessions.missed) == ("accounts.sessions.purge", "45 3 * * *", MissedRun.RUN_ON_START)
 
 
 # --- what people do from the backoffice (step 1.6d) -----------------------------

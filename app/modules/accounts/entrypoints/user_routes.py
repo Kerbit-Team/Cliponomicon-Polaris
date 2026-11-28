@@ -21,6 +21,8 @@ from app.modules.accounts.application.user_management import (
 )
 from app.modules.accounts.domain.ports import UserRepository
 from app.modules.accounts.domain.user import User
+from app.modules.accounts.application.session_management import CloseUserSessions, ListUserSessions
+from app.modules.accounts.entrypoints.auth_schemas import SessionResponse
 from app.modules.accounts.entrypoints.user_schemas import (
     PasswordChangeRequest,
     UserResponse,
@@ -28,6 +30,9 @@ from app.modules.accounts.entrypoints.user_schemas import (
 )
 from app.modules.accounts.wiring import (
     get_change_password,
+    get_close_user_sessions,
+    get_current_session_id,
+    get_list_user_sessions,
     get_current_user,
     get_delete_user,
     get_get_user,
@@ -222,8 +227,10 @@ def change_password(
     user_id: UUID,
     request: PasswordChangeRequest,
     current_user: User = Depends(get_current_user),
+    current_session: UUID | None = Depends(get_current_session_id),
     change_password: ChangePassword = Depends(get_change_password),
 ) -> Response:
+    """Closes the user's sessions (B-136); changing your own keeps the session of this request."""
     try:
         change_password.execute(
             current_user,
@@ -231,6 +238,7 @@ def change_password(
                 user_id=user_id,
                 new_password=request.new_password,
                 current_password=request.current_password,
+                keep_session_id=current_session,
             ),
         )
     except UserManagementError as error:
@@ -250,4 +258,31 @@ def delete_user(
     except UserManagementError as error:
         raise _http_error(error) from None
 
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/{user_id}/sessions", response_model=list[SessionResponse])
+def list_user_sessions(
+    user_id: UUID,
+    current_user: User = Depends(get_current_user),
+    list_sessions: ListUserSessions = Depends(get_list_user_sessions),
+) -> list[SessionResponse]:
+    """The open sessions of a user you manage (or your own), most recently used first."""
+    try:
+        return [SessionResponse.from_domain(session) for session in list_sessions.execute(current_user, user_id)]
+    except UserManagementError as error:
+        raise _http_error(error) from None
+
+
+@router.delete("/{user_id}/sessions", status_code=status.HTTP_204_NO_CONTENT)
+def close_user_sessions(
+    user_id: UUID,
+    current_user: User = Depends(get_current_user),
+    close: CloseUserSessions = Depends(get_close_user_sessions),
+) -> Response:
+    """Close every session of a user you manage (audited)."""
+    try:
+        close.execute(current_user, user_id)
+    except UserManagementError as error:
+        raise _http_error(error) from None
     return Response(status_code=status.HTTP_204_NO_CONTENT)

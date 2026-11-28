@@ -188,6 +188,7 @@ def test_the_instance_routes_each_order_to_its_module():
     from app.bootstrap.messaging import job_routes
 
     assert [route.order.job_type for route in job_routes()] == [
+        "accounts.sessions.purge",
         "media.files.delete",
         "media.clip.process",
         "media.discord.notify",

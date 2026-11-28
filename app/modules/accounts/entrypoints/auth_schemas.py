@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.modules.accounts.application.login import LoginResult
 from app.modules.accounts.application.register import PublicUser
+from app.modules.accounts.domain.sessions import AuthSession
 from app.modules.accounts.domain.user import AuthProvider, User, UserRole
 
 
@@ -25,6 +26,7 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     username: str = Field(min_length=1, max_length=100)
     password: str = Field(min_length=1, max_length=128)
+    remember_me: bool = False
 
     @field_validator("username", mode="before")
     @classmethod
@@ -45,8 +47,12 @@ class OidcCallbackRequest(BaseModel):
     state: str = Field(min_length=1)
 
 
+class OidcExchangeRequest(BaseModel):
+    code: str = Field(min_length=1, max_length=200)
+
+
 class RefreshTokenRequest(BaseModel):
-    refresh_token: str = Field(min_length=1)
+    refresh_token: str | None = None  # None or absent: the cookie is used
 
 
 class UserResponse(BaseModel):
@@ -112,7 +118,7 @@ class UserResponse(BaseModel):
 
 class LoginResponse(BaseModel):
     access_token: str
-    refresh_token: str
+    refresh_token: str | None  # None when it travels in the httpOnly cookie (Configuración › Sesión)
     token_type: str
     user: UserResponse
 
@@ -123,4 +129,28 @@ class LoginResponse(BaseModel):
             refresh_token=result.refresh_token,
             token_type=result.token_type,
             user=UserResponse.from_public_user(result.user),
+        )
+
+
+class SessionResponse(BaseModel):
+    id: UUID
+    client: str
+    user_agent: str | None
+    remember: bool
+    created_at: datetime
+    last_used_at: datetime
+    expires_at: datetime
+    current: bool = False
+
+    @classmethod
+    def from_domain(cls, session: AuthSession, *, current: bool = False) -> "SessionResponse":
+        return cls(
+            id=session.id,
+            client=session.client.value,
+            user_agent=session.user_agent,
+            remember=session.remember,
+            created_at=session.created_at,
+            last_used_at=session.last_used_at,
+            expires_at=session.expires_at,
+            current=current,
         )

@@ -2,13 +2,24 @@
 
 from enum import Enum
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 
+from app.modules.accounts.domain.jobs import PurgeSessions  # noqa: F401 (public: orders accounts runs)
 from app.modules.settings.public import Field, SecretStr, SettingsSection
 
 
+class RefreshTokenDelivery(str, Enum):
+    """Where the client gets its refresh token (decision 30b)."""
+
+    COOKIE = "cookie"  # httpOnly cookie: frontend and API on the same site
+    BODY = "body"  # in the response body: frontend and API on different sites; less safe
+
+
 class SessionSettings(SettingsSection):
-    """How long the login tokens last (decision 32a; before: ACCESS_TOKEN_EXPIRE_MINUTES, REFRESH_TOKEN_EXPIRE_DAYS)."""
+    """How long sign-ins last and how the refresh token travels (decisions 30a and 30b, B-067).
+
+    Before: ACCESS_TOKEN_EXPIRE_MINUTES and REFRESH_TOKEN_EXPIRE_DAYS (decision 32a).
+    """
 
     section_key = "sessions"
     section_title = "Sesión"
@@ -20,13 +31,69 @@ class SessionSettings(SettingsSection):
         title="Duración del token de acceso (minutos)",
         description="También es lo que dura la sesión del backoffice. Afecta a los tokens nuevos.",
     )
-    refresh_token_days: int = Field(
-        7,
+    browser_session_hours: int = Field(
+        12,
         ge=1,
-        le=365,
-        title="Duración del token de refresco (días)",
-        description="Tiempo durante el que se puede renovar la sesión sin volver a entrar. Afecta a los tokens nuevos.",
+        le=168,
+        title="Sesión sin «Recuérdame» (horas)",
+        description="Desde el inicio de sesión. Además, la cookie se borra al cerrar el navegador.",
     )
+    remember_days: int = Field(
+        30, ge=1, le=365, title="Sesión con «Recuérdame» (días)", description="Desde el último uso: cada renovación la alarga."
+    )
+    absolute_days: int = Field(
+        90,
+        ge=1,
+        le=3650,
+        title="Tope de una sesión (días)",
+        description="Desde el inicio de sesión, con o sin «Recuérdame». Después hay que volver a entrar.",
+    )
+    reuse_grace_seconds: int = Field(
+        30,
+        ge=0,
+        le=300,
+        title="Margen al renovar (segundos)",
+        description=(
+            "Tras renovar, el token anterior aún sirve una vez durante este tiempo, para dos pestañas que renuevan a "
+            "la vez. Fuera de él, reutilizarlo cierra la sesión. 0: sin margen."
+        ),
+    )
+    closed_retention_days: int = Field(
+        30,
+        ge=0,
+        le=3650,
+        title="Conservar sesiones cerradas (días)",
+        description="La purga diaria borra las sesiones cerradas o caducadas hace más de estos días. 0: no se borran.",
+    )
+    refresh_token_delivery: RefreshTokenDelivery = Field(
+        RefreshTokenDelivery.COOKIE,
+        title="Entrega del token de refresco",
+        description=(
+            "cookie: en una cookie httpOnly, para frontend y API en el mismo dominio o subdominios. "
+            "body: en la respuesta, para dominios distintos; es menos seguro."
+        ),
+    )
+    cookie_domain: str | None = Field(
+        None,
+        title="Dominio de la cookie",
+        description="Vacío: el de la API. Para compartirla con subdominios, el dominio común (p. ej. example.com).",
+    )
+
+    @field_validator("cookie_domain")
+    @classmethod
+    def bare_domain(cls, value: str | None) -> str | None:
+        cleaned = (value or "").strip().lower().lstrip(".")
+        if not cleaned:
+            return None
+        if "/" in cleaned or ":" in cleaned or " " in cleaned:
+            raise ValueError("Solo el dominio, sin http://, puerto ni ruta")
+        return cleaned
+
+    @model_validator(mode="after")
+    def absolute_covers_the_others(self) -> "SessionSettings":
+        if self.absolute_days < self.remember_days or self.absolute_days * 24 < self.browser_session_hours:
+            raise ValueError("El tope de una sesión no puede ser menor que las otras duraciones")
+        return self
 
 
 class CorsSettings(SettingsSection):

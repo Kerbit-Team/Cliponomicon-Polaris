@@ -8,12 +8,20 @@ from mateu_ui.testing import MateuTest
 from mateu_ui.uidl import Identity
 
 from app.modules.accounts.application.register import RegisterUser
+from app.modules.accounts.application.session_management import CloseSession, CloseUserSessions, SearchSessions
 from app.modules.accounts.application.user_management import ChangePassword, DeleteUser, GetUser, ListUsers, UpdateUser
 from app.modules.accounts.domain.user import AuthProvider, UserRole
 from app.modules.accounts.entrypoints import backoffice as accounts_backoffice
 from app.modules.accounts.entrypoints.backoffice_auth import SESSION_COOKIE
 from tests.factories import make_user
-from tests.fakes import FakeAuditLog, FakePasswordHasher, FakeUnitOfWork, FakeUserRepository
+from tests.fakes import (
+    FakeAuditLog,
+    FakeClock,
+    FakePasswordHasher,
+    FakeSessionRepository,
+    FakeUnitOfWork,
+    FakeUserRepository,
+)
 
 
 @pytest.fixture
@@ -25,6 +33,7 @@ def screens(monkeypatch):
     sso = make_user(username="sso", auth_provider=AuthProvider.OIDC)
     users = FakeUserRepository([root, boss, other, ana, sso])
     uow, audit, hasher = FakeUnitOfWork(), FakeAuditLog(), FakePasswordHasher()
+    sessions, clock = FakeSessionRepository([root, boss, other, ana, sso]), FakeClock()
 
     @contextmanager
     def services():
@@ -32,21 +41,26 @@ def screens(monkeypatch):
             user_repository=users,
             list_users=ListUsers(users),
             get_user=GetUser(users),
-            update_user=UpdateUser(users, uow, audit),
+            update_user=UpdateUser(users, uow, audit, sessions, clock),
             delete_user=DeleteUser(users, uow, audit),
-            change_password=ChangePassword(users, hasher, uow, audit),
+            change_password=ChangePassword(users, hasher, uow, audit, sessions, clock),
+            close_user_sessions=CloseUserSessions(users, sessions, clock, uow, audit),
+            search_sessions=SearchSessions(sessions, clock),
+            close_session=CloseSession(users, sessions, clock, uow, audit),
             register_user=RegisterUser(users, hasher, uow, audit),
         )
 
     monkeypatch.setattr(accounts_backoffice, "_open_accounts_services", services)
     mateu = MateuTest(accounts_backoffice)
 
-    def open_as(user, route: str = "/users"):
-        identity = Identity(roles=(user.role.value,), name=user.username, claims={"sub": str(user.id)})
+    def open_as(user, route: str = "/users", sid=None):
+        claims = {"sub": str(user.id)} | ({"sid": str(sid)} if sid else {})
+        identity = Identity(roles=(user.role.value,), name=user.username, claims=claims)
         return mateu.open(route, identity)
 
     return SimpleNamespace(
-        open_as=open_as, users=users, audit=audit, root=root, boss=boss, other=other, ana=ana, sso=sso
+        open_as=open_as, users=users, audit=audit, root=root, boss=boss, other=other, ana=ana, sso=sso,
+        sessions=sessions, clock=clock,
     )
 
 
@@ -270,3 +284,82 @@ def test_opening_a_row_through_http_stays_inside_the_backoffice(app, client, mon
 
     [navigate] = [command for command in answer["commands"] if command["type"] == "NavigateTo"]
     assert navigate["data"] == f"/backoffice/users/{ana.id}"
+
+
+
+# --- «Sesiones» and «Cerrar todas sus sesiones» (1.9c) ------------------------------
+
+
+def open_session(w, user, **options):
+    from tests.fakes import fake_session_tokens
+
+    return fake_session_tokens(w.sessions, w.clock).open(user, remember=False, user_agent="Firefox", **options).session
+
+
+@pytest.mark.http
+def test_sessions_screen_shows_own_and_lower_ranks_in_spanish(screens) -> None:
+    from app.modules.accounts.domain.sessions import SessionClient
+
+    for user in (screens.root, screens.boss, screens.other):
+        open_session(screens, user)
+    open_session(screens, screens.ana, client=SessionClient.BACKOFFICE)
+
+    listing = screens.open_as(screens.boss, "/sessions").listing()
+
+    assert listing.column_labels == [
+        "Id", "Usuario", "Cliente", "Navegador o programa", "Recuérdame", "Inicio", "Último uso", "Caduca", "Estado",
+    ]
+    assert sorted((row["username"], row["client"], row["state"]) for row in listing.rows) == [
+        ("ana", "Backoffice", "Abierta"),
+        ("boss", "API", "Abierta"),
+    ]
+
+
+@pytest.mark.http
+def test_closing_sessions_from_the_screen_and_seeing_them_closed(screens) -> None:
+    from app.modules.accounts.domain.sessions import RevokeReason
+
+    session = open_session(screens, screens.ana)
+    screen = screens.open_as(screens.boss, "/sessions")
+    screen.listing().row(str(session.id)).select()
+
+    result = press(screen, "Cerrar")
+
+    assert result.last_message.text == "Cerradas: 1."
+    assert screens.sessions.sessions[session.id].revoked_reason == RevokeReason.CLOSED_BY_ADMIN
+    assert screens.open_as(screens.boss, "/sessions").listing().rows == []
+    closed = screens.open_as(screens.boss, "/sessions").listing().filter("state", "CLOSED")
+    assert [row["state"] for row in closed.listing().rows] == ["La cerró un admin"]
+
+
+@pytest.mark.http
+def test_the_users_listing_closes_every_session_of_the_selected_user(screens) -> None:
+    open_session(screens, screens.ana)
+    open_session(screens, screens.ana)
+
+    screen = screens.open_as(screens.boss)
+    row_of(screen, "ana").select()
+    result = press(screen, "Cerrar sesiones")
+
+    assert result.last_message.text == "Sesiones cerradas: 2."
+    assert all(s.revoked_at is not None for s in screens.sessions.of(screens.ana.id))
+    assert [entry.action for entry in screens.audit.entries] == ["user.sessions.close"]
+
+
+
+@pytest.mark.http
+def test_changing_your_own_password_in_the_backoffice_keeps_this_session(screens) -> None:
+    from app.modules.accounts.domain.sessions import SessionClient
+
+    this = open_session(screens, screens.boss, client=SessionClient.BACKOFFICE)
+    other = open_session(screens, screens.boss)
+    screens.boss.password_hash = "hashed:old-pass"
+    editor = press(row_of(screens.open_as(screens.boss, sid=this.id), "boss").open(), "Edit")
+    editor.field("currentPassword").set("old-pass")
+    editor.field("newPassword").set("brand-new-pass")
+
+    result = press(editor, "Save")
+
+    assert not result.last_message.is_error
+    assert screens.sessions.sessions[this.id].revoked_at is None
+    assert screens.sessions.sessions[other.id].revoked_at is not None

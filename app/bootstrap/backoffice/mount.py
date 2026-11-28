@@ -15,7 +15,7 @@ from app.modules.accounts.entrypoints.backoffice_auth import (
     identity_for_request,
 )
 from app.modules.accounts.entrypoints.backoffice_auth import router as backoffice_auth_router
-from app.modules.accounts.wiring import resolve_user_from_access_token
+from app.modules.accounts.wiring import resolve_user_from_backoffice_session
 from app.modules.settings.entrypoints.backoffice import build_section_views
 from app.modules.media.entrypoints import backoffice as media_backoffice
 from app.modules.orchestration.entrypoints import backoffice as orchestration_backoffice
@@ -86,7 +86,7 @@ def mount_backoffice(app: FastAPI) -> None:
         over the page.
     """
     # Tests replace it to read users from their fakes.
-    app.state.backoffice_user_resolver = resolve_user_from_access_token
+    app.state.backoffice_user_resolver = resolve_user_from_backoffice_session
 
     @app.middleware("http")
     async def backoffice_identity(request: Request, call_next):

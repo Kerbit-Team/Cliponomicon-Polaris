@@ -97,8 +97,8 @@ Desviaciones a tener en cuenta:
   casos de uso/puertos de `videos`, `media` y `accounts`. Sigue con `User` (no con `Actor`); se retira en el 1.10.
 - Algunas rutas resuelven lógica que podría ser caso de uso y por eso hacen ellas el `commit`: idempotencia
   y compensación de la subida en `videos/entrypoints/routes.py`, categorías y tags en `catalog`, usuarios en
-  `accounts/entrypoints/user_routes.py`, reintento en `media/entrypoints/routes.py`; el refresh token vive en
-  `accounts/entrypoints/auth_routes.py`.
+  `accounts/entrypoints/user_routes.py`, reintento en `media/entrypoints/routes.py`. La cookie del refresh token se pone y se borra en
+  `accounts/entrypoints/auth_routes.py`; las sesiones son casos de uso (`accounts/application/sessions.py`).
 - Fuera de `accounts` y `admin`, la identidad llega como `Actor` (id, rol) desde `app/shared/wiring.py`; ver
   [accounts/AGENTS.md](../../app/modules/accounts/AGENTS.md).
 - Cruces entre módulos que siguen ahí (hallazgos de la fase 0, todos en el backlog):
@@ -121,13 +121,14 @@ Detalle, login y diagrama en `docs/notes/backoffice.md` › Cómo está hecho.
   (`open_console_commands`), porque fuera de una petición no hay `Depends`.
 - El aviso de arranque sin `super_admin` es el `lifespan` de `app_factory.py` (`warn_if_no_superuser`); un error de base de
   datos ahí se registra y no impide arrancar.
-- `reset-password` no revoca tokens todavía: no hay sesiones hasta el 1.9 (B-067).
+- `reset-password` cierra todas las sesiones del usuario (1.9a, decisión 31).
 
 ## Modelo de datos
 
 | Tabla | Contenido |
 | --- | --- |
 | `users` | Cuenta, rol, `auth_provider` (local/oidc), claims OIDC (`oidc_subject`, email, nombre, grupos JSON en texto), avatar BLOB, `last_login_at`. |
+| `auth_sessions` | Una por inicio de sesión: usuario (se borra con él), user agent, «Recuérdame», hash del refresh token vigente y del anterior, espera de canje OIDC y hash del código canjeado, cliente (`api` o `backoffice`), creación, última renovación, último uso, caducidad, tope y revocación con su motivo (1.9a). |
 | `videos` | Metadata, propietario, `processing_status`, dimensiones, `aspect_ratio`, duración, `source_created_at`, `thumbnail_path`, `favorite_count` (denormalizado), `edited`/`edited_at`. |
 | `video_variants` | Salidas FFmpeg por vídeo (tipo, códec, contenedor, dimensiones, tamaño, ruta relativa). |
 | `video_processing_errors` | Un registro por intento fallido (attempt, tipo, mensaje, job_id, duración). |
