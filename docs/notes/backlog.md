@@ -86,7 +86,7 @@ V2, bases técnicas (las necesitan muchos otros requisitos):
   - El propietario configura las de sus clips; el admin, las de instancia, categoría y tag.
   - Aplicarlas en listados, detalle, ficheros (`/stream`, `/clip`, `/download`, `/thumbnail`) e interacciones.
   - Migrar `is_registered_only`.
-  - Faltan por especificar las tablas y los contratos.
+  - Tablas, precedencia y contratos: plan [2026-11-28-acl.md](../plans/2026-11-28-acl.md) (2026-11-28).
 - [ ] B-069 [API][V2 RF-12] Enlaces temporales:
   - Tabla con código, clip, usuario que concede, ACL propia y caducidad.
   - La ACL del enlace prevalece sobre la del clip: puede permitir acceso anónimo o exigir registro.
