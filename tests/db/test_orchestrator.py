@@ -46,8 +46,8 @@ FLOW = FlowDefinition(
     trigger=ThingHappened,
     context=lambda data: {"thing_id": data["thing_id"]} if data["wanted"] else None,
     steps=(
-        StepDefinition("first", lambda context: DoFirst(thing_id=context["thing_id"])),
-        StepDefinition("second", lambda context: DoSecond(thing_id=context["thing_id"])),
+        StepDefinition("first", lambda context, attempt: DoFirst(thing_id=context["thing_id"])),
+        StepDefinition("second", lambda context, attempt: DoSecond(thing_id=context["thing_id"])),
     ),
 )
 
@@ -223,7 +223,7 @@ def test_retry_waits_repeat_the_last_one() -> None:
 
 @pytest.mark.unit
 def test_a_flow_needs_steps_with_distinct_names() -> None:
-    step = StepDefinition("a", lambda context: DoFirst(thing_id="x"))
+    step = StepDefinition("a", lambda context, attempt: DoFirst(thing_id="x"))
     with pytest.raises(ValueError, match="no steps"):
         FlowDefinition(name="empty", steps=())
     with pytest.raises(ValueError, match="repeats"):
@@ -426,3 +426,61 @@ def test_flows_are_listed_newest_first_and_counted_by_status(session_factory, en
         assert repository.find(flow_type="other")[1] == 0
         counts = repository.count_by_status()
         assert (counts[FlowStatus.RUNNING], counts[FlowStatus.DEAD], counts[FlowStatus.COMPLETED]) == (1, 1, 0)
+
+
+class OtherThingHappened(DomainEvent):
+    event_type = "tests.other.happened"
+    module = "tests"
+
+    thing_id: str
+
+
+class DoCounted(JobOrder):
+    job_type = "tests.thing.counted"
+    module = "tests"
+
+    thing_id: str
+    attempt: int
+    last_attempt: bool
+
+
+@pytest.mark.db
+def test_each_order_knows_its_attempt_and_a_flow_may_start_from_several_events(session_factory, clock, read):
+    counted = FlowDefinition(
+        name="tests.counted",
+        trigger=(ThingHappened, OtherThingHappened),
+        context=lambda data: {"thing_id": data["thing_id"]},
+        steps=(
+            StepDefinition(
+                "count",
+                lambda context, attempt: DoCounted(
+                    thing_id=context["thing_id"], attempt=attempt.number, last_attempt=attempt.last
+                ),
+            ),
+        ),
+    )
+    policy = RetryPolicy(max_retries=1, retry_delays_minutes=(1,))
+
+    def engine(session) -> Orchestrator:
+        return Orchestrator([counted], SqlAlchemyFlowRepository(session), SqlAlchemyOutbox(session), lambda: policy, clock)
+
+    with session_factory() as session:
+        [flow] = engine(session).handle(_event("t-1"))
+        [other] = engine(session).handle(Envelope.wrap(OtherThingHappened(thing_id="t-2"), correlation_id="chain-2"))
+        session.commit()
+    first_job = _flow(session_factory, flow.id).steps[0].job_id
+    with session_factory() as session:
+        engine(session).handle(_result(first_job, error="boom"))
+        session.commit()
+    clock.advance(minutes=1)
+    with session_factory() as session:
+        engine(session).tick()
+        session.commit()
+
+    data = [row.envelope["data"] for row in _orders(read) if row.message_type == "tests.thing.counted"]
+    assert data == [
+        {"thing_id": "t-1", "attempt": 1, "last_attempt": False},
+        {"thing_id": "t-2", "attempt": 1, "last_attempt": False},
+        {"thing_id": "t-1", "attempt": 2, "last_attempt": True},
+    ]
+    assert other.flow_type == "tests.counted"

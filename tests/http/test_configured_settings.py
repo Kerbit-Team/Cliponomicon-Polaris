@@ -10,7 +10,7 @@ from app.modules.media.application.errors import (
     VideoUnsupportedMimeTypeError,
 )
 from app.modules.media.public import ProcessingSettings, UploadSettings
-from app.modules.media.wiring import get_video_processing_queue, get_video_storage
+from app.modules.media.wiring import get_video_storage, get_video_transcoder
 from app.modules.steam.public import SteamSettings
 from app.modules.steam.wiring import get_steam_client, get_steamgriddb_client
 from app.modules.videos.public import VideosSettings
@@ -90,15 +90,14 @@ def test_upload_limit_errors(app, client, user_factory, video_repository, error,
 def test_wiring_builds_adapters_with_current_settings(configure) -> None:
     configure(SessionSettings, access_token_minutes=30, refresh_token_days=2)
     configure(UploadSettings, min_size_mb=1, max_size_mb=None)
-    configure(ProcessingSettings, max_retries=0, job_timeout_seconds=120)
+    configure(ProcessingSettings, job_timeout_seconds=120)
     configure(SteamSettings, steam_web_api_key="steam-key", steamgriddb_api_key="grid-key")
 
     jwt_service = get_jwt_service()
     assert (jwt_service.access_token_minutes, jwt_service.refresh_token_days) == (30, 2)
     storage = get_video_storage()
     assert (storage.limits.min_size_bytes, storage.limits.max_size_bytes) == (1048576, None)
-    queue = get_video_processing_queue()
-    assert (queue.max_retries, queue.job_timeout_seconds) == (0, 120)
+    assert get_video_transcoder().timeout_seconds() == 120
     assert get_steam_client().api_key == "steam-key"
     assert get_steamgriddb_client().api_key == "grid-key"
 

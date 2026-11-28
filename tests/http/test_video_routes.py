@@ -6,7 +6,8 @@ from uuid import uuid4
 from app.modules.accounts.wiring import get_current_user, get_optional_current_user
 from app.modules.media.application.errors import VideoFileTooLargeError
 from app.modules.catalog.wiring import get_video_category_repository, get_video_tag_repository
-from app.modules.media.wiring import get_video_processing_queue, get_video_storage
+from app.modules.media.public import ProcessingRequested
+from app.modules.media.wiring import get_video_storage
 from app.modules.videos.wiring import get_video_repository
 from app.modules.steam.wiring import get_steamgriddb_client
 from app.modules.media.domain.media import VideoProcessingStatus, VideoVariantType
@@ -16,6 +17,11 @@ from app.modules.videos.domain.video import VideoOwner
 from tests.fakes import FakeInteractionRepository
 from tests.fakes import FakeVideoStorage
 
+
+
+def _created_clips(unit_of_work) -> list:
+    """Clips whose «videos.clip.created» reached the outbox: that event starts their processing flow."""
+    return [event.clip_id for event in unit_of_work.saved_events if event.event_type == "videos.clip.created"]
 
 @pytest.mark.http
 def test_list_videos_supports_pagination_filters_and_created_at_desc_order(
@@ -262,7 +268,7 @@ def test_upload_video_creates_video_and_stores_original(
     video_repository,
     video_storage,
     video_transcoder,
-    video_processing_queue,
+    unit_of_work,
 ) -> None:
     user = user_factory(username="alice", display_name="Alice")
     video_repository.owners[user.id] = VideoOwner(
@@ -314,7 +320,7 @@ def test_upload_video_creates_video_and_stores_original(
         2026, 7, 7, 18, 22, 10, tzinfo=timezone.utc
     )
     assert video_storage.saved[0]["content"] == b"video-bytes"
-    assert video_processing_queue.enqueued == [video_repository.created[0].id]
+    assert _created_clips(unit_of_work) == [video_repository.created[0].id]
     assert video_transcoder.transcoded == []
 
 
@@ -326,7 +332,7 @@ def test_upload_video_allows_missing_description(
     video_repository,
     video_storage,
     video_transcoder,
-    video_processing_queue,
+    unit_of_work,
 ) -> None:
     user = user_factory()
     app.dependency_overrides[get_video_repository] = lambda: video_repository
@@ -341,7 +347,7 @@ def test_upload_video_allows_missing_description(
 
     assert response.status_code == 201
     assert response.json()["description"] == ""
-    assert video_processing_queue.enqueued == [video_repository.created[0].id]
+    assert _created_clips(unit_of_work) == [video_repository.created[0].id]
 
 
 @pytest.mark.http
@@ -818,7 +824,7 @@ def test_upload_video_replays_response_for_same_idempotency_key(
     user_factory,
     video_repository,
     video_storage,
-    video_processing_queue,
+    unit_of_work,
 ) -> None:
     user = user_factory()
     app.dependency_overrides[get_video_repository] = lambda: video_repository
@@ -843,7 +849,7 @@ def test_upload_video_replays_response_for_same_idempotency_key(
     assert second_response.json() == first_response.json()
     assert len(video_repository.created) == 1
     assert len(video_storage.saved) == 1
-    assert video_processing_queue.enqueued == [video_repository.created[0].id]
+    assert _created_clips(unit_of_work) == [video_repository.created[0].id]
 
 
 @pytest.mark.http
@@ -879,36 +885,6 @@ def test_upload_video_rejects_reused_idempotency_key_with_different_request(
     )
     assert len(video_repository.created) == 1
     assert len(video_storage.saved) == 1
-
-
-@pytest.mark.http
-def test_upload_video_rolls_back_when_processing_queue_is_unavailable(
-    app,
-    client,
-    user_factory,
-    video_repository,
-    video_storage,
-) -> None:
-    from tests.fakes import FakeVideoProcessingQueue
-
-    user = user_factory()
-    app.dependency_overrides[get_video_repository] = lambda: video_repository
-    app.dependency_overrides[get_video_storage] = lambda: video_storage
-    app.dependency_overrides[get_current_user] = lambda: user
-    app.dependency_overrides[get_video_processing_queue] = lambda: FakeVideoProcessingQueue(
-        RuntimeError("redis unavailable")
-    )
-
-    response = client.post(
-        "/videos",
-        data={"title": "Boss clip"},
-        files={"file": ("clip.mp4", b"video-bytes", "video/mp4")},
-    )
-
-    assert response.status_code == 503
-    assert response.json()["detail"] == "Video processing queue is unavailable"
-    assert video_repository.created[0].id in video_repository.deleted
-    assert video_storage.deleted_all == [video_repository.created[0].id]
 
 
 @pytest.mark.http
@@ -1249,7 +1225,7 @@ def test_retry_video_processing_requires_super_admin_and_resets_outputs(
     video_factory,
     video_repository,
     video_storage,
-    video_processing_queue,
+    outbox,
 ) -> None:
     owner = user_factory()
     admin = user_factory(role="admin")
@@ -1257,7 +1233,7 @@ def test_retry_video_processing_requires_super_admin_and_resets_outputs(
     video = video_repository.add(
         video_factory(
             owner_id=owner.id,
-            processing_status=VideoProcessingStatus.PROCESSING,
+            processing_status=VideoProcessingStatus.FAILED,
             width=1920,
             height=1080,
             duration_seconds=12.5,
@@ -1272,7 +1248,7 @@ def test_retry_video_processing_requires_super_admin_and_resets_outputs(
     response = client.post(f"/videos/{video.id}/processing/retry")
 
     assert response.status_code == 403
-    assert video_processing_queue.enqueued == []
+    assert outbox.messages == []
 
     app.dependency_overrides[get_current_user] = lambda: super_admin
     response = client.post(f"/videos/{video.id}/processing/retry")
@@ -1287,8 +1263,7 @@ def test_retry_video_processing_requires_super_admin_and_resets_outputs(
     assert body["variants"] == []
     assert video_storage.deleted_processing_outputs == [video.id]
     assert video_repository.reset == [video.id]
-    assert video_processing_queue.enqueued == [video.id]
-    assert video_processing_queue.force_flags == [True]
+    assert outbox.messages == [ProcessingRequested(clip_id=video.id)]
 
 
 @pytest.mark.http
@@ -1299,7 +1274,7 @@ def test_retry_video_processing_rejects_ready_video(
     video_factory,
     video_repository,
     video_storage,
-    video_processing_queue,
+    outbox,
 ) -> None:
     super_admin = user_factory(role="super_admin")
     video = video_repository.add(
@@ -1314,9 +1289,27 @@ def test_retry_video_processing_rejects_ready_video(
     assert response.status_code == 409
     assert response.json()["detail"] == "Video processing is already complete"
     assert video_storage.deleted_processing_outputs == []
-    assert video_processing_queue.enqueued == []
+    assert outbox.messages == []
 
 
+
+
+@pytest.mark.http
+@pytest.mark.parametrize("processing_status", [VideoProcessingStatus.PENDING, VideoProcessingStatus.PROCESSING])
+def test_retry_video_processing_rejects_a_clip_still_in_progress(
+    app, client, user_factory, video_factory, video_repository, video_storage, outbox, processing_status
+) -> None:
+    super_admin = user_factory(role="super_admin")
+    video = video_repository.add(video_factory(processing_status=processing_status))
+    app.dependency_overrides[get_video_repository] = lambda: video_repository
+    app.dependency_overrides[get_video_storage] = lambda: video_storage
+    app.dependency_overrides[get_current_user] = lambda: super_admin
+
+    response = client.post(f"/videos/{video.id}/processing/retry")
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Video processing is still in progress"
+    assert video_storage.deleted_processing_outputs == [] and outbox.messages == []
 @pytest.mark.http
 def test_favorite_routes_and_my_favorites(
     app,

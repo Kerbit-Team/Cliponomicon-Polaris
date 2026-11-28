@@ -72,3 +72,19 @@ class VideoProcessingResult:
     source_created_at: datetime | None
     thumbnail_path: str
     variants: list[VideoVariantCreate]
+
+
+class PermanentProcessingError(Exception):
+    """Processing the clip again will not help: its original is missing or cannot be read.
+
+    Any other failure (FFmpeg stops half way, a time limit, the disk) is
+    temporary and the orchestrator retries it (decision 18).
+    """
+
+
+class OriginalMissingError(PermanentProcessingError, FileNotFoundError):
+    pass
+
+
+class OriginalUnreadableError(PermanentProcessingError):
+    """ffprobe cannot read the original: a corrupt file, or one without a video stream."""

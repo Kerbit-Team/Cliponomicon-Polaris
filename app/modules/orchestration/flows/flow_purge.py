@@ -6,7 +6,7 @@ from app.modules.orchestration.domain.schedules import MissedRun, ScheduleDefini
 
 FLOW_PURGE = FlowDefinition(
     name="orchestration.flows.purge",
-    steps=(StepDefinition("purge", lambda context: PurgeFlows()),),
+    steps=(StepDefinition("purge", lambda context, attempt: PurgeFlows()),),
 )
 
 FLOW_PURGE_SCHEDULE = ScheduleDefinition(

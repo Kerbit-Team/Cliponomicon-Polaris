@@ -1,6 +1,7 @@
 import json
 import shutil
 import subprocess
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -8,6 +9,8 @@ from uuid import UUID
 
 from app.modules.media.domain.ports import VideoTranscoder
 from app.modules.media.domain.media import (
+    OriginalMissingError,
+    OriginalUnreadableError,
     VideoAspectRatio,
     VideoProcessingResult,
     VideoVariantCreate,
@@ -34,8 +37,10 @@ class _OutputGeometry:
 
 
 class FfmpegVideoTranscoder(VideoTranscoder):
-    def __init__(self, root_path: str | None = None) -> None:
+    def __init__(self, root_path: str | None = None, timeout_seconds: Callable[[], float] | None = None) -> None:
         self.root_path = Path(root_path or settings.video_storage_path)
+        # Read before each FFmpeg run («Procesado» settings); None: no limit.
+        self.timeout_seconds = timeout_seconds
 
     def transcode(self, video_id: UUID) -> VideoProcessingResult:
         source = self._probe_source(video_id)
@@ -161,9 +166,16 @@ class FfmpegVideoTranscoder(VideoTranscoder):
         original_dir = self.root_path / "originals" / str(video_id)
         candidates = sorted(original_dir.glob("original.*"))
         if not candidates:
-            raise FileNotFoundError(f"Original video not found for {video_id}")
+            raise OriginalMissingError(f"Original video not found for {video_id}")
 
         path = candidates[0]
+        try:
+            return self._read_source(path)
+        except (subprocess.CalledProcessError, ValueError, KeyError, IndexError, TypeError) as error:
+            # A timeout of ffprobe is not here: it may be a slow disk, so it is retried.
+            raise OriginalUnreadableError(f"ffprobe cannot read the original of {video_id}: {error}") from error
+
+    def _read_source(self, path: Path) -> _SourceMetadata:
         result = subprocess.run(
             [
                 "ffprobe",
@@ -294,7 +306,9 @@ class FfmpegVideoTranscoder(VideoTranscoder):
         return path.relative_to(self.root_path).as_posix()
 
     def _run_ffmpeg(self, command: list[str]) -> None:
-        subprocess.run(command, capture_output=True, check=True, text=True)
+        """Run one FFmpeg step; past the «Procesado» time limit it is killed (``TimeoutExpired``, a temporary failure)."""
+        timeout = self.timeout_seconds() if self.timeout_seconds is not None else None
+        subprocess.run(command, capture_output=True, check=True, text=True, timeout=timeout)
 
     def _even(self, value: int) -> int:
         return max(2, value if value % 2 == 0 else value + 1)

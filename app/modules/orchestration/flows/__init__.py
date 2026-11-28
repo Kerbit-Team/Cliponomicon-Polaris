@@ -6,8 +6,9 @@ Flows may only use the ``public.py`` of other modules (their events and orders).
 from app.modules.orchestration.domain.flows import FlowDefinition
 from app.modules.orchestration.domain.schedules import ScheduleDefinition
 from app.modules.orchestration.flows.clip_deletion import CLIP_DELETION
+from app.modules.orchestration.flows.clip_processing import CLIP_PROCESSING
 from app.modules.orchestration.flows.flow_purge import FLOW_PURGE, FLOW_PURGE_SCHEDULE
 
-FLOWS: tuple[FlowDefinition, ...] = (CLIP_DELETION, FLOW_PURGE)
+FLOWS: tuple[FlowDefinition, ...] = (CLIP_DELETION, CLIP_PROCESSING, FLOW_PURGE)
 
 SCHEDULES: tuple[ScheduleDefinition, ...] = (FLOW_PURGE_SCHEDULE,)

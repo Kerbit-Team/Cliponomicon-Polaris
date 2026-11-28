@@ -112,12 +112,14 @@ class SqlAlchemyMediaProcessingRepository(MediaProcessingRepository):
         error_message: str,
         job_id: str | None,
         duration_ms: float | None,
+        will_retry: bool = False,
     ) -> Video | None:
         model = get_video_model(self.session, video_id)
         if model is None:
             return None
 
-        model.processing_status = VideoProcessingStatus.FAILED.value
+        status = VideoProcessingStatus.PENDING if will_retry else VideoProcessingStatus.FAILED
+        model.processing_status = status.value
         model.processing_errors.append(
             VideoProcessingErrorModel(
                 video_id=model.id,

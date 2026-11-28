@@ -34,7 +34,7 @@ from app.modules.videos.domain.ports import (
     VIDEO_LIST_SORT_DIRECTIONS,
     VIDEO_LIST_SORT_FIELDS,
 )
-from app.modules.media.domain.ports import MediaProcessingRepository, VideoProcessingQueue, VideoStorage
+from app.modules.media.domain.ports import MediaProcessingRepository, VideoStorage
 from app.modules.media.domain.media import VideoProcessingStatus
 from app.modules.videos.wiring import get_delete_video
 from app.modules.media.wiring import (
@@ -43,7 +43,6 @@ from app.modules.media.wiring import (
     get_list_queue_jobs,
     get_requeue_queue_job,
     get_media_processing_repository,
-    get_video_processing_queue,
     get_video_storage,
 )
 from app.modules.media.public import (
@@ -61,8 +60,9 @@ from app.modules.media.public import (
 )
 from app.shared.domain.actor import Actor
 from app.shared.domain.audit import AuditFilters, AuditTrail, NullAuditLog
+from app.shared.domain.messaging import Outbox
 from app.shared.domain.unit_of_work import UnitOfWork
-from app.shared.wiring import get_audit_trail, get_unit_of_work
+from app.shared.wiring import get_audit_trail, get_outbox, get_unit_of_work
 from config.settings import settings
 
 
@@ -192,7 +192,7 @@ def admin_retry_video_processing(
     event_recorder: AdminEventRecorder = Depends(get_admin_event_recorder),
     media_repository: MediaProcessingRepository = Depends(get_media_processing_repository),
     video_storage: VideoStorage = Depends(get_video_storage),
-    video_processing_queue: VideoProcessingQueue = Depends(get_video_processing_queue),
+    outbox: Outbox = Depends(get_outbox),
     unit_of_work: UnitOfWork = Depends(get_unit_of_work),
 ) -> AdminVideoDetailResponse:
     video = media_repository.get_by_id(video_id)
@@ -224,11 +224,11 @@ def admin_retry_video_processing(
         )
 
     # The use case holds the rules; this route keeps its own audit until the router is retired (1.10).
-    retry = RetryVideoProcessing(media_repository, video_storage, video_processing_queue, unit_of_work, NullAuditLog())
+    retry = RetryVideoProcessing(media_repository, video_storage, outbox, unit_of_work, NullAuditLog())
     try:
         retry.execute(video_id, Actor(id=current_user.id, role=current_user.role, name=current_user.username))
     except RetryProcessingError as error:
-        reason = "not_found" if isinstance(error, RetryVideoNotFoundError) else "queue_unavailable"
+        reason = "not_found" if isinstance(error, RetryVideoNotFoundError) else "not_failed"
         event_recorder.audit(
             actor=current_user,
             action="processing.retry.requested",
@@ -237,7 +237,7 @@ def admin_retry_video_processing(
             result="failed",
             metadata={"reason": reason},
         )
-        code = status.HTTP_404_NOT_FOUND if isinstance(error, RetryVideoNotFoundError) else status.HTTP_503_SERVICE_UNAVAILABLE
+        code = status.HTTP_404_NOT_FOUND if isinstance(error, RetryVideoNotFoundError) else status.HTTP_409_CONFLICT
         raise HTTPException(status_code=code, detail=str(error)) from None
 
     event_recorder.audit(
@@ -247,17 +247,6 @@ def admin_retry_video_processing(
         entity_id=video_id,
         result="success",
         metadata={"previous_status": video.processing_status.value},
-    )
-    event_recorder.worker_event(
-        event_type="processing.retry.requested",
-        level="info",
-        message=f"Processing retry requested by {current_user.username}",
-        video_id=video_id,
-        job_id=f"video-processing-{video_id}",
-        metadata={
-            "actor_user_id": str(current_user.id),
-            "previous_status": video.processing_status.value,
-        },
     )
 
     refreshed = read_model.get_video(video_id)

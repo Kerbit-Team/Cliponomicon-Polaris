@@ -49,7 +49,7 @@ class Nightly(JobOrder):
 
 
 FLOW = FlowDefinition(
-    name="tests.nightly", steps=(StepDefinition("run", lambda context: Nightly()),)
+    name="tests.nightly", steps=(StepDefinition("run", lambda context, attempt: Nightly()),)
 )
 
 

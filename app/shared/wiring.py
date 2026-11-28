@@ -11,7 +11,7 @@ from app.shared.infrastructure.db.session import SessionLocal, get_db
 from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
 from app.shared.domain.audit import AuditLog, AuditTrail
 from app.shared.domain.locks import DistributedLock
-from app.shared.domain.messaging import EventBus
+from app.shared.domain.messaging import EventBus, Outbox
 from app.shared.infrastructure.audit import SqlAlchemyAuditLog, SqlAlchemyAuditTrail
 from app.shared.infrastructure.idempotency import IdempotencyRepository
 
@@ -77,6 +77,13 @@ def get_distributed_lock(database_url: str | None = None) -> DistributedLock:
     if backend in ("mysql", "mariadb"):
         return MySqlDistributedLock(url)
     raise UnsupportedDatabaseError(f"No distributed lock for the '{backend}' database yet (B-096)")
+
+
+def get_outbox(db: Session = Depends(get_db)) -> Outbox:
+    """For use cases that write an event without an entity: same request session as the unit of work."""
+    from app.shared.infrastructure.messaging.outbox import SqlAlchemyOutbox
+
+    return SqlAlchemyOutbox(db)
 
 
 def get_unit_of_work(db: Session = Depends(get_db)) -> UnitOfWork:

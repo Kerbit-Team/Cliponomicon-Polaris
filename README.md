@@ -379,8 +379,7 @@ Ajustes disponibles:
 | Subidas | Tamaño mínimo y máximo, en MB (vacío: sin límite en ese lado) | sin mínimo, máximo 500 | `MAX_VIDEO_SIZE_BYTES` (en bytes); el mínimo es nuevo |
 | Subidas | Duración mínima y máxima, en segundos (vacío: sin límite en ese lado) | sin mínimo, máximo 300 | `MAX_VIDEO_DURATION_SECONDS`; el mínimo es nuevo |
 | Subidas | Tipos de vídeo admitidos, uno por línea (`video/...`) | `video/mp4`, `video/webm` | `VIDEO_ALLOWED_MIME_TYPES` |
-| Procesado | Reintentos si falla (0–10) | 3 | `VIDEO_PROCESSING_MAX_ATTEMPTS` |
-| Procesado | Tiempo máximo por trabajo, segundos (60–14400) | 900 | `VIDEO_PROCESSING_JOB_TIMEOUT_SECONDS` |
+| Procesado | Tiempo máximo por trabajo, segundos (60–14400): límite de cada paso de FFmpeg; si se pasa, se reintenta. Los reintentos son los de «Orquestación» | 900 | `VIDEO_PROCESSING_JOB_TIMEOUT_SECONDS`; `VIDEO_PROCESSING_MAX_ATTEMPTS` deja de leerse (1.8a) |
 | Interacciones | Máximo de reacciones por usuario (1–20) | 2 | `MAX_VIDEO_REACTIONS_PER_USER` |
 | Aviso en Discord | Activado; webhook 🔒; URL pública de los clips | no; vacío; vacío | `DISCORD_WEBHOOK_ENABLED`, `DISCORD_WEBHOOK_URL`, `PUBLIC_CLIP_BASE_URL` |
 | Mensajería | Revisión del outbox, segundos (1–60); días que se guardan los mensajes publicados y los ya procesados (0: nunca se borran); días de los eventos en NATS; tamaño máximo de eventos y de la cola de trabajos en NATS, MB; aviso de trabajo en marcha, segundos (5–600) | 5; 7 y 14; 7; 1024 y 1024; 30 | nuevo |

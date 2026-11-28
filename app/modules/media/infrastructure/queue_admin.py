@@ -2,7 +2,7 @@ from datetime import datetime
 from uuid import UUID
 
 from redis import Redis
-from rq import Queue, Retry, Worker
+from rq import Queue, Worker
 
 try:
     from rq.job import Job
@@ -71,8 +71,8 @@ class RqProcessingQueueAdmin(ProcessingQueueAdmin):
         if video_id == "-":
             return None
 
-        # Retries come from the settings, as in RqVideoProcessingQueue. ``job.retry`` is RQ's method,
-        # not the job's retry policy: passing it made every requeue fail after deleting the job.
+        # Without retries: processing retries belong to the orchestrator now (B-089). ``job.retry`` is
+        # RQ's method, not the job's retry policy: passing it made every requeue fail after deleting the job.
         processing = read_settings(ProcessingSettings)
         try:
             job.delete()
@@ -80,7 +80,6 @@ class RqProcessingQueueAdmin(ProcessingQueueAdmin):
                 "app.workers.video_processing.process_video_job",
                 video_id,
                 job_id=job_id,
-                retry=Retry(max=processing.max_retries) if processing.max_retries else None,
                 job_timeout=processing.job_timeout_seconds,
             )
         except Exception:

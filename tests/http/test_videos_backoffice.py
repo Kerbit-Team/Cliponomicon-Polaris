@@ -20,7 +20,7 @@ from tests.fakes import (
     FakeAuditLog,
     FakeMediaProcessingRepository,
     FakeUnitOfWork,
-    FakeVideoProcessingQueue,
+    FakeOutbox,
     FakeVideoRepository,
     FakeVideoStorage,
 )
@@ -42,7 +42,7 @@ def screens(monkeypatch):
     failed = make_video(owner_id=owner_id, owner_username="ana", title="Roto", processing_status=VideoProcessingStatus.FAILED)
     hidden = make_video(owner_id=owner_id, owner_username="ana", title="Privado", is_registered_only=True)
     videos = FakeVideoRepository([ready, failed, hidden])
-    storage, queue, uow, audit = FakeVideoStorage(), FakeVideoProcessingQueue(), FakeUnitOfWork(), FakeAuditLog()
+    storage, queue, uow, audit = FakeVideoStorage(), FakeOutbox(), FakeUnitOfWork(), FakeAuditLog()
     media = FakeMediaProcessingRepository(videos)
 
     @contextmanager
@@ -133,7 +133,7 @@ def test_admin_cannot_reprocess_or_delete(screens) -> None:
     assert press(screen, "Reprocesar").last_message.text == "Solo un super admin puede reprocesar vídeos."
     row_of(screen, "Roto").select()
     assert press(screen, "Delete").last_message.text == "Solo un super admin puede borrar vídeos."
-    assert screens.queue.enqueued == [] and screens.videos.get_by_id(screens.failed.id) is not None
+    assert screens.queue.messages == [] and screens.videos.get_by_id(screens.failed.id) is not None
 
 
 @pytest.mark.http
@@ -144,7 +144,7 @@ def test_super_admin_reprocesses_a_failed_clip_and_it_is_audited(screens) -> Non
     result = press(screen, "Reprocesar")
 
     assert result.last_message.text == "En cola para reprocesar: 1."
-    assert screens.queue.enqueued == [screens.failed.id]
+    assert [m.clip_id for m in screens.queue.messages] == [screens.failed.id]
     assert screens.media.get_by_id(screens.failed.id).processing_status == VideoProcessingStatus.PENDING
     assert [(e.action, e.result) for e in screens.audit.entries] == [("video.processing.retry", "success")]
 
@@ -157,7 +157,7 @@ def test_a_ready_clip_is_not_reprocessed(screens) -> None:
     result = press(screen, "Reprocesar")
 
     assert result.last_message.text == "En cola: 0. Sin reprocesar: «Remontada»: ya está listo."
-    assert screens.queue.enqueued == []
+    assert screens.queue.messages == []
 
 
 @pytest.mark.http

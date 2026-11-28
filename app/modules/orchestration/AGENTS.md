@@ -33,6 +33,10 @@ Flujos de varios pasos, sus reintentos y muertos, y las tareas programadas. Due�
   respuesta (60 min) y días que se guardan los flujos muertos y los terminados (30; la purga llega en el 1.6c).
 - Flujos declarados: `orchestration.flows.purge` (lo lanza el scheduler) y `videos.clip.deletion` (`flows/clip_deletion.py`): al borrar un clip (`videos.clip.deleted`), media
   borra sus ficheros (`jobs.media.files.delete`). `DeleteVideo` ya no borra ficheros.
+- `media.clip.processing` (`flows/clip_processing.py`, 1.8a): lo arrancan `videos.clip.created` y
+  `media.processing.requested` (`trigger` admite una tupla). Pasos `process` y `notify_discord`.
+- La fábrica de cada orden recibe el contexto y el intento (`StepAttempt`: `number`, `last`); `last` es verdadero cuando
+  ya no quedan reintentos de «Orquestación».
 
 ## Scheduler (paso 1.6c)
 

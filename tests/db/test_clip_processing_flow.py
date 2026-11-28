@@ -1,0 +1,197 @@
+"""The clip processing flow end to end, on the fake bus (B-089).
+
+upload → outbox → relay → orchestrator → ``media.clip.process`` → runner → result →
+``media.discord.notify`` → runner → result → flow completed.
+"""
+
+from contextlib import contextmanager
+from uuid import UUID
+
+import pytest
+from sqlalchemy import select
+
+from app.modules.media.application.notify_clip_ready import NotifyClipReadyHandler
+from app.modules.media.application.process_clip import ProcessClipHandler
+from app.modules.media.application.process_video import ProcessVideo
+from app.modules.media.domain.media import OriginalMissingError, VideoProcessingStatus
+from app.modules.media.infrastructure.discord_webhook import DiscordWebhookResult
+from app.modules.media.infrastructure.repository import SqlAlchemyMediaProcessingRepository
+from app.modules.media.public import NotifyClipReady, ProcessClip
+from app.modules.orchestration.domain.model import FlowStatus
+from app.modules.orchestration.infrastructure.models import FlowModel, FlowStepModel
+from app.modules.orchestration.infrastructure.service import OrchestratorService
+from app.modules.orchestration.public import OrchestrationSettings
+from app.modules.orchestration.wiring import build_orchestrator
+from app.shared.domain.jobs import JobRoute
+from app.shared.domain.messaging import StreamLimits
+from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
+from app.shared.infrastructure.messaging.jobs import JobRunner
+from app.shared.infrastructure.messaging.outbox import OutboxMessageModel
+from app.shared.infrastructure.messaging.relay import OutboxRelay, RelayConfig
+from tests.db.test_unit_of_work import _upload
+from tests.fakes import FakeDistributedLock, FakeEventBus, FakeVideoTranscoder
+
+
+class RecordingNotifier:
+    def __init__(self) -> None:
+        self.notified: list[UUID] = []
+
+    def notify_video_ready(self, video) -> DiscordWebhookResult:
+        self.notified.append(video.id)
+        return DiscordWebhookResult(sent=True)
+
+
+class Stack:
+    def __init__(self, session_factory, transcoder) -> None:
+        bus = FakeEventBus()
+        bus.ensure_streams(StreamLimits())
+        self.notifier = RecordingNotifier()
+
+        @contextmanager
+        def open_process():
+            with session_factory() as session:
+                yield ProcessVideo(SqlAlchemyMediaProcessingRepository(session), transcoder, SqlAlchemyUnitOfWork(session))
+
+        def notify(order: NotifyClipReady) -> None:
+            with session_factory() as session:
+                NotifyClipReadyHandler(SqlAlchemyMediaProcessingRepository(session), self.notifier).execute(order.clip_id)
+
+        self.relay = OutboxRelay(session_factory, bus, FakeDistributedLock(), lambda: RelayConfig())
+        self.orchestrator = OrchestratorService(
+            session_factory, bus, FakeDistributedLock(), build_orchestrator, SqlAlchemyUnitOfWork
+        )
+        self.runner = JobRunner(
+            session_factory,
+            bus,
+            [JobRoute(ProcessClip, ProcessClipHandler(open_process).execute), JobRoute(NotifyClipReady, notify)],
+            SqlAlchemyUnitOfWork,
+            lambda: 30,
+        )
+
+    def drive(self, hops: int = 3) -> None:
+        for _ in range(hops):
+            self.relay.publish_pending()
+            self.orchestrator.round()
+            self.relay.publish_pending()
+            self.runner.round()
+
+
+def _flow(session, clip_id):
+    flows = [flow for flow in session.scalars(select(FlowModel)) if flow.context == {"clip_id": str(clip_id)}]
+    [flow] = [flow for flow in flows if flow.flow_type == "media.clip.processing"]
+    steps = session.scalars(
+        select(FlowStepModel).where(FlowStepModel.flow_id == flow.id).order_by(FlowStepModel.position)
+    ).all()
+    return flow, steps
+
+
+def _status(session, clip_id):
+    return SqlAlchemyMediaProcessingRepository(session).get_by_id(clip_id).processing_status
+
+
+@pytest.mark.db
+def test_an_upload_is_processed_announced_and_its_flow_completed(session_factory, owner) -> None:
+    transcoder = FakeVideoTranscoder()
+    stack = Stack(session_factory, transcoder)
+    with session_factory() as session:
+        clip = _upload(session, UUID(owner.id))
+
+    stack.drive()
+
+    assert transcoder.transcoded == [clip.id]
+    assert stack.notifier.notified == [clip.id]
+    with session_factory() as session:
+        assert _status(session, clip.id) == VideoProcessingStatus.READY
+        flow, steps = _flow(session, clip.id)
+        assert flow.status == FlowStatus.COMPLETED.value
+        assert [(step.name, step.status, step.attempts) for step in steps] == [
+            ("process", "succeeded", 1),
+            ("notify_discord", "succeeded", 1),
+        ]
+        orders = [
+            row.envelope["data"]
+            for row in session.scalars(select(OutboxMessageModel).order_by(OutboxMessageModel.sequence))
+            if row.message_type == "media.clip.process"
+        ]
+        assert orders == [{"clip_id": str(clip.id), "attempt": 1, "last_attempt": False}]
+
+
+@pytest.mark.db
+def test_a_temporary_failure_leaves_the_clip_pending_while_a_retry_will_come(session_factory, owner) -> None:
+    stack = Stack(session_factory, FakeVideoTranscoder(error=RuntimeError("ffmpeg crashed")))
+    with session_factory() as session:
+        clip = _upload(session, UUID(owner.id))
+
+    stack.drive()
+
+    with session_factory() as session:
+        assert _status(session, clip.id) == VideoProcessingStatus.PENDING
+        flow, [process, notify] = _flow(session, clip.id)
+        assert (flow.status, process.status, process.attempts) == (FlowStatus.RUNNING.value, "waiting", 1)
+        assert "ffmpeg crashed" in process.last_error and notify.status == "pending"
+        error = SqlAlchemyMediaProcessingRepository(session).get_by_id(clip.id).latest_processing_error
+        assert (error.error_type, error.attempt) == ("RuntimeError", 1)
+
+
+@pytest.mark.db
+def test_the_last_attempt_leaves_the_clip_failed(session_factory, owner, configure) -> None:
+    configure(OrchestrationSettings, max_retries=0)
+    stack = Stack(session_factory, FakeVideoTranscoder(error=RuntimeError("ffmpeg crashed")))
+    with session_factory() as session:
+        clip = _upload(session, UUID(owner.id))
+
+    stack.drive()
+
+    with session_factory() as session:
+        assert _status(session, clip.id) == VideoProcessingStatus.FAILED
+        flow, [process, _] = _flow(session, clip.id)
+        assert (flow.status, process.status) == (FlowStatus.DEAD.value, "dead")
+
+
+@pytest.mark.db
+def test_a_missing_original_fails_at_once_without_retries(session_factory, owner) -> None:
+    transcoder = FakeVideoTranscoder(error=OriginalMissingError("no original"))
+    stack = Stack(session_factory, transcoder)
+    with session_factory() as session:
+        clip = _upload(session, UUID(owner.id))
+
+    stack.drive()
+
+    assert transcoder.transcoded == [clip.id] and stack.notifier.notified == []
+    with session_factory() as session:
+        assert _status(session, clip.id) == VideoProcessingStatus.FAILED
+        flow, [process, _] = _flow(session, clip.id)
+        assert (flow.status, process.status, process.attempts) == (FlowStatus.DEAD.value, "dead", 1)
+
+
+@pytest.mark.db
+def test_reprocessing_a_failed_clip_starts_the_same_flow_again(session_factory, owner) -> None:
+    from app.modules.media.public import RetryVideoProcessing
+    from app.shared.domain.actor import Actor, Role
+    from app.shared.infrastructure.audit import SqlAlchemyAuditLog
+    from app.shared.infrastructure.messaging.outbox import SqlAlchemyOutbox
+    from tests.fakes import FakeVideoStorage
+
+    transcoder = FakeVideoTranscoder(error=OriginalMissingError("no original yet"))
+    stack = Stack(session_factory, transcoder)
+    with session_factory() as session:
+        clip = _upload(session, UUID(owner.id))
+    stack.drive()
+    transcoder.error = None
+
+    with session_factory() as session:
+        RetryVideoProcessing(
+            SqlAlchemyMediaProcessingRepository(session),
+            FakeVideoStorage(),
+            SqlAlchemyOutbox(session),
+            SqlAlchemyUnitOfWork(session),
+            SqlAlchemyAuditLog(session),
+        ).execute(clip.id, Actor(id=UUID(owner.id), role=Role.SUPER_ADMIN, name="root"))
+    stack.drive()
+
+    with session_factory() as session:
+        assert _status(session, clip.id) == VideoProcessingStatus.READY
+        flows = session.scalars(
+            select(FlowModel).where(FlowModel.flow_type == "media.clip.processing").order_by(FlowModel.created_at)
+        ).all()
+        assert [flow.status for flow in flows] == [FlowStatus.DEAD.value, FlowStatus.COMPLETED.value]
