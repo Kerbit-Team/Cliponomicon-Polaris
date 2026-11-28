@@ -29,6 +29,10 @@ class FlowRepository(ABC):
     def count_by_status(self) -> dict[FlowStatus, int]: ...
 
     @abstractmethod
+    def has_running(self, flow_type: str, context: dict) -> bool:
+        """Whether a running flow of ``flow_type`` has exactly this context."""
+
+    @abstractmethod
     def find_by_job(self, job_id: str) -> Flow | None:
         """The flow whose step sent the order ``job_id``, locked until the commit."""
 

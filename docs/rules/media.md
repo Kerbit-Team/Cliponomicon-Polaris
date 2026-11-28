@@ -1,6 +1,6 @@
 # Vídeo, worker y procesado
 
-Se lee antes de tocar el módulo `app/modules/media/`, el worker (`app worker`, `app/workers/`),
+Se lee antes de tocar el módulo `app/modules/media/`, el worker (`app worker`),
 FFmpeg/ffprobe, el almacenamiento o la entrega de ficheros (`/stream`, `/clip`, `/download`,
 `/thumbnail`). Sale de la antigua persona `media-worker`. El flujo completo está en
 [media/AGENTS.md](../../app/modules/media/AGENTS.md) y el catálogo de órdenes y trabajos en
@@ -8,9 +8,9 @@ FFmpeg/ffprobe, el almacenamiento o la entrega de ficheros (`/stream`, `/clip`, 
 
 ## Lo que se mira primero
 
-`app/modules/media/` (cola, `ProcessVideo`, `LocalVideoStorage`, `FfmpegVideoTranscoder`, avisos
-a Discord), `app/workers/video_processing.py`, `tests/videos/test_video_transcoder.py` y
-`tests/workers/`.
+`app/modules/media/` (`ProcessVideo`, `LocalVideoStorage`, `FfmpegVideoTranscoder`, avisos a
+Discord), el flujo `app/modules/orchestration/flows/clip_processing.py`,
+`tests/videos/test_video_transcoder.py`, `tests/media/` y `tests/db/test_clip_processing_flow.py`.
 
 ## El ciclo de vida
 

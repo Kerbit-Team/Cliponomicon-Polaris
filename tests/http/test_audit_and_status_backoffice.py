@@ -2,7 +2,6 @@
 
 from contextlib import contextmanager
 from datetime import datetime, timedelta
-from uuid import uuid4
 
 import pytest
 
@@ -13,13 +12,13 @@ from mateu_ui.uidl import Identity
 from app.bootstrap.backoffice import status as status_backoffice
 from app.modules.accounts.domain.user import UserRole
 from app.modules.accounts.entrypoints.backoffice_auth import SESSION_COOKIE
-from app.modules.media.public import QueueJob, VideoProcessingStatus
+from app.modules.media.public import VideoProcessingStatus
 from app.modules.videos.application.list_videos import ListVideos
 from app.shared.domain.audit import AuditRecord
 from app.shared.domain.workers import WorkerNode
 from app.shared.entrypoints import audit_backoffice
 from tests.factories import make_user, make_video
-from tests.fakes import FakeAuditTrail, FakeProcessingQueueAdmin, FakeUserRepository, FakeVideoRepository
+from tests.fakes import FakeAuditTrail, FakeUserRepository, FakeVideoRepository
 
 ADMIN = make_user(username="boss", role=UserRole.ADMIN)
 
@@ -102,11 +101,10 @@ def test_status_panel_joins_the_figures_of_every_module(monkeypatch) -> None:
             make_video(owner_id=owner.id, owner_username="ana", title="Espera"),
         ]
     )
-    queue = FakeProcessingQueueAdmin([QueueJob("j1", str(uuid4()), "queued", 0, None), QueueJob("j2", "-", "failed", 1, None)])
     users = FakeUserRepository([owner, ADMIN])
 
     def load(actor):
-        return status_backoffice.gather_overview(actor, users, ListVideos(videos), queue.summary)
+        return status_backoffice.gather_overview(actor, users, ListVideos(videos))
 
     monkeypatch.setattr(status_backoffice, "_load_overview", load)
     nats = {"up": True}
@@ -135,11 +133,11 @@ def test_status_panel_joins_the_figures_of_every_module(monkeypatch) -> None:
 
     screen = MateuTest(status_backoffice).open("/status", _identity())
 
-    names = ("totalUsers", "hasSuperAdmin", "pending", "ready", "failed", "redis", "workers", "queuedJobs", "failedJobs")
+    names = ("totalUsers", "hasSuperAdmin", "pending", "ready", "failed")
     assert {name: screen.field(name).value for name in names} == {
         "totalUsers": 2, "hasSuperAdmin": False, "pending": 1, "ready": 1, "failed": 1,
-        "redis": "Responde", "workers": 1, "queuedJobs": 1, "failedJobs": 1,
     }
+    assert not {"redis", "workers", "queuedJobs", "failedJobs"} & set(screen.state)  # «Cola» left with RQ (1.8b)
     assert [row["title"] for row in screen.state["recentFailures"]] == ["Roto"]
 
     names = ("runningFlows", "deadFlows", "unpublished", "queuedOrders")
@@ -154,10 +152,8 @@ def test_status_panel_joins_the_figures_of_every_module(monkeypatch) -> None:
     assert (workers[0]["busy"], workers[0]["processes"], workers[0]["maxProcesses"]) == (1, 2, 3)
     assert workers[0]["lastSeen"] == "2026-11-27 09:59:55"
 
-    queue.reachable = False
     nats["up"] = False
     refreshed = next(button for button in screen.buttons if button.label == "Refrescar").press()
-    assert refreshed.field("redis").value == "No responde (ConnectionError)"
     assert refreshed.field("queuedOrders").value == "NATS no responde"
 
 

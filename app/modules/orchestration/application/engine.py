@@ -61,10 +61,17 @@ class Orchestrator:
         started = []
         for definition in self.triggers.get(envelope.type, []):
             context = definition.context(envelope.data)
-            if context is not None:
-                started.append(
-                    self.start(definition.name, context, correlation_id=envelope.correlationid, cause_id=envelope.id)
+            if context is None:
+                continue
+            if definition.one_running_per_context and self.repository.has_running(definition.name, context):
+                logger.info(
+                    "Event ignored: its flow is already running flow=%s event=%s id=%s",
+                    definition.name, envelope.type, envelope.id,
                 )
+                continue
+            started.append(
+                self.start(definition.name, context, correlation_id=envelope.correlationid, cause_id=envelope.id)
+            )
         return started
 
     def start(self, flow_type: str, context: dict, *, correlation_id: str, cause_id: str | None = None) -> Flow:

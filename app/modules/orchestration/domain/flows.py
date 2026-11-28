@@ -33,13 +33,16 @@ class FlowDefinition:
 
     ``trigger`` is the event, or events, that start it (None: only a schedule
     or a person starts it). ``context`` picks, from the event data, what the steps need;
-    returning None means this event is not for this flow.
+    returning None means this event is not for this flow. ``one_running_per_context``:
+    an event whose context already has a running flow of this kind is ignored, so the
+    same work is never done twice at once (step 1.8b).
     """
 
     name: str
     steps: tuple[StepDefinition, ...]
     trigger: type[DomainEvent] | tuple[type[DomainEvent], ...] | None = None
     context: Callable[[dict[str, Any]], dict[str, Any] | None] = field(default=_whole_event)
+    one_running_per_context: bool = False
 
     @property
     def triggers(self) -> tuple[type[DomainEvent], ...]:

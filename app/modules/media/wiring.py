@@ -8,29 +8,19 @@ from sqlalchemy.orm import Session
 from app.modules.media.application.notify_clip_ready import NotifyClipReadyHandler
 from app.modules.media.application.process_clip import ProcessClipHandler
 from app.modules.media.application.process_video import ProcessVideo
-from app.modules.media.application.queue_operations import (
-    ClearFailedJobs,
-    DeleteQueueJob,
-    GetQueueSummary,
-    GetWorkerEvent,
-    ListQueueJobs,
-    ListWorkerEvents,
-    RequeueQueueJob,
-)
+from app.modules.media.application.worker_events import GetWorkerEvent, ListWorkerEvents
 from app.modules.media.application.retry_processing import RetryVideoProcessing
-from app.modules.media.domain.operations import ProcessingQueueAdmin, WorkerEventLog
+from app.modules.media.domain.operations import WorkerEventLog
 from app.modules.media.domain.ports import (
     MediaProcessingRepository,
     VideoStorage,
     VideoTranscoder,
 )
 from app.modules.media.infrastructure.discord_webhook import DiscordWebhookNotifier
-from app.modules.media.infrastructure.queue_admin import RqProcessingQueueAdmin
 from app.modules.media.infrastructure.worker_events import SqlAlchemyWorkerEventLog
 from app.modules.media.infrastructure.repository import SqlAlchemyMediaProcessingRepository
 from app.modules.media.infrastructure.video_storage import LocalVideoStorage
 from app.modules.media.infrastructure.video_transcoder import FfmpegVideoTranscoder
-from app.shared.infrastructure.audit import SqlAlchemyAuditLog
 from app.shared.infrastructure.db.session import SessionLocal, get_db
 from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
 from app.shared.domain.unit_of_work import UnitOfWork
@@ -85,43 +75,8 @@ def get_retry_video_processing(
     return RetryVideoProcessing(media_repository, video_storage, outbox, unit_of_work, audit_log)
 
 
-def get_processing_queue_admin() -> ProcessingQueueAdmin:
-    return RqProcessingQueueAdmin()
-
-
 def get_worker_event_log(db: Session = Depends(get_db)) -> WorkerEventLog:
     return SqlAlchemyWorkerEventLog(db)
-
-
-def get_list_queue_jobs(
-    queue_admin: ProcessingQueueAdmin = Depends(get_processing_queue_admin),
-) -> ListQueueJobs:
-    return ListQueueJobs(queue_admin)
-
-
-def get_requeue_queue_job(
-    queue_admin: ProcessingQueueAdmin = Depends(get_processing_queue_admin),
-    worker_event_log: WorkerEventLog = Depends(get_worker_event_log),
-    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
-    audit_log: AuditLog = Depends(get_audit_log),
-) -> RequeueQueueJob:
-    return RequeueQueueJob(queue_admin, worker_event_log, unit_of_work, audit_log)
-
-
-def get_delete_queue_job(
-    queue_admin: ProcessingQueueAdmin = Depends(get_processing_queue_admin),
-    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
-    audit_log: AuditLog = Depends(get_audit_log),
-) -> DeleteQueueJob:
-    return DeleteQueueJob(queue_admin, unit_of_work, audit_log)
-
-
-def get_clear_failed_jobs(
-    queue_admin: ProcessingQueueAdmin = Depends(get_processing_queue_admin),
-    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
-    audit_log: AuditLog = Depends(get_audit_log),
-) -> ClearFailedJobs:
-    return ClearFailedJobs(queue_admin, unit_of_work, audit_log)
 
 
 def get_list_worker_events(
@@ -132,36 +87,23 @@ def get_list_worker_events(
 
 @dataclass(frozen=True)
 class MediaOperationsServices:
-    list_queue_jobs: ListQueueJobs
-    requeue_queue_job: RequeueQueueJob
-    delete_queue_job: DeleteQueueJob
-    clear_failed_jobs: ClearFailedJobs
     list_worker_events: ListWorkerEvents
     get_worker_event: GetWorkerEvent
-    queue_summary: GetQueueSummary
 
 
 @contextmanager
 def open_media_operations(session_factory: Callable[[], Session] | None = None) -> Iterator[MediaOperationsServices]:
-    """Build the queue and worker-event use cases on a session of their own, for the backoffice.
+    """Build the worker-event use cases on a session of their own, for the backoffice.
 
     Why it exists:
         Backoffice screens run outside ``Depends``. One session serves the
         whole action and is closed at the end; tests replace the whole helper.
     """
     with (session_factory or SessionLocal)() as session:
-        queue_admin = get_processing_queue_admin()
         worker_event_log = SqlAlchemyWorkerEventLog(session)
-        unit_of_work = SqlAlchemyUnitOfWork(session)
-        audit_log = SqlAlchemyAuditLog(session)
         yield MediaOperationsServices(
-            list_queue_jobs=ListQueueJobs(queue_admin),
-            requeue_queue_job=RequeueQueueJob(queue_admin, worker_event_log, unit_of_work, audit_log),
-            delete_queue_job=DeleteQueueJob(queue_admin, unit_of_work, audit_log),
-            clear_failed_jobs=ClearFailedJobs(queue_admin, unit_of_work, audit_log),
             list_worker_events=ListWorkerEvents(worker_event_log),
             get_worker_event=GetWorkerEvent(worker_event_log),
-            queue_summary=GetQueueSummary(queue_admin),
         )
 
 

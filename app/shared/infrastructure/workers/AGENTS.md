@@ -69,4 +69,5 @@ está en [shared](../../AGENTS.md); el ejecutor de trabajos, en [messaging](../m
 
 ## Pendiente
 
-- Nada del supervisor. El procesado de vídeo pasa al orquestador en el 1.8 (B-089), y con él sale el servicio `worker` de RQ.
+- Nada del supervisor. Desde el 1.8 el procesado de vídeo es un flujo más que ejecutan sus procesos; el servicio `worker`
+  de RQ ya no existe (B-089).

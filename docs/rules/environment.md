@@ -52,8 +52,8 @@ línea `**Estado:**` de los planes abiertos y ningún `CLAUDE.md`.
 ## Sin Docker
 
 Con MySQL 8.4, Redis 7, NATS y FFmpeg/ffprobe en el equipo: `source .venv/bin/activate`,
-`alembic upgrade head`, `uvicorn run:app --reload --no-access-log` y, cada uno en su terminal,
-`python -m app.workers.video_processing` (procesado con RQ) y `python -m app worker` (supervisor).
+`alembic upgrade head`, `uvicorn run:app --reload --no-access-log` y, en otra terminal,
+`python -m app worker` (supervisor; procesa los vídeos desde el 1.8).
 Ajustar `DATABASE_URL`, `REDIS_URL` y `VIDEO_STORAGE_PATH` en `.env`.
 
 **Dependencias**: las directas de `requirements/*.txt` están fijadas con `==`; las transitivas no

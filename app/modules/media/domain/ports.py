@@ -101,12 +101,6 @@ class VideoTranscoder(ABC):
         pass
 
 
-class VideoProcessingQueue(ABC):
-    @abstractmethod
-    def enqueue(self, video_id: UUID, *, force: bool = False) -> None:
-        pass
-
-
 class ClipReadyNotifier(ABC):
     """Tells an outside channel (Discord) that a clip is ready; it decides itself whether the clip qualifies."""
 

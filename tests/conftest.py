@@ -198,15 +198,13 @@ def quiet_status_panel(monkeypatch):
     """The backoffice home («Estado») fed by fakes; returns them to adjust per test."""
     from app.bootstrap.backoffice import status as status_backoffice
     from app.modules.videos.application.list_videos import ListVideos
-    from tests.fakes import FakeProcessingQueueAdmin, FakeUserRepository, FakeVideoRepository
+    from tests.fakes import FakeUserRepository, FakeVideoRepository
 
-    fakes = SimpleNamespace(users=FakeUserRepository(), videos=FakeVideoRepository([]), queue=FakeProcessingQueueAdmin())
+    fakes = SimpleNamespace(users=FakeUserRepository(), videos=FakeVideoRepository([]))
     monkeypatch.setattr(
         status_backoffice,
         "_load_overview",
-        lambda actor: status_backoffice.gather_overview(
-            actor, fakes.users, ListVideos(fakes.videos), fakes.queue.summary
-        ),
+        lambda actor: status_backoffice.gather_overview(actor, fakes.users, ListVideos(fakes.videos)),
     )
     monkeypatch.setattr(
         status_backoffice, "_load_messaging", lambda: status_backoffice.gather_messaging(dict, lambda: 0, lambda: 0)

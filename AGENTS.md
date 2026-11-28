@@ -21,8 +21,8 @@ reacciones y un backoffice de operación. El frontend es otro repositorio (Siriu
 y consume esta API.
 
 - API: FastAPI + SQLAlchemy 2 + Alembic + MySQL 8.4. Mensajería: NATS (eventos, órdenes, outbox).
-- Procesado de vídeo: Redis + RQ y FFmpeg (`app/workers/video_processing.py`). Rol worker sobre
-  NATS (`app worker`): relay del outbox, orquestador y ejecutores de trabajos.
+- Procesado de vídeo: flujo `media.clip.processing` del orquestador y FFmpeg (desde el 1.8, sin RQ).
+  Rol worker sobre NATS (`app worker`): relay del outbox, orquestador y ejecutores de trabajos.
 - Backoffice: Mateu (`mateu-ui`), servido por la API en `/backoffice`.
 - **La CI/CD (Jenkins) y el despliegue son de devops**: aquí se dejan los comandos y la
   configuración que necesitan (`./run check`, Dockerfile, compose).

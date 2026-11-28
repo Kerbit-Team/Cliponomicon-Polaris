@@ -29,30 +29,6 @@ services:
       --reload-exclude .pytest_cache --reload-exclude .pytest-tmp
       --reload-exclude test-tmp-* --no-access-log"
 
-  worker:
-    build:
-      context: .
-    container_name: jaimito_worker
-    restart: unless-stopped
-    env_file:
-      - path: stack.env
-        required: false
-      - path: .env
-        required: false
-    volumes:
-      - ./:/app
-      - ./storage/videos:/app/storage/videos
-    depends_on:
-      mysql:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      nats:
-        condition: service_healthy
-    networks:
-      polaris_network:
-    command: python -m app.workers.video_processing
-
   supervisor:
     build:
       context: .

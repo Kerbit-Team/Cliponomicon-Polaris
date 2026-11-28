@@ -99,14 +99,6 @@ class AdminWorkerEventResponse(CamelModel):
     created_at: datetime = Field(alias="createdAt")
 
 
-class AdminQueueJobResponse(CamelModel):
-    id: str
-    video_id: str = Field(alias="videoId")
-    status: str
-    attempts: int
-    enqueued_at: datetime | None = Field(alias="enqueuedAt")
-
-
 class AdminUserResponse(CamelModel):
     id: UUID
     username: str

@@ -20,7 +20,7 @@ uso: ./run <orden> [argumentos]
   imports            lint-imports
   lint               ruff check
   docs               tools/check_agents_md.sh
-  up | down | logs   stack de desarrollo en Docker (api, worker, MySQL, Redis, NATS)
+  up | down | logs   stack de desarrollo en Docker (api, supervisor, MySQL, Redis, NATS)
   shell              una terminal en el contenedor api
   app <args>         comando de administración dentro del contenedor api
   migrate            alembic upgrade head dentro del contenedor api

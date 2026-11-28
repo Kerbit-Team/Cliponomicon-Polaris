@@ -125,7 +125,7 @@ borrado de un clip ajeno por un super admin (`video.delete`). Las respuestas no 
 
 | Método | Ruta | Acceso | Notas |
 | --- | --- | --- | --- |
-| GET | `/admin/dashboard` | Admin | Resumen de vídeos, cola y servicios. |
+| GET | `/admin/dashboard` | Admin | Resumen de vídeos, trabajos y servicios. Desde el 1.8b, sin RQ y con los mismos campos: `queuedJobs` son las órdenes pendientes en NATS (0 si no responde), `activeJobs` los clips en `processing` y `failedJobs` los flujos de procesado muertos; el servicio «Worker» cuenta los supervisores con latido y «Redis» es un ping. |
 | GET | `/admin/config` | Admin | Solo los campos de `SAFE_CONFIG_FIELDS`. |
 | GET | `/admin/videos` | Admin | Filtros `status`, `title`, `owner_id`, `owner`, `visibility` (`public`/`registered`), orden, `limit` (50). |
 | GET | `/admin/videos/{video_id}` | Admin | Detalle operativo (variantes, errores, eventos). |
@@ -133,14 +133,12 @@ borrado de un clip ajeno por un super admin (`video.delete`). Las respuestas no 
 | DELETE | `/admin/videos/{video_id}` | Super admin | Auditado. |
 | GET | `/admin/worker/events` | Admin | `worker_events` filtrables. |
 | GET | `/admin/worker/logs` | Admin | Vista tipo consola de `worker_events`. |
-| GET | `/admin/queue/jobs` | Admin | Jobs RQ visibles. |
-| POST | `/admin/queue/jobs/{job_id}/requeue` | Super admin | Auditado. Funciona desde el 1.3c-3 (B-124). |
-| DELETE | `/admin/queue/jobs/{job_id}` | Super admin | Auditado. |
-| DELETE | `/admin/queue/failed-jobs` | Super admin | Vacía el registro de fallidos. Auditado. |
 | GET | `/admin/users` | Admin | Con conteo de vídeos. |
 | GET | `/admin/users/{user_id}` | Admin | |
 | PATCH | `/admin/users/{user_id}` | Super admin | |
 | GET | `/admin/audit` | Admin | `admin_audit_entries`. Desde el 1.3c-4 lee con `AuditTrail` (misma respuesta). |
+
+`/admin/queue/*` (listar, reencolar, borrar y vaciar los fallidos de RQ) se retiró con RQ en el 1.8b: responde 404.
 
 ## Errores habituales
 

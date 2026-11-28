@@ -1153,52 +1153,6 @@ class FakeAuditLog:
         self.entries.append(entry)
 
 
-class FakeProcessingQueueAdmin:
-    """In-memory queue: ``jobs`` maps id → QueueJob."""
-
-    def __init__(self, jobs=None) -> None:
-        self.jobs_by_id = {job.id: job for job in (jobs or [])}
-        self.requeued: list[str] = []
-        self.workers = 1
-        self.reachable = True
-
-    def summary(self):
-        from app.modules.media.domain.operations import QueueSummary
-
-        if not self.reachable:
-            return QueueSummary(reachable=False, detail="ConnectionError")
-        statuses = [job.status for job in self.jobs_by_id.values()]
-        return QueueSummary(
-            reachable=True,
-            detail="Healthy",
-            queued=statuses.count("queued"),
-            started=statuses.count("started"),
-            failed=statuses.count("failed"),
-            workers=self.workers,
-        )
-
-    def jobs(self):
-        return list(self.jobs_by_id.values())
-
-    def requeue_job(self, job_id: str):
-        job = self.jobs_by_id.get(job_id)
-        if job is None or job.video_id == "-":
-            return None
-        job = replace(job, status="queued")
-        self.jobs_by_id[job_id] = job
-        self.requeued.append(job_id)
-        return job
-
-    def delete_job(self, job_id: str) -> bool:
-        return self.jobs_by_id.pop(job_id, None) is not None
-
-    def clear_failed_jobs(self) -> int:
-        failed = [job_id for job_id, job in self.jobs_by_id.items() if job.status == "failed"]
-        for job_id in failed:
-            del self.jobs_by_id[job_id]
-        return len(failed)
-
-
 class FakeWorkerEventLog:
     def __init__(self, events=None) -> None:
         self.events = list(events or [])

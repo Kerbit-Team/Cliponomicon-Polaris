@@ -1,4 +1,4 @@
-"""Backoffice screens of media: processing queue and worker events (Mateu views, step 1.3c-3)."""
+"""Backoffice screen of media: worker events (Mateu view, step 1.3c-3; the queue screen left with RQ in the 1.8b)."""
 
 import json
 from dataclasses import dataclass
@@ -6,39 +6,33 @@ from enum import Enum
 from typing import Annotated
 
 from mateu_ui.uidl import (
-    Deletable,
     Filterable,
     Label,
     Listing,
     ListingData,
-    Message,
     Navigable,
     Searchable,
     SearchRequest,
     UserFacingException,
     eyes_only,
-    list_toolbar_button,
     title,
     ui,
 )
 
 from app.modules.media.public import (
-    QueueJob,
-    QueueJobNotFoundError,
     WorkerEvent,
     WorkerEventFilters,
     WorkerEventNotFoundError,
 )
 from app.shared.domain.actor import Role
-from app.shared.entrypoints.backoffice import backoffice_actor, require_super_admin
+from app.shared.entrypoints.backoffice import backoffice_actor
 
-QUEUE_ROUTE = "queue"
 WORKER_EVENTS_ROUTE = "worker-events"
 ADMIN_ROLES = [Role.ADMIN.value, Role.SUPER_ADMIN.value]
 
 
 def _open_media_operations():
-    # Imported here so this module can be imported (and its views registered) without a database or Redis.
+    # Imported here so this module can be imported (and its views registered) without a database.
     from app.modules.media.wiring import open_media_operations
 
     return open_media_operations()
@@ -46,96 +40,6 @@ def _open_media_operations():
 
 def _when(value) -> str:
     return value.strftime("%Y-%m-%d %H:%M:%S") if value else ""
-
-
-# ---------------------------------------------------------------- queue
-
-
-class JobStatusChoice(Enum):
-    QUEUED = "queued"
-    STARTED = "started"
-    FAILED = "failed"
-
-    def __str__(self) -> str:
-        return {"queued": "En cola", "started": "En curso", "failed": "Fallido"}[self.value]
-
-
-@dataclass
-class QueueJobRow:
-    id: Annotated[str, Label("Job")] = ""
-    video: Annotated[str, Label("Vídeo")] = ""
-    status: Annotated[str, Label("Estado")] = ""
-    attempts: Annotated[int, Label("Intentos")] = 0
-    enqueued: Annotated[str, Label("En cola desde")] = ""
-
-
-@dataclass
-class QueueFilters:
-    status: Annotated[JobStatusChoice | None, Label("Estado")] = None
-
-
-def _job_row(job: QueueJob) -> QueueJobRow:
-    return QueueJobRow(
-        id=job.id,
-        video=job.video_id,
-        status=str(JobStatusChoice(job.status)),
-        attempts=job.attempts,
-        enqueued=_when(job.enqueued_at),
-    )
-
-
-@ui(QUEUE_ROUTE)
-@title("Cola de procesado")
-@eyes_only(roles=ADMIN_ROLES)
-class QueueListing(Listing[QueueJobRow], Filterable[QueueFilters], Deletable[str]):
-    """The jobs RQ holds now; acting on them is for super admins (as in the API)."""
-
-    def search(self, request: SearchRequest, http=None) -> ListingData:
-        """Few jobs at a time, so they are read whole and paged in memory."""
-        status = getattr(self.filters(request), "status", None)
-        backoffice_actor()
-        with _open_media_operations() as services:
-            jobs = services.list_queue_jobs.execute(JobStatusChoice(status).value if status else None)
-        return ListingData.of([_job_row(job) for job in jobs])
-
-    @list_toolbar_button("Reencolar", confirmation_required=True)
-    def requeue(self, rows: list[QueueJobRow]):
-        """Requeue the selected jobs; one that cannot be requeued does not stop the others."""
-        actor = backoffice_actor()
-        require_super_admin(actor, "reencolar trabajos")
-        done, problems = 0, []
-        with _open_media_operations() as services:
-            for row in rows:
-                try:
-                    services.requeue_queue_job.execute(row.id, actor)
-                    done += 1
-                except QueueJobNotFoundError:
-                    problems.append(row.id)
-        if problems:
-            raise UserFacingException(
-                f"Reencolados: {done}. No se pudieron reencolar (ya no existen o no dicen qué vídeo procesan): "
-                + ", ".join(problems)
-                + "."
-            )
-        return Message(f"Reencolados: {done}.")
-
-    @list_toolbar_button("Vaciar fallidos", confirmation_required=True, rows_selected_required=False)
-    def clear_failed(self):
-        actor = backoffice_actor()
-        require_super_admin(actor, "vaciar los trabajos fallidos")
-        with _open_media_operations() as services:
-            deleted = services.clear_failed_jobs.execute(actor)
-        return Message(f"Trabajos fallidos borrados: {deleted}.")
-
-    def delete_all_by_id(self, selected_ids: list, http=None) -> None:
-        actor = backoffice_actor()
-        require_super_admin(actor, "borrar trabajos")
-        with _open_media_operations() as services:
-            for job_id in selected_ids:
-                try:
-                    services.delete_queue_job.execute(str(job_id), actor)
-                except QueueJobNotFoundError:
-                    continue
 
 
 # ---------------------------------------------------------------- worker events
