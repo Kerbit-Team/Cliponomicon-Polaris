@@ -29,7 +29,7 @@ módulos. Lo propio de cada módulo, con sus flujos en Mermaid, está en su `AGE
 | Orquestador, scheduler, acciones sobre flujos | [orchestration](../../app/modules/orchestration/AGENTS.md) |
 | Configuración persistida | [settings](../../app/modules/settings/AGENTS.md) |
 | Steam y SteamGridDB | [steam](../../app/modules/steam/AGENTS.md) |
-| Categorías y tags · favoritos y reacciones · router `admin` | [catalog](../../app/modules/catalog/AGENTS.md) · [interactions](../../app/modules/interactions/AGENTS.md) · [admin](../../app/modules/admin/AGENTS.md) |
+| Categorías y tags · favoritos y reacciones | [catalog](../../app/modules/catalog/AGENTS.md) · [interactions](../../app/modules/interactions/AGENTS.md) |
 | Diseño del backoffice | [backoffice.md](backoffice.md) |
 
 ## Estructura del código
@@ -92,14 +92,11 @@ migrations/versions/         Alembic (MySQL)
 
 Desviaciones a tener en cuenta:
 
-- `admin` no tiene `domain/` ni `application/`: las rutas usan directamente `AdminReadModel`,
-  `AdminEventRecorder` y `AdminQueueInspector` de `infrastructure/`, y en algunos casos los
-  casos de uso/puertos de `videos`, `media` y `accounts`. Sigue con `User` (no con `Actor`); se retira en el 1.10.
 - Algunas rutas resuelven lógica que podría ser caso de uso y por eso hacen ellas el `commit`: idempotencia
   y compensación de la subida en `videos/entrypoints/routes.py`, categorías y tags en `catalog`, usuarios en
   `accounts/entrypoints/user_routes.py`, reintento en `media/entrypoints/routes.py`. La cookie del refresh token se pone y se borra en
   `accounts/entrypoints/auth_routes.py`; las sesiones son casos de uso (`accounts/application/sessions.py`).
-- Fuera de `accounts` y `admin`, la identidad llega como `Actor` (id, rol) desde `app/shared/wiring.py`; ver
+- Fuera de `accounts`, la identidad llega como `Actor` (id, rol) desde `app/shared/wiring.py`; ver
   [accounts/AGENTS.md](../../app/modules/accounts/AGENTS.md).
 - Cruces entre módulos que siguen ahí (hallazgos de la fase 0, todos en el backlog):
   - `media` escribe las columnas de procesado de `videos` (B-101) y `interactions`, su `favorite_count` (B-098);
@@ -154,11 +151,11 @@ Los IDs son UUID guardados como `String(36)`.
   `user_id`, `username`, `user_role`, `user_agent`, `worker`, `job_id`, `video_id`.
 - `SensitiveDataFilter` redacta `token=`, `password=`, `Bearer ...`, etc.
 - `LOG_FORMAT=pretty|json`; nivel por `LOG_LEVEL` o DEBUG si `APP_ENV` es local/dev.
-- El router `admin` expone `worker_events` (`/admin/worker/events`, `/admin/worker/logs`) y auditoría
-  (`/admin/audit`). Lo usaba el backoffice viejo; queda hasta el 1.10. `/admin/queue/*` se fue con RQ (1.8b).
+- `worker_events` y la auditoría se consultan en el backoffice («Eventos del worker», «Auditoría»). El router `admin`
+  que también los servía se retiró en el 1.10.
 - `worker_events` es de `media` desde el 1.3c-3: puerto `WorkerEventLog` (`media/domain/operations.py`), casos de uso
   en `media/application/worker_events.py` y adaptador `SqlAlchemyWorkerEventLog`. Solo guarda lo histórico del
-  worker de RQ y las acciones de `admin`; se retira con B-134.
+  worker de RQ y de las acciones del router `admin` retirado; se retira con B-134.
 
 ## Despliegue
 
@@ -191,9 +188,10 @@ flowchart LR
 
     subgraph Stack["Docker Compose"]
         API["api<br/>FastAPI + Uvicorn :8000<br/>migraciones al arrancar<br/>backoffice Mateu en /backoffice"]
-        WK["worker jaimito_worker<br/>RQ Worker + FFmpeg"]
+        WK["supervisor (app worker)<br/>outbox, orquestador, trabajos + FFmpeg"]
         DB[("mysql 8.4")]
-        RD[("redis 7<br/>cola RQ")]
+        NT[("nats<br/>JetStream")]
+        RD[("redis 7<br/>sin uso; cachés de V2")]
         VOL[["volumen video_storage"]]
     end
 
@@ -210,13 +208,12 @@ flowchart LR
     NGX -->|/ y /backoffice| API
 
     API -->|SQLAlchemy / PyMySQL| DB
-    API -->|enqueue / inspección de registros| RD
     API -->|lee y escribe ficheros| VOL
     API -->|code ↔ tokens, JWKS| KC
     API -->|GetOwnedGames, ResolveVanityURL| ST
     API -->|search, games, grids| SG
 
-    WK -->|consume la cola| RD
+    WK -->|eventos y órdenes| NT
     WK -->|estado de vídeo, worker_events| DB
     WK -->|ffprobe / ffmpeg| VOL
     WK -->|POST mensaje| DW
@@ -270,7 +267,7 @@ A tener en cuenta para B-086:
 - `shared` ya no depende de ningún módulo (paso 0.5) y el ciclo `auth ↔ users` desapareció con `accounts` (paso 0.3).
 - Quedan ciclos `videos ↔ media` y `videos ↔ interactions`: `videos` les pide favoritos, reacciones, ficheros y estado
   de procesado, y ellos usan la entidad `Video`. Se rompen con los `public.py` y los eventos de la fase 1.
-- `admin` y `app/workers` usan la `infrastructure` de otros módulos.
+- `app/workers` usa la `infrastructure` de otros módulos.
 
 ### 3. Ciclo de vida de una petición HTTP
 

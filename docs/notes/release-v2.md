@@ -16,7 +16,7 @@ fichero se vacía. Un paso nuevo que cambie algo de esto lo añade aquí en su M
   ni las variables `API_DOMAIN`, `LETSENCRYPT_EMAIL`, `NGINX_*` y `PROXY_NETWORK_NAME`. Lo que
   hacían y su compose debe cubrir: Nginx delante de la API con TLS (Let's Encrypt), subidas de hasta
   600 MB (`client_max_body_size`), el backoffice en `/backoffice/` servido por la propia API,
-  MySQL, Redis y NATS sin puertos publicados, y un volumen de vídeos compartido por `api` y los
+  MySQL y NATS sin puertos publicados, y un volumen de vídeos compartido por `api` y los
   workers. El último estado está en el historial de git.
 - Servicio `nats` con JetStream en disco y su volumen, y `NATS_URL` en `api` y en el worker (1.5b).
 - El rol worker: `app worker` (supervisor, 1.7a) arranca relay del outbox, orquestador y ejecutores
@@ -27,8 +27,8 @@ fichero se vacía. Un paso nuevo que cambie algo de esto lo añade aquí en su M
   `orchestrator` y `jobs` (1.7c).
 - Migración `worker_nodes` (1.7c): los supervisores anotan en ella su latido cada 10 s.
 - Sin RQ (1.8b): sobra el servicio `worker` (`jaimito_worker`, `python -m app.workers.video_processing`);
-  el procesado lo hace el rol worker. El paquete `rq` ya no está en la imagen. Redis se mantiene en el
-  stack, aunque nada lo usa.
+  el procesado lo hace el rol worker. El paquete `rq` ya no está en la imagen.
+- Redis sigue en el stack, sin uso hasta las cachés de V2 (decisión 24).
 - Tras actualizar desde V1, con el rol worker en marcha, ejecutar una vez `app media resume-processing`
   para que los clips que estaban en cola de RQ se procesen (1.8b).
 - Ya no hay siembra del super admin en el arranque: sobran `SUPER_ADMIN_USERNAME` y
@@ -66,8 +66,9 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
 - «Reprocesar» (`POST /videos/{id}/processing/retry`) solo acepta vídeos `failed`: uno `pending` o `processing` da
   409 `Video processing is still in progress` (1.8a). Antes se aceptaba todo lo que no fuera `ready`.
 - La subida ya no responde 503 si la cola de procesado no está (1.8a).
-- `/admin/queue/*` desaparece con RQ y responde 404 (1.8b). `GET /admin/dashboard` mantiene sus campos;
-  `activeJobs` pasa a ser los clips en `processing` y `failedJobs` los flujos de procesado muertos.
+- `/admin/queue/*` desaparece con RQ y responde 404 (1.8b).
+- Todo `/admin/*` responde 404 desde el 1.10. Lo que hacía está en el backoffice; para la API, `/videos`, `/users` y
+  `/videos/{id}/processing/retry`.
 - Sesiones (1.9a):
   - el refresh token va por defecto en una cookie `httpOnly` (`Path=/auth`): `refresh_token` llega `null` en el
     cuerpo de `/auth/login`, `/auth/refresh` y `POST /auth/oidc/callback`. Las peticiones a `/auth/*` tienen que
@@ -108,3 +109,4 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
 - Lista de sesiones abiertas y cierre de cada una, desde la API y en la pantalla «Sesiones» del backoffice. El
   backoffice tiene «Recuérdame» y ya no caduca a los 15 minutos. Cambiar la contraseña o desactivar una cuenta cierra
   sus sesiones. Una tarea diaria borra las sesiones cerradas hace más de 30 días (1.9c).
+- Se retira la API `/admin/*`, que usaba el backoffice antiguo: sus funciones están en el backoffice nuevo (1.10).

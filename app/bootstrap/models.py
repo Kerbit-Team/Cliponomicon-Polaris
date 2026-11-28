@@ -9,7 +9,6 @@ Why it exists:
 
 import app.modules.accounts.infrastructure.models  # noqa: F401
 import app.modules.accounts.infrastructure.sessions  # noqa: F401
-import app.modules.admin.infrastructure.models  # noqa: F401
 import app.modules.catalog.infrastructure.models  # noqa: F401
 import app.modules.interactions.infrastructure.models  # noqa: F401
 import app.modules.media.infrastructure.models  # noqa: F401

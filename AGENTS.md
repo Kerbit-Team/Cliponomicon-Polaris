@@ -136,7 +136,7 @@ stash ([session.md](docs/rules/session.md)).
 Módulos de `app/modules/`: `accounts` (usuarios, auth, OIDC), `videos` (el clip), `media`
 (ficheros, FFmpeg, cola, procesado), `catalog` (categorías y tags), `interactions` (favoritos y
 reacciones), `orchestration` (flujos y tareas programadas), `settings` (configuración editable),
-`steam` y `admin` (se retira). `app/shared` solo tiene lo genérico. Lo que se exige siempre:
+y `steam`. `app/shared` solo tiene lo genérico. Lo que se exige siempre:
 
 - **Hexagonal ligera por módulo**: `entrypoints` → `wiring` → `infrastructure` → `application` →
   `domain`. `domain` sin FastAPI ni SQLAlchemy. Las rutas no usan `infrastructure` directamente.
@@ -155,7 +155,7 @@ El detalle y los motivos están en [code.md](docs/rules/code.md).
   Nunca `HTTPException` desde `application/`.
 - **Los repositorios no hacen `commit`**: guarda el caso de uso con su `UnitOfWork`, y lo que no
   se puede deshacer va después.
-- **Fuera de `accounts` y `admin`, la identidad es un `Actor`** de `app/shared/wiring.py`.
+- **Fuera de `accounts`, la identidad es un `Actor`** de `app/shared/wiring.py`.
 - **Los parámetros de funcionamiento no van al `.env`**: son campos de la `SettingsSection` del
   módulo y se leen con `read_settings` en cada uso.
 - **Una dependencia externa nueva entra por un puerto con su fake**; un paquete nuevo se pregunta.

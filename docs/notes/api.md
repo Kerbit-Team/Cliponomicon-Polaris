@@ -8,7 +8,7 @@ Niveles de acceso:
 - **Público**: sin token.
 - **Opcional**: sin token funciona; con token válido amplía la visibilidad (vídeos `is_registered_only`).
 - **Auth**: cualquier usuario autenticado y activo.
-- **Admin** / **Super admin**: `require_admin` / `require_super_admin` (rango mínimo). Fuera de `accounts` y `admin`, sus equivalentes de `app/shared/wiring.py`: `require_admin_actor` / `require_super_admin_actor`.
+- **Admin** / **Super admin**: `require_admin` / `require_super_admin` (rango mínimo). Fuera de `accounts`, sus equivalentes de `app/shared/wiring.py`: `require_admin_actor` / `require_super_admin_actor`.
 
 Si la API se sirve con `APP_ROOT_PATH` (p. ej. `/api` detrás de Nginx), todas las rutas cuelgan de ese prefijo.
 
@@ -24,7 +24,6 @@ Si la API se sirve con `APP_ROOT_PATH` (p. ej. `/api` detrás de Nginx), todas l
 | `/category/*` | `catalog` | `catalog/entrypoints/catalog_routes.py` |
 | `/tags/*` | `catalog` | `catalog/entrypoints/tag_routes.py` |
 | `/interactions/*` | `interactions` | `interactions/entrypoints/interactions_routes.py` |
-| `/admin/*` | `admin` | `admin/entrypoints/routes.py` |
 
 En el OpenAPI, el enum de roles se llama `Role` desde el paso 0.6 (antes `UserRole`); los valores no cambian.
 
@@ -142,24 +141,12 @@ borrado de un clip ajeno por un super admin (`video.delete`). Las respuestas no 
 | POST | `/interactions/videos/{video_id}/reactions` | Auth | 409 al superar el máximo de reacciones (configuración «Interacciones», por defecto 2); el `detail` dice el límite. |
 | DELETE | `/interactions/videos/{video_id}/reactions` | Auth | 204. |
 
-## Admin (`/admin`)
+## Admin (`/admin`), retirado
 
-| Método | Ruta | Acceso | Notas |
-| --- | --- | --- | --- |
-| GET | `/admin/dashboard` | Admin | Resumen de vídeos, trabajos y servicios. Desde el 1.8b, sin RQ y con los mismos campos: `queuedJobs` son las órdenes pendientes en NATS (0 si no responde), `activeJobs` los clips en `processing` y `failedJobs` los flujos de procesado muertos; el servicio «Worker» cuenta los supervisores con latido y «Redis» es un ping. |
-| GET | `/admin/config` | Admin | Solo los campos de `SAFE_CONFIG_FIELDS`. |
-| GET | `/admin/videos` | Admin | Filtros `status`, `title`, `owner_id`, `owner`, `visibility` (`public`/`registered`), orden, `limit` (50). |
-| GET | `/admin/videos/{video_id}` | Admin | Detalle operativo (variantes, errores, eventos). |
-| POST | `/admin/videos/{video_id}/processing/retry` | Super admin | Auditado. Mismas reglas que `/videos/{id}/processing/retry`. |
-| DELETE | `/admin/videos/{video_id}` | Super admin | Auditado. |
-| GET | `/admin/worker/events` | Admin | `worker_events` filtrables. |
-| GET | `/admin/worker/logs` | Admin | Vista tipo consola de `worker_events`. |
-| GET | `/admin/users` | Admin | Con conteo de vídeos. |
-| GET | `/admin/users/{user_id}` | Admin | |
-| PATCH | `/admin/users/{user_id}` | Super admin | |
-| GET | `/admin/audit` | Admin | `admin_audit_entries`. Desde el 1.3c-4 lee con `AuditTrail` (misma respuesta). |
-
-`/admin/queue/*` (listar, reencolar, borrar y vaciar los fallidos de RQ) se retiró con RQ en el 1.8b: responde 404.
+El router `/admin/*` se retiró en el 1.10: todas sus rutas responden 404. Lo que hacía está en el backoffice: «Estado»
+(`dashboard`), «Vídeos» (listar, detalle, reprocesar y borrar), «Eventos del worker» (`worker/events` y `worker/logs`),
+«Usuarios» y «Auditoría». `/admin/config` no tiene sustituto. Para la API, las rutas de siempre: `/videos`, `/users` y
+`/videos/{id}/processing/retry`.
 
 ## Errores habituales
 

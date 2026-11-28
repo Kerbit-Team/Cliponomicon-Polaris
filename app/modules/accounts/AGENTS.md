@@ -2,8 +2,7 @@
 
 Usuarios, roles, login local y OIDC, tokens, y la implementación del puerto de identidad
 (`Actor`) que usan los demás módulos. Antes de tocarlo, lee
-[security.md](../../../docs/rules/security.md). Es junto con `admin` el único módulo que usa `User`
-en sus rutas.
+[security.md](../../../docs/rules/security.md). Es el único módulo que usa `User` en sus rutas.
 
 ## Autenticación y autorización
 
@@ -32,7 +31,7 @@ en sus rutas.
     «Conservar sesiones cerradas» (30 días; 0, nunca).
 - `get_current_user` / `get_optional_current_user` (`accounts/wiring.py`) decodifican, cargan el usuario y
   rechazan inexistentes o inactivos. Rellenan el contexto de logging y `request.state.authenticated_user`.
-- `require_admin` / `require_super_admin` = `require_role_at_least(role)`. Las usan `accounts` y `admin`.
+- `require_admin` / `require_super_admin` = `require_role_at_least(role)`. Las usa `accounts`.
 - Identidad para el resto de módulos (paso 0.6):
   - `Actor(id, role)` y `Role` viven en `app/shared/domain/actor.py`. `UserRole` es otro nombre de `Role`.
   - Las rutas de `videos`, `media`, `catalog` e `interactions` usan `get_current_actor`, `get_optional_current_actor`,
