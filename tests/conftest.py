@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 from app.bootstrap.app_factory import create_app
 from app.modules.interactions.wiring import get_interaction_repository
-from app.modules.media.wiring import get_media_processing_repository, get_video_processing_queue
+from app.modules.media.wiring import get_media_processing_repository
 from app.bootstrap.cli import generate_key
 from app.modules.settings.domain.model import StoredValue
 from app.modules.settings.domain.section import is_secret_field, plain_value
@@ -12,7 +12,7 @@ from app.modules.settings.infrastructure.cipher import FernetSecretCipher
 from app.modules.settings.wiring import settings_store
 from app.modules.videos.wiring import get_video_repository
 from app.shared.infrastructure.messaging.outbox import set_outbox_notifier
-from app.shared.wiring import get_audit_log, get_idempotency_repository, get_unit_of_work
+from app.shared.wiring import get_audit_log, get_idempotency_repository, get_outbox, get_unit_of_work
 from tests.factories import make_steam_game, make_user, make_video
 from tests.fakes import (
     FakeAccessTokenService,
@@ -26,7 +26,7 @@ from tests.fakes import (
     FakeSteamGameRepository,
     FakeUnitOfWork,
     FakeVideoCategoryRepository,
-    FakeVideoProcessingQueue,
+    FakeOutbox,
     FakeUserRepository,
     FakeVideoRepository,
     FakeVideoStorage,
@@ -123,8 +123,8 @@ def video_transcoder():
 
 
 @pytest.fixture
-def video_processing_queue():
-    return FakeVideoProcessingQueue()
+def outbox():
+    return FakeOutbox()
 
 
 @pytest.fixture
@@ -163,11 +163,11 @@ def audit_log():
 
 
 @pytest.fixture
-def app(video_processing_queue, idempotency_repository, unit_of_work, audit_log):
+def app(outbox, idempotency_repository, unit_of_work, audit_log):
     app = create_app()
     set_outbox_notifier(None)  # create_app installs the real NATS signal; tests must not reach NATS
     app.dependency_overrides[get_audit_log] = lambda: audit_log
-    app.dependency_overrides[get_video_processing_queue] = lambda: video_processing_queue
+    app.dependency_overrides[get_outbox] = lambda: outbox
     app.dependency_overrides[get_idempotency_repository] = lambda: idempotency_repository
     app.dependency_overrides[get_unit_of_work] = lambda: unit_of_work
 

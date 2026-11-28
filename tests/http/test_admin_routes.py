@@ -20,13 +20,14 @@ from app.modules.admin.wiring import (
 )
 from app.modules.accounts.wiring import get_current_user, require_admin, require_super_admin
 from app.modules.media.domain.media import VideoProcessingStatus
-from app.modules.media.wiring import get_video_processing_queue, get_video_storage
+from app.modules.media.public import ProcessingRequested
+from app.modules.media.wiring import get_video_storage
 from app.modules.videos.wiring import get_video_repository
 
 from app.modules.media.wiring import get_processing_queue_admin
 from app.shared.domain.audit import AuditRecord
 from app.shared.wiring import get_audit_trail
-from tests.fakes import FakeAuditTrail, FakeProcessingQueueAdmin, FakeVideoProcessingQueue, FakeVideoRepository, FakeVideoStorage
+from tests.fakes import FakeAuditTrail, FakeProcessingQueueAdmin, FakeVideoRepository, FakeVideoStorage
 
 
 class FakeAdminReadModel:
@@ -236,16 +237,16 @@ def test_admin_queue_and_audit_endpoints(
 
 
 @pytest.mark.http
-def test_admin_retry_requires_super_admin_and_requeues_video(
+def test_admin_retry_requires_super_admin_and_asks_for_processing_again(
     app,
     client,
     user_factory,
     video_factory,
+    outbox,
 ) -> None:
     super_admin = user_factory(role="super_admin")
     video_repository = FakeVideoRepository()
     video_storage = FakeVideoStorage()
-    queue = FakeVideoProcessingQueue()
     event_recorder = FakeAdminEventRecorder()
     video = video_repository.add(
         video_factory(processing_status=VideoProcessingStatus.FAILED)
@@ -257,18 +258,16 @@ def test_admin_retry_requires_super_admin_and_requeues_video(
     app.dependency_overrides[get_admin_event_recorder] = lambda: event_recorder
     app.dependency_overrides[get_video_repository] = lambda: video_repository
     app.dependency_overrides[get_video_storage] = lambda: video_storage
-    app.dependency_overrides[get_video_processing_queue] = lambda: queue
 
     response = client.post(f"/admin/videos/{video.id}/processing/retry")
 
     assert response.status_code == 200
     assert video_storage.deleted_processing_outputs == [video.id]
     assert video_repository.reset == [video.id]
-    assert queue.enqueued == [video.id]
-    assert queue.force_flags == [True]
+    assert outbox.messages == [ProcessingRequested(clip_id=video.id)]
     assert event_recorder.audit_entries[0]["action"] == "processing.retry.requested"
     assert event_recorder.audit_entries[0]["result"] == "success"
-    assert event_recorder.worker_events[0]["event_type"] == "processing.retry.requested"
+    assert event_recorder.worker_events == []  # processing no longer writes worker_events (decision 15)
 
 
 @pytest.mark.http

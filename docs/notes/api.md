@@ -84,7 +84,7 @@ borrado de un clip ajeno por un super admin (`video.delete`). Las respuestas no 
 | GET | `/videos/{video_id}/download` | Opcional | Original como `application/octet-stream`. |
 | GET | `/videos/{video_id}/stream` | Opcional | `variant_type` (`low_h264` por defecto, `original_h264`, `original`). 409 si no está `ready` (salvo `original`). |
 | GET | `/videos/{video_id}/thumbnail` | Opcional | JPEG. |
-| POST | `/videos/{video_id}/processing/retry` | Super admin | Solo vídeos no `ready`. |
+| POST | `/videos/{video_id}/processing/retry` | Super admin | Solo vídeos `failed`: 409 `Video processing is already complete` si está `ready` y `Video processing is still in progress` si está `pending` o `processing` (1.8a). Arranca el flujo de procesado otra vez. |
 | GET | `/clip/{video_id}` | Opcional | Mejor variante H.264 disponible (enlace para compartir). |
 | GET | `/clip/{video_id}/h264` | Opcional | Siempre `low_h264` (usado en Discord). |
 
@@ -129,7 +129,7 @@ borrado de un clip ajeno por un super admin (`video.delete`). Las respuestas no 
 | GET | `/admin/config` | Admin | Solo los campos de `SAFE_CONFIG_FIELDS`. |
 | GET | `/admin/videos` | Admin | Filtros `status`, `title`, `owner_id`, `owner`, `visibility` (`public`/`registered`), orden, `limit` (50). |
 | GET | `/admin/videos/{video_id}` | Admin | Detalle operativo (variantes, errores, eventos). |
-| POST | `/admin/videos/{video_id}/processing/retry` | Super admin | Auditado. |
+| POST | `/admin/videos/{video_id}/processing/retry` | Super admin | Auditado. Mismas reglas que `/videos/{id}/processing/retry`. |
 | DELETE | `/admin/videos/{video_id}` | Super admin | Auditado. |
 | GET | `/admin/worker/events` | Admin | `worker_events` filtrables. |
 | GET | `/admin/worker/logs` | Admin | Vista tipo consola de `worker_events`. |
@@ -150,10 +150,10 @@ borrado de un clip ajeno por un super admin (`video.delete`). Las respuestas no 
 | 401 | Falta token, token inválido/caducado, usuario inexistente o inactivo (en rutas protegidas). |
 | 403 | Sin permiso; usuario inactivo en login. |
 | 404 | Recurso inexistente o fichero no disponible. |
-| 409 | Conflicto de idempotencia, límite de reacciones, username duplicado, vídeo no `ready`. |
+| 409 | Conflicto de idempotencia, límite de reacciones, username duplicado, vídeo no `ready`, reprocesar un vídeo que no está `failed`. |
 | 413 | Vídeo o avatar demasiado grande (`detail` incluye tamaño y límite en vídeos). |
 | 422 | Validación de FastAPI/Pydantic, `sort_by`/`sort_direction` inválidos. |
-| 503 | Cola de procesado no disponible al subir; OIDC desactivado o mal configurado. |
+| 503 | OIDC desactivado o mal configurado. La subida ya no da 503: el procesado lo arranca el outbox (1.8a). |
 
 Los errores se devuelven con el formato estándar de FastAPI (`{"detail": ...}`); no hay aún un payload
 unificado con `code`/`request_id` (backlog B-018).

@@ -13,11 +13,11 @@ from app.modules.media.domain.ports import (
     VideoStorage,
 )
 from app.modules.media.application.retry_processing import (
-    ProcessingQueueUnavailableError,
     RetryProcessingError,
     RetryVideoNotFoundError,
     RetryVideoProcessing,
     VideoAlreadyProcessedError,
+    VideoNotFailedError,
 )
 from app.modules.media.wiring import (
     get_retry_video_processing,
@@ -33,7 +33,7 @@ from app.shared.infrastructure.logging import get_logger
 _RETRY_ERROR_STATUS = {
     RetryVideoNotFoundError: status.HTTP_404_NOT_FOUND,
     VideoAlreadyProcessedError: status.HTTP_409_CONFLICT,
-    ProcessingQueueUnavailableError: status.HTTP_503_SERVICE_UNAVAILABLE,
+    VideoNotFailedError: status.HTTP_409_CONFLICT,
 }
 
 router = APIRouter(tags=["videos"])

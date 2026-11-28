@@ -49,8 +49,9 @@ class MediaProcessingRepository(ABC):
         error_message: str,
         job_id: str | None,
         duration_ms: float | None,
+        will_retry: bool = False,
     ) -> Video | None:
-        pass
+        """Record the failed attempt; the clip is «failed», or back to «pending» if another attempt will come."""
 
     @abstractmethod
     def reset_processing(self, video_id: UUID) -> Video | None:
@@ -104,3 +105,11 @@ class VideoProcessingQueue(ABC):
     @abstractmethod
     def enqueue(self, video_id: UUID, *, force: bool = False) -> None:
         pass
+
+
+class ClipReadyNotifier(ABC):
+    """Tells an outside channel (Discord) that a clip is ready; it decides itself whether the clip qualifies."""
+
+    @abstractmethod
+    def notify_video_ready(self, video: Video):
+        """Returns whether it was sent and, if not, why; raises if the channel failed (a temporary failure)."""

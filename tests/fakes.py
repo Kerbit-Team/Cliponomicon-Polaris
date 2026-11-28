@@ -485,6 +485,7 @@ class FakeMediaProcessingRepository:
         error_message: str,
         job_id: str | None,
         duration_ms: float | None,
+        will_retry: bool = False,
     ) -> Video | None:
         video = self.videos.get(video_id)
         if video is None:
@@ -504,7 +505,7 @@ class FakeMediaProcessingRepository:
         errors.append(processing_error)
         updated_video = replace(
             video,
-            processing_status=VideoProcessingStatus.FAILED,
+            processing_status=VideoProcessingStatus.PENDING if will_retry else VideoProcessingStatus.FAILED,
             latest_processing_error=processing_error,
         )
         self.videos[video_id] = updated_video
@@ -914,17 +915,15 @@ class FakeVideoTranscoder:
         )
 
 
-class FakeVideoProcessingQueue:
-    def __init__(self, error: Exception | None = None) -> None:
-        self.error = error
-        self.enqueued: list[UUID] = []
-        self.force_flags: list[bool] = []
+class FakeOutbox:
+    """Keeps what would reach the outbox; like the real one, it only counts once the caller commits."""
 
-    def enqueue(self, video_id: UUID, *, force: bool = False) -> None:
-        if self.error is not None:
-            raise self.error
-        self.force_flags.append(force)
-        self.enqueued.append(video_id)
+    def __init__(self) -> None:
+        self.messages: list = []
+
+    def add(self, message, *, message_id=None, correlation_id=None, causation_id=None) -> str:
+        self.messages.append(message)
+        return message_id or str(uuid4())
 
 
 @dataclass

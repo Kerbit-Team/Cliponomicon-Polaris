@@ -112,7 +112,6 @@ allowed_importers =
 # Excepciones actuales (B-086). Esta lista solo puede reducirse.
 ignore_imports =
     app.workers.video_processing -> app.modules.media.application.process_video
-    app.workers.video_processing -> app.modules.media.infrastructure.queue
     # B-086 0.5: dependencias que ya existían y salen a la luz al crear media.
     app.modules.admin.entrypoints.routes -> app.modules.media.domain.media
     app.modules.admin.entrypoints.routes -> app.modules.media.domain.ports
@@ -122,14 +121,10 @@ ignore_imports =
     app.modules.videos.application.upload_video -> app.modules.media.domain.ports
     app.modules.videos.domain.video -> app.modules.media.domain.media
     app.modules.videos.entrypoints.routes -> app.modules.media.application.errors
-    app.modules.videos.entrypoints.routes -> app.modules.media.domain.ports
-    app.modules.videos.entrypoints.routes -> app.modules.media.wiring
     app.modules.videos.entrypoints.schemas -> app.modules.media.domain.media
     app.modules.videos.infrastructure.mappers -> app.modules.media.domain.media
     app.modules.videos.infrastructure.mappers -> app.modules.media.infrastructure.mappers
     app.modules.videos.infrastructure.models -> app.modules.media.infrastructure.models
-    app.workers.video_processing -> app.modules.media.domain.media
-    app.workers.video_processing -> app.modules.media.domain.ports
     app.workers.video_processing -> app.modules.media.infrastructure.discord_webhook
     app.workers.video_processing -> app.modules.media.infrastructure.repository
     app.workers.video_processing -> app.modules.media.infrastructure.video_transcoder

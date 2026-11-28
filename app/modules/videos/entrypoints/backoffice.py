@@ -23,9 +23,9 @@ from mateu_ui.uidl import (
 )
 
 from app.modules.media.public import (
-    ProcessingQueueUnavailableError,
     RetryProcessingError,
     VideoAlreadyProcessedError,
+    VideoNotFailedError,
     VideoProcessingStatus,
 )
 from app.modules.videos.application.errors import VideoNotFoundError, VideoPermissionError
@@ -184,8 +184,8 @@ def _detail(video: Video) -> VideoDetail:
 def _retry_message(error: RetryProcessingError) -> str:
     if isinstance(error, VideoAlreadyProcessedError):
         return "ya está listo"
-    if isinstance(error, ProcessingQueueUnavailableError):
-        return "la cola no responde; el vídeo queda pendiente"
+    if isinstance(error, VideoNotFailedError):
+        return "aún se está procesando"
     return "ya no existe"
 
 

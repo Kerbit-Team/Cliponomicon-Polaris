@@ -51,6 +51,9 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
 - Subida demasiado pequeña o demasiado corta: 400 con el tamaño o la duración y el límite (1.3b).
 - MIME no admitido: el mensaje es `Video type is not allowed` (1.3b).
 - El enum de roles se llama `Role` en el OpenAPI (antes `UserRole`); los valores no cambian (0.6).
+- «Reprocesar» (`POST /videos/{id}/processing/retry`) solo acepta vídeos `failed`: uno `pending` o `processing` da
+  409 `Video processing is still in progress` (1.8a). Antes se aceptaba todo lo que no fuera `ready`.
+- La subida ya no responde 503 si la cola de procesado no está (1.8a).
 
 ## Para el changelog de V2
 
@@ -60,3 +63,7 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
   actualizar: OIDC, CORS, Steam y Discord (decisión 32c; inventario en B-064).
 - OIDC ya no admite `super_admin` como rol por defecto, y Discord no envía si falta la «URL
   pública» (1.3b).
+- El ajuste «Procesado › Reintentos si falla» desaparece: los reintentos del procesado son los de «Orquestación», y
+  «Tiempo máximo por trabajo» pasa a ser el límite de cada paso de FFmpeg (1.8a).
+- Un clip que falla vuelve a `pending` mientras quedan reintentos; solo queda `failed` tras el último o si el
+  original falta o no se puede leer (1.8a).

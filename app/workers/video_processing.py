@@ -5,9 +5,6 @@ from redis import Redis
 from rq import Queue, Worker, get_current_job
 
 from app.modules.media.application.process_video import ProcessVideo
-from app.modules.media.domain.ports import MediaProcessingRepository, VideoProcessingQueue
-from app.modules.media.domain.media import VideoProcessingStatus
-from app.modules.media.infrastructure.queue import RqVideoProcessingQueue
 from app.modules.media.infrastructure.repository import SqlAlchemyMediaProcessingRepository
 import app.bootstrap.models  # noqa: F401  (registers every model, so relationships by name resolve in this process)
 from app.shared.infrastructure.db.session import SessionLocal
@@ -28,25 +25,12 @@ from app.modules.media.infrastructure.discord_webhook import (
     DiscordWebhookNotifier,
 )
 from app.modules.media.infrastructure.video_transcoder import FfmpegVideoTranscoder
-from app.modules.media.public import DiscordSettings, NewWorkerEvent, ProcessingSettings, record_worker_event
+from app.modules.media.public import DiscordSettings, NewWorkerEvent, record_worker_event
 from app.modules.settings.public import read_settings
 from config.settings import VIDEO_PROCESSING_QUEUE_NAME, settings
 
 logger = get_logger(__name__)
 jaimito_logger = JaimitoWorkerLogger(logger)
-
-
-def _enqueue_pending_videos(
-    media_repository: MediaProcessingRepository,
-    video_processing_queue: VideoProcessingQueue,
-) -> int:
-    pending_videos = media_repository.list_by_processing_status(
-        [VideoProcessingStatus.PENDING.value]
-    )
-    for video in pending_videos:
-        video_processing_queue.enqueue(video.id)
-
-    return len(pending_videos)
 
 
 def _notify_discord_video_ready(video, *, job_id: str) -> None:
@@ -213,29 +197,7 @@ def main() -> None:
         VIDEO_PROCESSING_QUEUE_NAME,
         safe_redis_url,
     )
-    with SessionLocal() as db:
-        pending_count = _enqueue_pending_videos(
-            SqlAlchemyMediaProcessingRepository(db),
-            RqVideoProcessingQueue(
-                redis_url=settings.redis_url,
-                queue_name=VIDEO_PROCESSING_QUEUE_NAME,
-                max_retries=read_settings(ProcessingSettings).max_retries,
-                job_timeout_seconds=read_settings(ProcessingSettings).job_timeout_seconds,
-            ),
-        )
-    logger.info(
-        "event=video.pending_jobs.reconciled count=%s queue=%s",
-        pending_count,
-        VIDEO_PROCESSING_QUEUE_NAME,
-    )
-    _record_worker_event(
-        event_type="video.pending_jobs.reconciled",
-        message="Pending video processing jobs reconciled",
-        metadata={
-            "count": pending_count,
-            "queue": VIDEO_PROCESSING_QUEUE_NAME,
-        },
-    )
+    # No reconciliation of pending clips: they belong to the orchestrator's flows now (decision 22, B-089).
     try:
         jaimito_logger.waiting_for_jobs(queue_name=VIDEO_PROCESSING_QUEUE_NAME)
         _record_worker_event(

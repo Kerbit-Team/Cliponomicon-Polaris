@@ -8,5 +8,5 @@ CLIP_DELETION = FlowDefinition(
     name="videos.clip.deletion",
     trigger=ClipDeleted,
     context=lambda data: {"clip_id": data["clip_id"]},
-    steps=(StepDefinition("delete_files", lambda context: DeleteClipFiles(clip_id=context["clip_id"])),),
+    steps=(StepDefinition("delete_files", lambda context, attempt: DeleteClipFiles(clip_id=context["clip_id"])),),
 )

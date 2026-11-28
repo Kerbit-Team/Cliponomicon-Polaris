@@ -18,7 +18,7 @@ a [findings/](findings/README.md), y el usuario decide si pasa a la cola.
   los sustituidos por V2, `[-] … Sustituido por B-NNN`.
 - Las ideas nuevas se añaden al final de su prioridad con el siguiente id libre.
 
-Siguiente id libre: **B-134**
+Siguiente id libre: **B-135**
 
 Requisitos de V2 sin trabajo de backend o sin definir, que no se apuntan aquí: RF-01 (SSO, ya hecho),
 RF-07 (server meshing, de momento solo una idea), RF-10 (página del clip, solo frontend), RNF-05 (OmniPOV, sin definir),
@@ -348,6 +348,7 @@ Anteriores a V2:
 - [ ] B-131 [TESTS] Tests dentro de Docker: una etapa o imagen de desarrollo con pytest, para que `./run check` ejecute lo mismo en cualquier equipo y en la CI. Hoy usa el `.venv` local.
 - [ ] B-132 [INFRA] Fijar ruff en `requirements/dev.txt` (hoy `./run` usa el ruff del equipo, 0.14.4, si no está en `.venv`) y, si se quiere, su configuración en el repo. Es una dependencia nueva: se acuerda antes.
 - [ ] B-133 [DOCS][HALLAZGO] Los flujos 1 (servicios) y 2 (dependencias entre módulos) de `docs/notes/architecture.md` describen la fase 0: no salen NATS, el rol worker (`app worker`), `orchestration` ni `settings`, y el grafo de imports no es el actual. Regenerar el 2 a partir de los imports y actualizar el 1. Encontrado en la fase C de `docs/plans/archive/2026-11-27-agentes-como-sirius.md`.
+- [ ] B-134 [API] Retirar `worker_events`: el procesado deja de escribir en ella en el 1.8a y los arranques de jaimito se van con RQ en el 1.8b. Borrar la pantalla «Eventos del worker», sus casos de uso, `WorkerEventLog` y la tabla con su migración (acordado 2026-11-27).
 
 ## Prioridad baja
 

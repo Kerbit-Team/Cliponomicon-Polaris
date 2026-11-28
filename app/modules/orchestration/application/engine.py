@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from uuid import uuid4
 
 from app.modules.orchestration.application.errors import FlowNotFoundError, FlowStateError
-from app.modules.orchestration.domain.flows import FlowDefinition
+from app.modules.orchestration.domain.flows import FlowDefinition, StepAttempt
 from app.modules.orchestration.domain.model import Flow, FlowStatus, FlowStep, RetryPolicy, StepStatus
 from app.modules.orchestration.domain.ports import FlowRepository
 from app.shared.domain.events import Envelope
@@ -41,8 +41,8 @@ class Orchestrator:
         self.definitions = {flow.name: flow for flow in flows}
         self.triggers: dict[str, list[FlowDefinition]] = {}
         for flow in self.definitions.values():
-            if flow.trigger is not None:
-                self.triggers.setdefault(flow.trigger.event_type, []).append(flow)
+            for trigger in flow.triggers:
+                self.triggers.setdefault(trigger.event_type, []).append(flow)
         self.repository = repository
         self.outbox = outbox
         self.policy = policy
@@ -205,7 +205,9 @@ class Orchestrator:
 
     def _dispatch(self, flow: Flow, step: FlowStep, cause_id: str | None) -> None:
         definition = self.definitions[flow.flow_type]
-        order = definition.steps[step.position].order(flow.context)
+        number = step.attempts + 1
+        attempt = StepAttempt(number=number, last=number - 1 >= self.policy().max_retries)
+        order = definition.steps[step.position].order(flow.context, attempt)
         now = self.now()
         step.job_id = self.outbox.add(
             order, message_id=str(uuid4()), correlation_id=flow.correlation_id, causation_id=cause_id

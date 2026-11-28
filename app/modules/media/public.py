@@ -3,11 +3,11 @@
 from pydantic import field_validator, model_validator
 
 from app.modules.media.application.retry_processing import (  # noqa: F401 (public: retry a clip's processing)
-    ProcessingQueueUnavailableError,
     RetryProcessingError,
     RetryVideoNotFoundError,
     RetryVideoProcessing,
     VideoAlreadyProcessedError,
+    VideoNotFailedError,
 )
 from app.modules.media.application.queue_operations import (  # noqa: F401 (public: operate the queue, read worker events)
     ClearFailedJobs,
@@ -33,7 +33,8 @@ from app.modules.media.domain.operations import (  # noqa: F401 (public: queue a
     WorkerEventLog,
     WorkerEventPage,
 )
-from app.modules.media.domain.jobs import DeleteClipFiles  # noqa: F401 (public: orders media runs)
+from app.modules.media.domain.events import ProcessingRequested  # noqa: F401 (public: events media writes)
+from app.modules.media.domain.jobs import DeleteClipFiles, NotifyClipReady, ProcessClip  # noqa: F401 (public: orders media runs)
 from app.modules.settings.public import Field, SecretStr, SettingsSection
 
 MB = 1024 * 1024
@@ -104,20 +105,17 @@ class UploadSettings(SettingsSection):
 
 
 class ProcessingSettings(SettingsSection):
-    """How the worker treats each processing job (decision 32a; before: VIDEO_PROCESSING_*)."""
+    """How long FFmpeg may take (decision 32a; before: VIDEO_PROCESSING_*). Retries are the orchestrator's."""
 
     section_key = "processing"
     section_title = "Procesado"
 
-    max_retries: int = Field(
-        3, ge=0, le=10, title="Reintentos si falla", description="Veces que se reintenta un procesado que falla."
-    )
     job_timeout_seconds: int = Field(
         900,
         ge=60,
         le=14400,
         title="Tiempo máximo por trabajo (segundos)",
-        description="Se aplica a los trabajos que entren en la cola a partir del cambio.",
+        description="Límite de cada paso de FFmpeg; si se pasa, se corta y se reintenta. Los reintentos son los de «Orquestación».",
     )
 
 

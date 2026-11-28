@@ -14,10 +14,11 @@ from app.modules.media.domain.ports import VideoStorage
 from app.modules.videos.domain.ports import VideoRepository
 from app.modules.videos.infrastructure.repository import SqlAlchemyVideoRepository
 from app.modules.media.public import RetryVideoProcessing
-from app.modules.media.wiring import get_media_processing_repository, get_video_processing_queue, get_video_storage
+from app.modules.media.wiring import get_media_processing_repository, get_video_storage
 from app.shared.infrastructure.audit import SqlAlchemyAuditLog
 from app.shared.infrastructure.db.session import SessionLocal, get_db
 from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
+from app.shared.infrastructure.messaging.outbox import SqlAlchemyOutbox
 from app.shared.domain.unit_of_work import UnitOfWork
 from app.shared.domain.audit import AuditLog
 from app.shared.wiring import get_audit_log, get_unit_of_work
@@ -92,7 +93,7 @@ def open_videos_services(session_factory: Callable[[], Session] | None = None) -
             retry_processing=RetryVideoProcessing(
                 get_media_processing_repository(session),
                 video_storage,
-                get_video_processing_queue(),
+                SqlAlchemyOutbox(session),
                 unit_of_work,
                 audit_log,
             ),

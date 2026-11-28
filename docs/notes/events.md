@@ -3,8 +3,8 @@
 Eventos de dominio que emiten los módulos. Un evento es un hecho ya ocurrido, en pasado; las órdenes
 ("procesa este clip") son trabajos de la cola, no eventos.
 
-Estado: `videos.clip.created` y `videos.clip.deleted` se escriben en el outbox desde el paso 1.5a; todavía no se publican
-(relay en el 1.5c). El resto está en diseño (B-087).
+Estado: `videos.clip.created`, `videos.clip.deleted` (desde el 1.5a) y `media.processing.requested` (1.8a) se escriben en el
+outbox y el relay los publica. Los que pone «por definir» están en diseño (B-087).
 
 Para añadir un evento: subclase de `DomainEvent` (`app/shared/domain/events.py`) en `domain/events.py` del módulo, exportada
 en su `public.py`; la entidad lo registra con `record_event` y el caso de uso la pasa a `unit_of_work.track`.
@@ -50,9 +50,10 @@ La columna «Consumidores previstos» indica a qué módulos acaba llegando el e
 
 | Evento | Emite | Consumidores previstos | Campos principales |
 | --- | --- | --- | --- |
-| `videos.clip.created` | `videos` | `media` (lanza el procesado), `clippers` | `clip_id`, `owner_id`, `title`, `original_filename`, `is_registered_only`, `created_at` |
+| `videos.clip.created` | `videos` | `media` (flujo `media.clip.processing`), `clippers` | `clip_id`, `owner_id`, `title`, `original_filename`, `is_registered_only`, `created_at` |
 | `videos.clip.updated` | `videos` | `clippers` | por definir |
 | `videos.clip.deleted` | `videos` | `media` (borra ficheros), `interactions`, `clippers` | `clip_id`, `owner_id`, `title` |
+| `media.processing.requested` | `media` («Reprocesar» de un clip `failed`) | `media` (flujo `media.clip.processing` de nuevo) | `clip_id` |
 | `media.processing.started` | `media` | registro operativo | por definir |
 | `media.processing.completed` | `media` | `videos` (marca listo), `notifications` (Discord), registro operativo | por definir |
 | `media.processing.failed` | `media` | `videos` (marca fallido), registro operativo | por definir |
@@ -74,7 +75,9 @@ Los eventos de comentarios, vistos, carrusel, backups, etc. se añaden al implem
 Una orden dice qué hay que hacer y tiene un único destinatario: el módulo que sabe hacerla. Las envía el orquestador
 y cada una es un paso de un flujo.
 
-- Nombre y subject: `cliponomicon.jobs.<módulo>.<acción>`. Ej.: `cliponomicon.jobs.media.process`.
+- Nombre y subject: `cliponomicon.jobs.<módulo>.<entidad>.<acción>`. Ej.: `cliponomicon.jobs.media.clip.process`.
+- El motor dice a cada orden qué intento es (`StepAttempt`: número y si es el último); la orden lo lleva si el
+  manejador lo necesita, como `jobs.media.clip.process` para saber si deja el clip `failed` o `pending`.
 - Mismo formato CloudEvents y mismas reglas de versionado que los eventos.
 - Cada módulo declara sus órdenes en su `public.py`, como subclases de `JobOrder` (`app/shared/domain/events.py`). No hay
   una lista central en `shared`.
@@ -87,7 +90,8 @@ y cada una es un paso de un flujo.
 | --- | --- | --- | --- |
 | `jobs.orchestration.flows.purge` | `orchestration` | orquestador (tarea programada de purga) | sin campos |
 | `jobs.media.files.delete` | `media` | orquestador (flujo `videos.clip.deletion`) | `clip_id` |
-| `jobs.media.process` | `media` | orquestador (flujo de subida) | por definir |
+| `jobs.media.clip.process` | `media` | orquestador (flujo `media.clip.processing`, 1.8a) | `clip_id`, `attempt`, `last_attempt` |
+| `jobs.media.discord.notify` | `media` | orquestador (flujo `media.clip.processing`, segundo paso) | `clip_id` |
 | `jobs.media.thumbnail.extract` | `media` | orquestador (flujo de cambio de miniatura) | `clip_id`, `at_seconds` |
 | `jobs.media.thumbnail.normalize` | `media` | orquestador (flujo de cambio de miniatura) | `clip_id`, referencia a la imagen subida |
 

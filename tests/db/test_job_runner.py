@@ -187,7 +187,12 @@ def test_deleting_clip_files_removes_them_and_a_repeat_is_harmless():
 def test_the_instance_routes_each_order_to_its_module():
     from app.bootstrap.messaging import job_routes
 
-    assert [route.order.job_type for route in job_routes()] == ["media.files.delete", "orchestration.flows.purge"]
+    assert [route.order.job_type for route in job_routes()] == [
+        "media.files.delete",
+        "media.clip.process",
+        "media.discord.notify",
+        "orchestration.flows.purge",
+    ]
 
 
 @pytest.mark.unit
@@ -212,11 +217,13 @@ def test_deleting_a_clip_removes_its_files_through_the_flow(session_factory, own
     relay = OutboxRelay(
         session_factory, bus, FakeDistributedLock(), lambda: RelayConfig()
     )
+    from app.modules.orchestration.flows.clip_deletion import CLIP_DELETION
+
     orchestrator = OrchestratorService(
         session_factory,
         bus,
         FakeDistributedLock(),
-        build_orchestrator,
+        lambda session: build_orchestrator(session, [CLIP_DELETION]),  # the upload's processing flow is tested apart
         SqlAlchemyUnitOfWork,
     )
     runner = JobRunner(
@@ -237,7 +244,7 @@ def test_deleting_a_clip_removes_its_files_through_the_flow(session_factory, own
 
     assert storage.deleted_all == [video.id]
     with session_factory() as session:
-        [flow] = session.scalars(select(FlowModel)).all()
+        [flow] = session.scalars(select(FlowModel).where(FlowModel.flow_type == "videos.clip.deletion")).all()
         assert (flow.flow_type, flow.status, flow.context) == (
             "videos.clip.deletion",
             FlowStatus.COMPLETED.value,
@@ -248,7 +255,8 @@ def test_deleting_a_clip_removes_its_files_through_the_flow(session_factory, own
             for row in session.scalars(
                 select(OutboxMessageModel).order_by(OutboxMessageModel.sequence)
             )
-        ][1:]  # the upload is another request
+            if row.envelope["correlationid"] == flow.correlation_id
+        ]
         assert chain == [
             ("videos.clip.deleted", flow.correlation_id),
             ("media.files.delete", flow.correlation_id),

@@ -5,6 +5,7 @@ from urllib.request import Request, urlopen
 
 from app.modules.videos.domain.video import Video
 from app.modules.media.domain.media import VideoProcessingStatus
+from app.modules.media.domain.ports import ClipReadyNotifier
 
 
 class DiscordWebhookError(Exception):
@@ -17,7 +18,7 @@ class DiscordWebhookResult:
     reason: str | None = None
 
 
-class DiscordWebhookNotifier:
+class DiscordWebhookNotifier(ClipReadyNotifier):
     def __init__(
         self,
         *,
@@ -26,7 +27,7 @@ class DiscordWebhookNotifier:
         public_clip_base_url: str | None = None,
         timeout_seconds: int = 10,
     ) -> None:
-        # Values come from DiscordSettings (backoffice); the worker builds a notifier per job.
+        # Values come from DiscordSettings (backoffice); a notifier is built for each job.
         self.enabled = enabled
         self.webhook_url = webhook_url
         self.public_clip_base_url = _valid_base_url(public_clip_base_url)

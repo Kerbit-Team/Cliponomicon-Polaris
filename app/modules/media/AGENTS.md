@@ -1,27 +1,35 @@
 # media — notas
 
-Ficheros de vídeo: almacenamiento, FFmpeg, cola RQ, procesado, entrega, `worker_events` y aviso
-a Discord. Antes de tocarlo, lee [media.md](../../../docs/rules/media.md).
+Ficheros de vídeo: almacenamiento, FFmpeg, procesado, entrega y aviso a Discord. La cola RQ, «Cola» y
+`worker_events` siguen hasta el 1.8b, pero ya no procesan. Antes de tocarlo, lee [media.md](../../../docs/rules/media.md).
 
-## Flujo de procesado (worker)
+## Flujo de procesado (orquestador, 1.8a)
 
-1. `main()`: conecta a Redis, registra eventos de arranque y **reconcilia**: reencola todos los vídeos
-   `pending` existentes. Después `Worker([queue]).work()`.
-2. `process_video_job(video_id)` → `ProcessVideo.execute` (`media`, con `MediaProcessingRepository` y una
-   `SqlAlchemyUnitOfWork`; cada cambio de estado se guarda con su propio `commit`):
+Lo arranca `videos.clip.created` (subida) o `media.processing.requested` («Reprocesar»): flujo
+`media.clip.processing` del orquestador, con dos pasos que ejecuta el `JobRunner` del supervisor
+(`JOB_ROUTES` en `wiring.py`).
+
+1. `jobs.media.clip.process` → `ProcessClipHandler` → `ProcessVideo.execute` (sesión propia por orden;
+   cada cambio de estado con su `commit`). Si el clip ya está `ready`, no hace nada (la orden puede repetirse).
    - `mark_processing` → `FfmpegVideoTranscoder.transcode`:
      - ffprobe de origen (dimensiones, códec, duración, fecha de creación de metadatos).
      - Ajusta a la relación de aspecto más cercana (4:3, 16:9, 21:9) con scale+pad.
      - Genera `original_h264.mp4` (solo si el origen es AV1), `low_h264.mp4` (≤720p) y `thumbnail.jpg`,
        primero en `processing_tmp/<id>/` y luego los mueve a `variants/<id>/` y `thumbnails/<id>/`.
-   - Éxito → `mark_processed` (`ready`, variantes, dimensiones, `source_created_at` de los metadatos del fichero si existe; si no, conserva el enviado al subir).
-   - Error → `mark_failed` (`failed`) + fila en `video_processing_errors`; se relanza para que RQ
-     reintente las veces de Configuración › Procesado.
-3. Si queda `ready` y no es `is_registered_only`, notifica a Discord (opcional, fallos no bloqueantes).
-4. Cada paso se persiste en `worker_events` para el backoffice.
+     - Cada FFmpeg tiene el límite de «Procesado › Tiempo máximo por trabajo»; si se pasa, es un fallo temporal.
+   - Éxito → `mark_processed` (`ready`, variantes, dimensiones, `source_created_at` de los metadatos si existe).
+   - Fallo → fila en `video_processing_errors` y `mark_failed`:
+     - Permanente (`PermanentProcessingError`: original ausente o que ffprobe no lee) → `failed` y
+       `PermanentJobError`: el flujo muere sin reintentos.
+     - Temporal → `pending` si quedan reintentos de «Orquestación» (`last_attempt` falso), `failed` en el último.
+2. `jobs.media.discord.notify` → `NotifyClipReadyHandler`: avisa si está activo y el clip es público y `ready`.
+   Un error del webhook es temporal y se reintenta; nunca cambia el estado del clip.
 
-Reintento manual (super_admin): `POST /videos/{id}/processing/retry` (módulo `media`) o `/admin/videos/{id}/processing/retry`
-→ solo si no está `ready`; borra salidas, deja `pending`, hace `commit` y reencola con `force=True`.
+El procesado ya no escribe en `worker_events` (B-134).
+
+«Reprocesar» (super_admin): `POST /videos/{id}/processing/retry`, `/admin/videos/{id}/processing/retry` o el
+backoffice → `RetryVideoProcessing`: solo si está `failed` (409 si no); borra salidas, deja `pending`, escribe
+`media.processing.requested` y la auditoría en un solo `commit`.
 
 ## Entrega de ficheros
 
@@ -46,70 +54,39 @@ $VIDEO_STORAGE_PATH/
 
 Avatares de usuario e imágenes de categorías se guardan como BLOB en MySQL.
 
-## Diagrama: arranque del worker y procesado de un trabajo
+## Diagrama: procesado de un clip
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant W as worker main()
-    participant RD as Redis / RQ
-    participant DB as MySQL
-    participant J as process_video_job
-    participant PV as ProcessVideo (media)
+    participant UP as Subida o «Reprocesar»
+    participant OB as Outbox y relay
+    participant OR as Orquestador
+    participant JR as JobRunner (supervisor)
+    participant PV as ProcessVideo
     participant TR as FfmpegVideoTranscoder
-    participant FS as video_storage
     participant DW as Discord
 
-    W->>DB: worker_event jaimito.worker.waking_up
-    W->>RD: ping
-    W->>DB: worker_event redis_ready
-    W->>DB: list_by_processing_status(pending)
-    W->>RD: re-encola los pendientes (reconciliación)
-    W->>DB: worker_event video.pending_jobs.reconciled
-    W->>RD: Worker.work() (bloquea)
-    RD->>J: job video-processing-id
-    J->>DB: worker_event video.job.received
-    J->>PV: execute(video_id, raise_on_error)
-    PV->>DB: mark_processing + commit
-    PV->>TR: transcode
-    TR->>FS: ffprobe del original
-    TR->>FS: ffmpeg → processing_tmp (original_h264 si es AV1, low_h264 ≤720p, thumbnail en el segundo 1)
-    TR->>FS: mueve a variants/ y thumbnails/
+    UP->>OB: videos.clip.created o media.processing.requested (mismo commit)
+    OB->>OR: evento
+    OR->>OB: flujo media.clip.processing + jobs.media.clip.process (attempt, last_attempt)
+    OB->>JR: orden
+    JR->>PV: execute(clip_id, last_attempt)
+    PV->>TR: transcode (cada FFmpeg con su límite)
     alt éxito
-        PV->>DB: mark_processed (ready, variantes, dimensiones) + commit
-        J->>DW: notify_video_ready (si está activo, es público y ready)
-        J->>DB: worker_event video.processing.completed (+ discord.webhook.sent o failed)
-    else error
-        PV->>DB: mark_failed + video_processing_errors + commit
-        J->>DB: worker_event video.processing.failed
-        J-->>RD: excepción → RQ reintenta (Configuración › Procesado)
+        PV->>PV: mark_processed (ready)
+        JR->>OB: worker.job.succeeded
+        OR->>OB: jobs.media.discord.notify
+        OB->>JR: orden
+        JR->>DW: notify_video_ready (si está activo y es público)
+        JR->>OB: worker.job.succeeded → flujo completed
+    else original ausente o ilegible
+        PV->>PV: mark_failed (failed)
+        JR->>OB: worker.job.failed permanent → flujo dead
+    else fallo temporal
+        PV->>PV: mark_failed (pending; failed si era el último intento)
+        JR->>OB: worker.job.failed → el orquestador reintenta o marca dead
     end
-```
-
-## Diagrama: reintento desde el backoffice
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant BO as Backoffice
-    participant R as POST /admin/videos/id/processing/retry
-    participant VR as MediaProcessingRepository
-    participant VS as VideoStorage
-    participant Q as Cola RQ
-    participant EV as AdminEventRecorder
-
-    BO->>R: (super_admin)
-    R->>VR: get_by_id
-    alt no existe o ya está ready
-        R->>EV: audit (rejected)
-        R-->>BO: 404 / 409
-    end
-    R->>VS: delete_processing_outputs
-    R->>VR: reset_processing (pending)
-    R->>R: UnitOfWork.commit()
-    R->>Q: enqueue(force=True)
-    R->>EV: audit (success) + worker_event de retry solicitado
-    R-->>BO: 200 AdminVideoDetail
 ```
 
 ## Diagrama: acceso a ficheros de vídeo
@@ -137,5 +114,8 @@ flowchart TD
 
 ## Pendiente
 
-- Procesado en el orquestador y retirada de RQ (B-089, paso 1.8).
+- Retirada de RQ, jaimito, «Cola» y `/admin/queue/*` (B-089, paso 1.8b); después, `worker_events` (B-134).
+- Si el flujo muere sin que `ProcessVideo` termine (supervisor caído en el último intento, paso sin respuesta), el clip
+  queda en `pending` o `processing` y «Reprocesar» da 409. La salida es «Flujos muertos › Reintentar»; «Descartar» lo
+  deja así. Tampoco se impide reintentar un flujo muerto de un clip que ya se reprocesó con otro flujo.
 - Entrega por Nginx con `X-Accel-Redirect` (B-040).

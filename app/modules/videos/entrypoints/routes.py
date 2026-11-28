@@ -22,7 +22,6 @@ from app.shared.wiring import (
     get_current_actor,
     get_idempotency_repository,
     get_optional_current_actor,
-    get_unit_of_work,
 )
 from app.shared.domain.actor import Actor
 from app.modules.interactions.domain.ports import InteractionRepository
@@ -48,9 +47,7 @@ from app.modules.videos.domain.ports import (
     VIDEO_LIST_DEFAULT_SORT_DIRECTION,
     VIDEO_LIST_SORT_DIRECTIONS,
     VIDEO_LIST_SORT_FIELDS,
-    VideoRepository,
 )
-from app.modules.media.domain.ports import VideoProcessingQueue, VideoStorage
 from app.modules.videos.entrypoints.schemas import (
     VideoDetailResponse,
     VideoListResponse,
@@ -62,13 +59,10 @@ from app.modules.videos.wiring import (
     get_list_videos,
     get_upload_video,
     get_update_video,
-    get_video_repository,
 )
-from app.modules.media.wiring import get_video_processing_queue, get_video_storage
 from app.modules.interactions.wiring import get_interaction_repository, get_react_to_video
 from app.shared.infrastructure.idempotency import IdempotencyRepository
 from app.shared.infrastructure.logging import get_logger
-from app.shared.domain.unit_of_work import UnitOfWork
 from app.modules.settings.public import read_settings
 from app.modules.videos.public import VideosSettings
 
@@ -367,12 +361,8 @@ async def upload_video(
     tag_ids: list[UUID] = Form(default=[]),
     current_user: Actor = Depends(get_current_actor),
     upload_video_use_case: UploadVideo = Depends(get_upload_video),
-    video_processing_queue: VideoProcessingQueue = Depends(get_video_processing_queue),
-    video_repository: VideoRepository = Depends(get_video_repository),
-    video_storage: VideoStorage = Depends(get_video_storage),
     idempotency_repository: IdempotencyRepository = Depends(get_idempotency_repository),
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
-    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
 ) -> VideoDetailResponse | JSONResponse:
     original_filename = file.filename or "video"
     upload_size = getattr(file, "size", None)
@@ -428,40 +418,6 @@ async def upload_video(
             upload_size if upload_size is not None else "-",
             idempotency_record is not None,
         )
-        try:
-            video_processing_queue.enqueue(video.id)
-            logger.info(
-                "Video processing job enqueued video_id=%s owner_id=%s queue_backend=%s",
-                video.id,
-                current_user.id,
-                type(video_processing_queue).__name__,
-            )
-        except Exception as error:
-            logger.exception(
-                "Failed to enqueue video processing job video_id=%s owner_id=%s "
-                "queue_backend=%s error_type=%s",
-                video.id,
-                current_user.id,
-                type(video_processing_queue).__name__,
-                type(error).__name__,
-            )
-            try:
-                video_repository.delete(video.id)
-                video.announce_deleted()
-                unit_of_work.track(video)
-                unit_of_work.commit()
-                video_storage.delete_video_files(video.id)
-            except Exception:
-                logger.exception(
-                    "Failed to roll back video after queue enqueue failure video_id=%s "
-                    "owner_id=%s",
-                    video.id,
-                    current_user.id,
-                )
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Video processing queue is unavailable",
-            )
     except HTTPException as error:
         if idempotency_record is not None and error.status_code >= 500:
             idempotency_repository.fail(idempotency_record, str(error.detail))
