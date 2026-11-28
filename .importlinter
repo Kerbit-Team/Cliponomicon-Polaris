@@ -32,27 +32,7 @@ allowed_importers =
     app.bootstrap
 # Excepciones actuales (B-086). Esta lista solo puede reducirse.
 ignore_imports =
-    app.modules.admin.entrypoints.routes -> app.modules.accounts.domain.ports
-    app.modules.admin.entrypoints.routes -> app.modules.accounts.domain.user
-    app.modules.admin.entrypoints.routes -> app.modules.accounts.wiring
-    app.modules.admin.entrypoints.schemas -> app.modules.accounts.domain.user
-    app.modules.admin.infrastructure.events -> app.modules.accounts.domain.user
-    app.modules.admin.infrastructure.read_model -> app.modules.accounts.infrastructure.models
     app.modules.videos.infrastructure.models -> app.modules.accounts.infrastructure.models
-
-[importlinter:contract:boundary-admin]
-name = admin: desde fuera solo se usa su public.py
-type = protected
-protected_modules =
-    app.modules.admin.entrypoints
-    app.modules.admin.infrastructure
-    app.modules.admin.wiring
-allowed_importers =
-    app.modules.admin
-    app.modules.*.wiring
-    app.bootstrap
-# Excepciones actuales (B-086). Esta lista solo puede reducirse.
-ignore_imports =
 
 [importlinter:contract:boundary-catalog]
 name = catalog: desde fuera solo se usa su public.py
@@ -112,11 +92,6 @@ allowed_importers =
 # Excepciones actuales (B-086). Esta lista solo puede reducirse.
 ignore_imports =
     # B-086 0.5: dependencias que ya existían y salen a la luz al crear media.
-    app.modules.admin.entrypoints.routes -> app.modules.media.domain.media
-    app.modules.admin.entrypoints.routes -> app.modules.media.domain.ports
-    app.modules.admin.entrypoints.routes -> app.modules.media.wiring
-    app.modules.admin.entrypoints.schemas -> app.modules.media.domain.media
-    app.modules.admin.infrastructure.read_model -> app.modules.media.domain.media
     app.modules.videos.application.upload_video -> app.modules.media.domain.ports
     app.modules.videos.domain.video -> app.modules.media.domain.media
     app.modules.videos.entrypoints.routes -> app.modules.media.application.errors
@@ -157,12 +132,6 @@ allowed_importers =
     app.bootstrap
 # Excepciones actuales (B-086). Esta lista solo puede reducirse.
 ignore_imports =
-    app.modules.admin.entrypoints.routes -> app.modules.videos.application.delete_video
-    app.modules.admin.entrypoints.routes -> app.modules.videos.application.errors
-    app.modules.admin.entrypoints.routes -> app.modules.videos.domain.ports
-    app.modules.admin.entrypoints.routes -> app.modules.videos.wiring
-    app.modules.admin.infrastructure.read_model -> app.modules.videos.domain.ports
-    app.modules.admin.infrastructure.read_model -> app.modules.videos.infrastructure.models
     app.modules.media.infrastructure.discord_webhook -> app.modules.videos.domain.video
     # B-086 0.4: dependencias que ya existían dentro de videos y salen a la luz al separar catalog e interactions.
     app.modules.interactions.application.favorite_video -> app.modules.videos.application.errors
@@ -225,7 +194,6 @@ name = capas de cada módulo
 type = layers
 containers =
     app.modules.accounts
-    app.modules.admin
     app.modules.catalog
     app.modules.interactions
     app.modules.media
@@ -241,7 +209,6 @@ layers =
     (domain)
 # Excepciones actuales (B-086). Esta lista solo puede reducirse.
 ignore_imports =
-    app.modules.admin.infrastructure.read_model -> app.modules.admin.entrypoints.schemas
 
 [importlinter:contract:entrypoints-via-wiring]
 name = entrypoints no usa infrastructure directamente (va por wiring)
@@ -254,8 +221,6 @@ allow_indirect_imports = True
 # Excepciones actuales (B-086). Esta lista solo puede reducirse.
 ignore_imports =
     app.modules.accounts.entrypoints.auth_routes -> app.modules.accounts.infrastructure.jwt_service
-    app.modules.admin.entrypoints.routes -> app.modules.admin.infrastructure.events
-    app.modules.admin.entrypoints.routes -> app.modules.admin.infrastructure.read_model
 
 [importlinter:contract:domain-pure]
 name = domain sin FastAPI ni SQLAlchemy

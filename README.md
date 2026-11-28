@@ -27,7 +27,8 @@ La API incluye:
 - Pydantic Settings.
 - SQLAlchemy + Alembic.
 - MySQL 8.4.
-- NATS JetStream (eventos y órdenes). Redis 7 sigue en el stack, sin uso desde el 1.8b.
+- NATS JetStream (eventos y órdenes).
+- Redis 7: en el stack, sin uso por ahora; lo usarán las cachés de V2 (decisión 24).
 - FFmpeg para transcodificacion y miniaturas.
 - python-jose para JWT.
 - bcrypt para passwords.
@@ -107,8 +108,8 @@ Servicios en desarrollo:
 - Backoffice: `http://localhost:8000/backoffice/`
 - Docs OpenAPI: `http://localhost:8000/docs`
 - MySQL: interno en la red Docker.
-- Redis: interno en la red Docker.
-- Worker: sin puerto, consume jobs desde Redis.
+- Redis y NATS: internos en la red Docker.
+- Worker (`supervisor`): sin puerto, consume las órdenes de NATS.
 
 Healthcheck:
 
@@ -169,7 +170,7 @@ Variables principales:
 | `ENCRYPTION_KEY` | Llave que cifra los ajustes secretos guardados desde el backoffice. Se crea con `app generate-key`. Ver [Configuración desde el backoffice](#configuración-desde-el-backoffice). |
 | `VIDEO_STORAGE_PATH` | Carpeta/volumen donde se guardan originales, variantes y miniaturas. |
 | `MAX_BULK_VIDEO_UPLOADS` | Numero maximo de videos en subida bulk. Por defecto `5`. |
-| `REDIS_URL` | URL de Redis usada por API y worker. |
+| `REDIS_URL` | URL de Redis. Sin uso por ahora; lo usarán las cachés de V2. |
 | `NATS_URL` | URL de NATS JetStream (bus de eventos y cola de trabajos). Por defecto `nats://nats:4222`. |
 
 Ejemplo minimo:
@@ -332,12 +333,13 @@ El backoffice lo sirve la propia API, hecho con [Mateu](https://github.com/migue
 
 - URL: `http://localhost:8000/backoffice/` (en producción, `/backoffice/` bajo el dominio de la API).
 - Entran solo `admin` y `super_admin`, con su usuario y contraseña locales. El primero se crea con `app create-superuser`.
-- La sesión dura 15 minutos (lo que dura el token de acceso); después pide entrar otra vez. Salir: `/backoffice/logout`.
+- Sin «Recuérdame», la sesión dura 12 horas; con él, 30 días desde el último uso (tope de 90). Se ajusta en
+  Configuración › Sesión. Salir: `/backoffice/logout`.
 - Pantallas:
   - «Estado»: versión, si hay super admin y número de usuarios;
   - «Configuración» (solo `super_admin`): un formulario por sección, con su historial. Ver abajo.
-- El backoffice viejo (React, en `backoffice/`) se retiró el 2026-11-25. Usuarios, vídeos, cola y auditoría se hacen por ahora
-  con la API (`/docs`, rutas `/users` y `/admin`) o el comando `app`, hasta que tengan su pantalla en Mateu.
+- El backoffice viejo (React, en `backoffice/`) se retiró el 2026-11-25, y su API `/admin/*` en el 1.10. Usuarios,
+  sesiones, vídeos, eventos del worker, flujos y auditoría tienen su pantalla en Mateu.
 
 La imagen Docker ya trae la página (el renderizador `mateu-vaadin`, indicado en `MATEU_UI`). Fuera de Docker hay que
 descargarlo una vez y decir dónde está; sin `MATEU_UI` solo responde la API de Mateu, sin página:
@@ -520,17 +522,7 @@ Parametros:
 
 ### Admin / Backoffice
 
-| Metodo | Ruta | Auth | Descripcion |
-| --- | --- | --- | --- |
-| `GET` | `/admin/dashboard` | Admin | Resumen de videos, cola y servicios. |
-| `GET` | `/admin/videos` | Admin | Lista administrativa de videos con filtros. |
-| `GET` | `/admin/videos/{video_id}` | Admin | Detalle operativo de un video. |
-| `POST` | `/admin/videos/{video_id}/processing/retry` | Super admin | Limpia salidas y vuelve a procesar un vídeo `failed`. |
-| `DELETE` | `/admin/videos/{video_id}` | Super admin | Borra un video desde backoffice. |
-| `GET` | `/admin/worker/events` | Admin | Eventos estructurados derivados del procesado. |
-| `GET` | `/admin/worker/logs` | Admin | Vista tipo consola generada desde `worker_events`. |
-| `GET` | `/admin/users` | Admin | Usuarios con conteo basico de videos. |
-| `GET` | `/admin/audit` | Admin | Registro de auditoria administrativa. |
+El router `/admin/*` se retiró en el 1.10 y responde 404. La operación se hace en el backoffice (`/backoffice`).
 
 Filtros de `GET /videos`:
 
@@ -779,15 +771,6 @@ Marcas:
 
 Los tests actuales usan fakes para repositorios, storage, transcoder, cola y cliente Steam cuando corresponde.
 
-Test de integracion Redis opt-in:
-
-```bash
-set REDIS_INTEGRATION_URL=redis://localhost:6379/0
-pytest -m integration tests/integration/test_video_processing_queue.py
-```
-
-Si `REDIS_INTEGRATION_URL` no esta configurada, el test se salta.
-
 Test de integracion del candado distribuido (MySQL o MariaDB), opt-in:
 
 ```bash
@@ -885,7 +868,7 @@ Cuando cambies contratos HTTP:
 
 - Limpieza periodica de archivos huerfanos.
 - Integracion con webhooks de Discord.
-- Tests de integracion end-to-end con Redis/MySQL reales y worker ejecutando FFmpeg.
+- Tests de integracion end-to-end con MySQL y NATS reales y worker ejecutando FFmpeg.
 - Contador de visualizaciones.
 - Asociacion opcional entre videos y juegos de Steam.
 - Subida por chunks si los limites actuales de archivo/proxy se quedan cortos.

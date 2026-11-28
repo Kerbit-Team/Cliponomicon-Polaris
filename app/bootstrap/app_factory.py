@@ -11,7 +11,6 @@ from app.modules.accounts.public import CorsSettings
 from app.modules.settings.public import read_settings
 from app.bootstrap.messaging import signal_relay
 from app.bootstrap.settings_sections import register_settings_sections
-from app.modules.admin.entrypoints.routes import router as admin_router
 from app.shared.infrastructure.messaging.outbox import set_outbox_notifier
 from app.shared.wiring import get_current_actor, get_optional_current_actor
 from app.modules.accounts.entrypoints.auth_routes import router as auth_router
@@ -202,7 +201,6 @@ def create_app() -> FastAPI:
         return {"version": APP_VERSION}
 
     app.include_router(auth_router)
-    app.include_router(admin_router)
     app.include_router(users_router)
     app.include_router(steam_router)
     app.include_router(videos_router)

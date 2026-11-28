@@ -31,19 +31,17 @@ sequenceDiagram
 ```
 
 - Procesado en el worker: tres `commit` (procesando, listo o fallido), para que el estado «procesando» se vea mientras FFmpeg trabaja.
-- Excepciones que guardan por su cuenta: idempotencia (reserva la clave al momento), auditoría del router `admin` (debe quedar
-  aunque la operación falle).
+- Excepción que guarda por su cuenta: la idempotencia (reserva la clave al momento).
 
 ## Auditoría (paso 1.3c-1)
 
 - Puerto `AuditLog` en `app/shared/domain/audit.py`; adaptador `SqlAlchemyAuditLog` en `app/shared/infrastructure/audit.py`,
   que escribe en la tabla `admin_audit_entries` (mantiene el nombre; sin migración). `get_audit_log` en `app/shared/wiring.py`.
-- A diferencia del router `admin`, no hace `commit` propio: el caso de uso lo registra antes de su `commit()`, así que la
+- No hace `commit` propio: el caso de uso lo registra antes de su `commit()`, así que la
   entrada solo existe si el cambio se guardó.
 - Lo usan los casos de uso de cuentas (`accounts/application/user_management.py` y `RegisterUser` con `actor`), tanto desde
   `/users` y `/auth/register` como desde el backoffice. Acciones: `user.create`, `user.update` (con los valores antes y después),
   `user.delete` y `user.password.set` (solo cuando un admin pone la contraseña de otro; nunca se guarda la contraseña).
-- `AdminAuditEntryModel` de `admin` es ahora otro nombre de `AuditEntryModel`, para no tocar el router `admin` ni `migrations/env.py`.
 - Fechas (1.5d, B-125): `created_at` de la auditoría y de `worker_events` es `DATETIME(6)` en MySQL/MariaDB
   (`PreciseDateTime` de `app/shared/infrastructure/db/types.py`) y lo pone el código con `utc_now()`, sin valor por defecto
   en la base. Así las acciones del mismo segundo conservan su orden.
@@ -51,7 +49,7 @@ sequenceDiagram
   `queue.failed_jobs.clear` (1.3c-3). Las de cola y reprocesado se auditan también cuando fallan.
 - Lectura (1.3c-4): puerto `AuditTrail` (`list` con filtros y página, `get`) y adaptador `SqlAlchemyAuditTrail` en los mismos
   ficheros; `get_audit_trail` y `open_audit_trail` en `app/shared/wiring.py`. Lo usan la pantalla «Auditoría»
-  (`app/shared/entrypoints/audit_backoffice.py`) y `/admin/audit`.
+  (`app/shared/entrypoints/audit_backoffice.py`).
 
 ## Candado distribuido (paso 1.4)
 

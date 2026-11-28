@@ -40,11 +40,11 @@ Cada módulo de `app/modules/<módulo>/` sigue una arquitectura hexagonal ligera
   `get_unit_of_work` de `app/shared/wiring.py`.
 - **Lo que no se puede deshacer va después del `commit`**: ficheros, cola, avisos, mensajes al
   bus. Un evento de dominio va al outbox dentro de la transacción, no directo al bus.
-- Excepciones conocidas: idempotencia y auditoría de `admin`.
+- Excepción conocida: la idempotencia de las subidas.
 
 ## Identidad y permisos
 
-- **Fuera de `accounts` y `admin`, la identidad es un `Actor`** (id, rol) de `get_current_actor` y
+- **Fuera de `accounts`, la identidad es un `Actor`** (id, rol) de `get_current_actor` y
   variantes de `app/shared/wiring.py`. No se importa `User` ni `accounts.wiring` desde otro módulo.
 - **Los permisos se aplican con las funciones de dominio** (`can_*`, `require_*`), no con
   comparaciones sueltas en la ruta. Más en [security.md](security.md).

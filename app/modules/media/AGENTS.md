@@ -27,7 +27,7 @@ Lo arranca `videos.clip.created` (subida) o `media.processing.requested` («Repr
 
 El procesado ya no escribe en `worker_events` (B-134).
 
-«Reprocesar» (super_admin): `POST /videos/{id}/processing/retry`, `/admin/videos/{id}/processing/retry` o el
+«Reprocesar» (super_admin): `POST /videos/{id}/processing/retry` o el
 backoffice → `RetryVideoProcessing`: solo si está `failed` (409 si no); borra salidas, deja `pending`, escribe
 `media.processing.requested` y la auditoría en un solo `commit`.
 
