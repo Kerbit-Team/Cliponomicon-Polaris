@@ -38,7 +38,7 @@ from app.shared.wiring import (
     get_optional_current_actor,
 )
 from app.shared.domain.actor import Actor
-from app.modules.interactions.domain.ports import InteractionRepository
+from app.modules.interactions.domain.ports import InteractionRepository, ViewRepository
 from app.modules.videos.application.delete_video import DeleteVideo
 from app.modules.media.application.errors import (
     VideoDurationTooLongError,
@@ -81,7 +81,12 @@ from app.modules.videos.wiring import (
     get_upload_video,
     get_update_video,
 )
-from app.modules.interactions.wiring import get_interaction_repository, get_react_to_video, get_react_to_video_by_link
+from app.modules.interactions.wiring import (
+    get_interaction_repository,
+    get_react_to_video,
+    get_react_to_video_by_link,
+    get_view_repository,
+)
 from app.shared.infrastructure.idempotency import IdempotencyRepository
 from app.shared.infrastructure.logging import get_logger
 from app.modules.settings.public import read_settings
@@ -92,6 +97,11 @@ router = APIRouter(tags=["videos"])
 logger = get_logger(__name__)
 VIDEO_UPLOAD_IDEMPOTENCY_SCOPE = "videos.upload"
 VIDEO_FILTER_DATE_FORMAT = "%d/%m/%Y"
+
+
+def _seen_states(views: ViewRepository, current_user: Actor | None, video_ids: list[UUID]):
+    """What the user has seen among ``video_ids`` (B-070); ``None`` for anonymous visitors."""
+    return views.seen_at_by_video(current_user.id, video_ids) if current_user is not None else None
 
 
 def _fields_set(request: VideoUpdateRequest) -> set[str]:
@@ -510,6 +520,7 @@ async def upload_video(
         current_user=current_user,
         is_favorite=False,
         reaction_counts={},
+        seen_at_by_video={},  # just uploaded: not seen yet
     )
     if idempotency_record is not None:
         idempotency_repository.complete(
@@ -536,6 +547,7 @@ def list_videos(
     created_from: str | None = Query(default=None, min_length=10, max_length=10),
     created_to: str | None = Query(default=None, min_length=10, max_length=10),
     edited: bool | None = Query(default=None),
+    seen: bool | None = Query(default=None),
     sort_by: str = Query(default=VIDEO_LIST_DEFAULT_SORT_BY),
     sort_direction: str = Query(default=VIDEO_LIST_DEFAULT_SORT_DIRECTION),
     limit: int = Query(default=20, ge=1, le=100),
@@ -544,7 +556,10 @@ def list_videos(
     list_videos_use_case: ListVideos = Depends(get_list_videos),
     react_to_video: ReactToVideo = Depends(get_react_to_video),
     interaction_repository: InteractionRepository = Depends(get_interaction_repository),
+    views: ViewRepository = Depends(get_view_repository),
 ) -> VideoListResponse:
+    if seen is not None and current_user is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="seen needs a session")
     resolved_created_from, resolved_created_to = _resolve_video_date_filters(
         created_date=created_date,
         created_from=created_from,
@@ -563,6 +578,7 @@ def list_videos(
             created_from=resolved_created_from,
             created_to=resolved_created_to,
             edited=edited,
+            seen=seen,
             sort_by=resolved_sort_by,
             sort_direction=resolved_sort_direction,
             limit=limit,
@@ -590,6 +606,7 @@ def list_videos(
         current_user=current_user,
         favorites_by_video_id=favorites_by_video_id,
         reaction_counts_by_video_id=reaction_counts_by_video_id,
+        seen_at_by_video=_seen_states(views, current_user, [video.id for video in result.items]),
     )
 
 
@@ -600,6 +617,7 @@ def get_video(
     get_video_use_case: GetVideo = Depends(get_get_video),
     react_to_video: ReactToVideo = Depends(get_react_to_video),
     interaction_repository: InteractionRepository = Depends(get_interaction_repository),
+    views: ViewRepository = Depends(get_view_repository),
 ) -> VideoDetailResponse:
     try:
         video = get_video_use_case.execute(video_id, current_user)
@@ -617,6 +635,7 @@ def get_video(
         current_user=current_user,
         is_favorite=is_favorite,
         reaction_counts=reaction_counts,
+        seen_at_by_video=_seen_states(views, current_user, [video.id]),
     )
 
 
@@ -628,6 +647,7 @@ def update_video(
     update_video_use_case: UpdateVideo = Depends(get_update_video),
     react_to_video: ReactToVideo = Depends(get_react_to_video),
     interaction_repository: InteractionRepository = Depends(get_interaction_repository),
+    views: ViewRepository = Depends(get_view_repository),
 ) -> VideoDetailResponse:
     fields_set = _fields_set(request)
 
@@ -662,6 +682,7 @@ def update_video(
         current_user=current_user,
         is_favorite=interaction_repository.is_favorite(video_id, current_user.id),
         reaction_counts=reaction_counts,
+        seen_at_by_video=_seen_states(views, current_user, [video.id]),
     )
 
 
@@ -751,6 +772,7 @@ def open_link(
     open_links: OpenLinks = Depends(get_link_opener),
     react_to_video: ReactToVideo = Depends(get_react_to_video_by_link),
     interaction_repository: InteractionRepository = Depends(get_interaction_repository),
+    views: ViewRepository = Depends(get_view_repository),
 ) -> LinkedVideoResponse:
     """The clip of a link. Each successful opening counts as one use."""
     try:
@@ -764,6 +786,7 @@ def open_link(
         current_user=current_user,
         is_favorite=current_user is not None and interaction_repository.is_favorite(video.id, current_user.id),
         reaction_counts=reaction_counts,
+        seen_at_by_video=_seen_states(views, current_user, [video.id]),
     )
     return LinkedVideoResponse(
         **detail.model_dump(),

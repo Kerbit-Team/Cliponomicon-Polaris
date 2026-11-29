@@ -169,6 +169,9 @@ class VideoDetailResponse(VideoSummaryResponse):
     can_delete: bool
     is_favorite: bool
     reactions: list[VideoReactionCountResponse]
+    # Only with a session (decision 33); null for anonymous visitors.
+    seen: bool | None = None
+    seen_at: datetime | None = None
 
     @classmethod
     def from_domain(
@@ -178,7 +181,9 @@ class VideoDetailResponse(VideoSummaryResponse):
         current_user: Actor | None,
         is_favorite: bool,
         reaction_counts: dict[str, int],
+        seen_at_by_video: dict[UUID, datetime | None] | None = None,
     ) -> "VideoDetailResponse":
+        """``seen_at_by_video``: the clips the user has as seen; ``None`` leaves ``seen`` empty (anonymous)."""
         return cls(
             **VideoSummaryResponse.from_domain(video).model_dump(),
             original_filename=video.original_filename,
@@ -213,6 +218,8 @@ class VideoDetailResponse(VideoSummaryResponse):
                 VideoReactionCountResponse(type=reaction_type, count=count)
                 for reaction_type, count in sorted(reaction_counts.items())
             ],
+            seen=(video.id in seen_at_by_video) if seen_at_by_video is not None else None,
+            seen_at=seen_at_by_video.get(video.id) if seen_at_by_video is not None else None,
         )
 
 
@@ -232,6 +239,7 @@ class VideoListResponse(BaseModel):
         current_user: Actor | None,
         favorites_by_video_id: dict[UUID, bool] | None = None,
         reaction_counts_by_video_id: dict[UUID, dict[str, int]] | None = None,
+        seen_at_by_video: dict[UUID, datetime | None] | None = None,
     ) -> "VideoListResponse":
         favorites_by_video_id = favorites_by_video_id or {}
         reaction_counts_by_video_id = reaction_counts_by_video_id or {}
@@ -243,6 +251,7 @@ class VideoListResponse(BaseModel):
                     current_user=current_user,
                     is_favorite=favorites_by_video_id.get(video.id, False),
                     reaction_counts=reaction_counts_by_video_id.get(video.id, {}),
+                    seen_at_by_video=seen_at_by_video,
                 )
                 for video in result.items
             ],

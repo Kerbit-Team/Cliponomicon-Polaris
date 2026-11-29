@@ -34,6 +34,9 @@ class VideoListFilters:
     processing_status: str | None = None
     # Who may see what (B-068); None lists every clip, as for code that is not answering a person.
     access: ViewFilter | None = None
+    # Seen or not seen by ``seen_by`` (B-070); both or neither.
+    seen_by: UUID | None = None
+    seen: bool | None = None
     sort_by: str = VIDEO_LIST_DEFAULT_SORT_BY
     sort_direction: str = VIDEO_LIST_DEFAULT_SORT_DIRECTION
 

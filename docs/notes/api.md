@@ -27,7 +27,8 @@ Si la API se sirve con `APP_ROOT_PATH` (p. ej. `/api` detrás de Nginx), todas l
 | `/videos/{id}/links`, `/me/links` | `videos` | `videos/entrypoints/link_routes.py` |
 | `/links/{code}` | `videos` | `videos/entrypoints/routes.py` |
 | `/links/{code}/stream`, `/thumbnail`, `/download`, `/clip` | `media` | `media/entrypoints/routes.py` |
-| `/links/{code}/favorite`, `/links/{code}/reactions` | `interactions` | `interactions/entrypoints/interactions_routes.py` (`links_router`) |
+| `/links/{code}/favorite`, `/links/{code}/reactions`, `/links/{code}/views` | `interactions` | `interactions/entrypoints/interactions_routes.py` (`unprefixed_router`) |
+| `/videos/{id}/views`, `/videos/{id}/seen`, `/videos/seen` | `interactions` | `interactions/entrypoints/interactions_routes.py` (`unprefixed_router`) |
 
 En el OpenAPI, el enum de roles se llama `Role` desde el paso 0.6 (antes `UserRole`); los valores no cambian.
 
@@ -101,8 +102,11 @@ borrado de un clip ajeno por un super admin (`video.delete`). Las respuestas no 
 | Método | Ruta | Acceso | Notas |
 | --- | --- | --- | --- |
 | POST | `/videos` | Auth | multipart: `file`, `title`, `description?`, `access_rules?`, `edited`, `source_created_at?`, `category_ids[]`, `tag_ids[]`. Cabecera opcional `Idempotency-Key`. 201 con estado `pending`. Límites en Configuración › Subidas: 400 `Video type is not allowed`, 400 `{message: "Video file is too small", size_bytes, limit_bytes}`, 400 `Video duration is too short` / `is too long`, 413 si es demasiado grande. Máximo de etiquetas en Configuración › Vídeos (422). `access_rules`: lista JSON de `{subject, user_id?, effect, action}`, guardada con el clip; 422 si no es válida, repite sujeto y acción o nombra un usuario que no existe. |
-| GET | `/videos` | Opcional | Filtros: `title`, `category_ids`, `tag_ids`, `owner_id`, `created_date` / `created_from` / `created_to` (`dd/mm/aaaa`), `edited`, `sort_by` (`created_at`, `source_created_at`, `updated_at`, `title`, `favorite_count`, `duration_seconds`), `sort_direction` (`asc`/`desc`), `limit` 1..100 (20), `offset`. |
-| GET | `/videos/{video_id}` | Opcional | Incluye `is_owner`, `can_edit`, `can_delete`, `is_favorite`, `reactions`. |
+| GET | `/videos` | Opcional | Filtros: `title`, `category_ids`, `tag_ids`, `owner_id`, `created_date` / `created_from` / `created_to` (`dd/mm/aaaa`), `edited`, `sort_by` (`created_at`, `source_created_at`, `updated_at`, `title`, `favorite_count`, `duration_seconds`), `sort_direction` (`asc`/`desc`), `seen` (`true`/`false`, vistos o no por quien llama; sin sesión, 401), `limit` 1..100 (20), `offset`. Cada clip lleva `seen` y `seen_at` como en el detalle. |
+| GET | `/videos/{video_id}` | Opcional | Incluye `is_owner`, `can_edit`, `can_delete`, `is_favorite`, `reactions`, `seen` y `seen_at` (B-070; `null` sin sesión). |
+| POST | `/videos/{video_id}/views` | Opcional | Ha empezado la reproducción (B-070). `{origin, device?}`: `origin` de `carousel`, `direct`, `search`, `external`, `link`, `other`; `device` hasta 50 caracteres. Necesita «ver» (403). 204; sin sesión no guarda nada. Marca el clip visto, suma una visualización y guarda el último origen y dispositivo. |
+| PUT · DELETE | `/videos/{video_id}/seen` | Auth | Marca o desmarca a mano. Marcar necesita «ver» y no suma visualización; desmarcar conserva las fechas y el contador. 204. |
+| POST | `/videos/seen` | Auth | Marca varios: `{video_ids: [...]}` (hasta 1000) o `{all: true}` (todos los que puede ver ahora). Responde `{marked, skipped}`; `skipped` cuenta los que no existen o no puede ver. 422 si llegan los dos o ninguno. |
 | PATCH | `/videos/{video_id}` | Auth | Propietario, admin o super_admin. |
 | DELETE | `/videos/{video_id}` | Auth | Propietario o super_admin. 204. |
 | GET | `/videos/{video_id}/download` | Opcional | Original como `application/octet-stream`. |
@@ -135,6 +139,7 @@ no da. Así no se sabe si el clip existe.
 | GET | `/links/{code}/clip` | Opcional | El MP4 solo, como `/clip/{id}`, para Discord o un reproductor. Necesita «incrustar». No suma uso. |
 | POST · DELETE | `/links/{code}/favorite` | Auth | Necesita «interactuar». 204. Sin sesión, 401 antes de mirar el enlace. El favorito sale en «Mis favoritos» solo mientras la ACL deje ver el clip. |
 | POST · DELETE | `/links/{code}/reactions` | Auth | Como `/interactions/videos/{id}/reactions`; necesita «interactuar». 409 al pasar el máximo de reacciones. |
+| POST | `/links/{code}/views` | Opcional | Como `/videos/{id}/views`, con `{device?}` y origen `link`. Necesita «ver». 204; sin sesión no guarda nada. No suma uso al enlace. |
 
 ## Categorías (`/category`)
 
@@ -164,7 +169,7 @@ no da. Así no se sabe si el clip existe.
 | --- | --- | --- | --- |
 | POST | `/interactions/videos/{video_id}/favorite` | Auth | 204. |
 | DELETE | `/interactions/videos/{video_id}/favorite` | Auth | 204. |
-| GET | `/interactions/me/video-favorites` | Auth | Paginado. |
+| GET | `/interactions/me/video-favorites` | Auth | Paginado. Cada clip lleva `seen` y `seen_at`. |
 | GET | `/interactions/videos/{video_id}/reactions` | Opcional | Conteos por tipo. |
 | POST | `/interactions/videos/{video_id}/reactions` | Auth | 409 al superar el máximo de reacciones (configuración «Interacciones», por defecto 2); el `detail` dice el límite. |
 | DELETE | `/interactions/videos/{video_id}/reactions` | Auth | 204. |

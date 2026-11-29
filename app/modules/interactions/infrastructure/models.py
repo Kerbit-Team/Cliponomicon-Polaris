@@ -2,8 +2,10 @@ from datetime import datetime
 from uuid import uuid4
 
 from sqlalchemy import (
+    Boolean,
     DateTime,
     ForeignKey,
+    Integer,
     String,
     UniqueConstraint,
     func,
@@ -11,6 +13,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.shared.infrastructure.db.base import Base
+from app.shared.infrastructure.db.types import PreciseDateTime
 
 
 class VideoFavoriteModel(Base):
@@ -83,3 +86,25 @@ class VideoReactionModel(Base):
         server_default=func.current_timestamp(),
         server_onupdate=func.current_timestamp(),
     )
+
+
+class VideoViewModel(Base):
+    """Seen and not seen (B-070): one row per user and clip; deleting either deletes it."""
+
+    __tablename__ = "video_views"
+    __table_args__ = (UniqueConstraint("video_id", "user_id", name="uq_video_views_video_user"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    video_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("videos.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    seen: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    seen_at: Mapped[datetime | None] = mapped_column(PreciseDateTime, nullable=True)
+    first_seen_at: Mapped[datetime | None] = mapped_column(PreciseDateTime, nullable=True)
+    last_seen_at: Mapped[datetime | None] = mapped_column(PreciseDateTime, nullable=True)
+    view_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_origin: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    last_device: Mapped[str | None] = mapped_column(String(50), nullable=True)

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from datetime import datetime
 from uuid import UUID
 
-from app.modules.access.public import ViewFilter
+from app.modules.access.public import ClipFacts, ViewFilter
 from app.modules.interactions.domain.interaction import VideoReaction
+from app.modules.interactions.domain.views import VideoView, ViewOrigin
 from app.modules.videos.domain.ports import VideoListResult
 
 
@@ -60,4 +62,40 @@ class InteractionRepository(ABC):
 
     @abstractmethod
     def get_reaction_counts(self, video_id: UUID) -> dict[str, int]:
+        pass
+
+
+class ViewRepository(ABC):
+    """Seen and not seen (B-070). Writes are upserts, so two requests at once both count. It never commits."""
+
+    @abstractmethod
+    def record_view(self, video_id: UUID, user_id: UUID, at: datetime, origin: ViewOrigin, device: str | None) -> None:
+        """Add one view: create the row, or count one more and mark it seen again."""
+
+    @abstractmethod
+    def mark_seen(self, video_ids: list[UUID], user_id: UUID, at: datetime) -> None:
+        """Mark by hand: no view is counted, ``seen_at`` is kept if it was already seen."""
+
+    @abstractmethod
+    def unmark(self, video_id: UUID, user_id: UUID) -> None:
+        """``seen`` goes false; the row, its dates and its count stay."""
+
+    @abstractmethod
+    def get(self, video_id: UUID, user_id: UUID) -> VideoView | None:
+        pass
+
+    @abstractmethod
+    def seen_at_by_video(self, user_id: UUID, video_ids: list[UUID]) -> dict[UUID, datetime | None]:
+        """The clips of ``video_ids`` the user has as seen, with their ``seen_at``."""
+
+    @abstractmethod
+    def visible_clip_ids(self, access: ViewFilter, video_ids: list[UUID] | None) -> list[UUID]:
+        """The clips ``access`` lets through: all of them, or those of ``video_ids``."""
+
+
+class ClipLookup(ABC):
+    """The ACL facts of a clip, from ``videos`` (wired in ``wiring.py``), so views need no import of it."""
+
+    @abstractmethod
+    def facts(self, video_id: UUID) -> ClipFacts | None:
         pass
