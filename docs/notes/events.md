@@ -53,6 +53,7 @@ La columna «Consumidores previstos» indica a qué módulos acaba llegando el e
 | `videos.clip.created` | `videos` | `media` (flujo `media.clip.processing`), `clippers` | `clip_id`, `owner_id`, `title`, `original_filename`, `created_at` (sin `is_registered_only` desde la ACL, B-068) |
 | `videos.clip.updated` | `videos` (se editan el título, la descripción, las categorías o los tags; B-073) | orquestador (flujo `clippers.profile.refresh`) | `clip_id`, `owner_id` |
 | `videos.clip.deleted` | `videos` | orquestador (flujo `videos.clip.deletion`: `media` borra los ficheros, `access` las reglas y `clippers` recuenta al dueño) | `clip_id`, `owner_id`, `title` |
+| `discovery.carousel.selected` | `discovery` (la tarea diaria eligió el carrusel; un recálculo a mitad de día no lo emite; B-078) | registro; Discord en la fase C del plan | `day` (fecha local), `clip_ids` |
 | `access.rules.changed` | `access` (se crea o se borra una regla, en la misma transacción; B-073) | orquestador: regla de un clip → `clippers.profile.refresh` del dueño; de la instancia, una categoría o un tag → `clippers.profiles.rebuild` | `scope_type`, `scope_id`, `clip_owner_id` (solo en una regla de clip) |
 | `media.processing.requested` | `media` («Reprocesar» de un clip `failed`) | `media` (flujo `media.clip.processing` de nuevo) | `clip_id` |
 | `media.processing.started` | `media` | registro operativo | por definir |
@@ -92,12 +93,13 @@ y cada una es un paso de un flujo.
 | --- | --- | --- | --- |
 | `jobs.orchestration.flows.purge` | `orchestration` | orquestador (tarea programada de purga) | sin campos |
 | `jobs.accounts.sessions.purge` | `accounts` | orquestador (tarea programada `accounts.sessions.purge`, 1.9c) | sin campos |
-| `jobs.access.links.purge` | `access` | orquestador (tarea programada `access.links.purge`, cada día a las 04:15 UTC; B-069) | sin campos |
+| `jobs.access.links.purge` | `access` | orquestador (tarea programada `access.links.purge`, cada día a las 04:15 en la zona de las tareas; B-069) | sin campos |
 | `jobs.media.files.delete` | `media` | orquestador (flujo `videos.clip.deletion`) | `clip_id` |
 | `jobs.access.clip_rules.delete` | `access` | orquestador (flujo `videos.clip.deletion`, segundo paso; B-068). Borra las reglas y los enlaces temporales del clip (B-069) | `clip_id` |
 | `jobs.media.clip.process` | `media` | orquestador (flujo `media.clip.processing`, 1.8a) | `clip_id`, `attempt`, `last_attempt` |
 | `jobs.media.discord.notify` | `media` | orquestador (flujo `media.clip.processing`, segundo paso) | `clip_id` |
 | `jobs.clippers.profile.refresh` | `clippers` | orquestador: último paso de `media.clip.processing` (con `clip_id`) y de `videos.clip.deletion` (con `user_id`), y flujo `clippers.profile.refresh` | `user_id` o `clip_id` (de él sale el dueño) |
+| `jobs.discovery.carousel.select` | `discovery` | orquestador (tarea programada `discovery.carousel.daily`, cada día a las 00:00 en la zona de las tareas; B-078) | sin campos |
 | `jobs.clippers.profiles.rebuild` | `clippers` | orquestador: flujo `clippers.profiles.rebuild` (uno a la vez) y su tarea programada, cada noche a las 03:45 | sin campos |
 | `jobs.media.thumbnail.extract` | `media` | orquestador (flujo `media.thumbnail.change`, su único paso si se pidió un instante; B-074) | `clip_id`, `request_id`, `at_seconds`, `last_attempt` |
 | `jobs.media.thumbnail.normalize` | `media` | orquestador (flujo `media.thumbnail.change`, su único paso si se subió una imagen) | `clip_id`, `request_id`, `upload`, `last_attempt` |

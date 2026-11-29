@@ -2011,3 +2011,26 @@ class FakeCategoryNames:
 
     def names(self, category_ids):
         return {category_id: self.by_id[category_id] for category_id in category_ids if category_id in self.by_id}
+
+
+class FakeCarouselStore:
+    """In-memory ``CarouselStore`` (discovery, B-078); ``down`` makes it fail like a missing Redis."""
+
+    def __init__(self) -> None:
+        self.days: dict = {}
+        self.down = False
+
+    def _check(self) -> None:
+        from app.modules.discovery.domain.ports import CarouselStoreUnavailable
+
+        if self.down:
+            raise CarouselStoreUnavailable("redis is down")
+
+    def get(self, day):
+        self._check()
+        return list(self.days[day]) if day in self.days else None
+
+    def keep(self, day, clip_ids):
+        self._check()
+        self.days.setdefault(day, list(clip_ids))
+        return list(self.days[day])

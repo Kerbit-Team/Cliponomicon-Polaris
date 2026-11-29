@@ -1,9 +1,15 @@
 # videos — notas
 
 El clip: metadata, propietario, subida y borrado. Conserva las tablas de asignación
-clip↔categoría y clip↔tag. Emite `videos.clip.created` y `videos.clip.deleted`
-([events.md](../../../docs/notes/events.md)). Los ficheros y el procesado son de
+clip↔categoría y clip↔tag. Emite `videos.clip.created`, `videos.clip.updated` (al editar, B-073) y
+`videos.clip.deleted` ([events.md](../../../docs/notes/events.md)). Los ficheros y el procesado son de
 [media](../media/AGENTS.md).
+
+- **`GET /carousel` vive aquí** (B-078): pinta los clips como en `/videos`, pero los elige
+  [discovery](../discovery/AGENTS.md), montado en `wiring.py` (`get_daily_carousel`). Cada clip pasa además por
+  `GetVideo`, así que una regla que oculta un clip a ese usuario lo quita también del carrusel.
+- `ready_clips` y `existing_ids` del repositorio dan los clips `ready` con sus categorías y qué ids siguen existiendo,
+  sin cargar el clip entero, para `clippers` y `discovery`.
 
 ## Visibilidad y permisos
 

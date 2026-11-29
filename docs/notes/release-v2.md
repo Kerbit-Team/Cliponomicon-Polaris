@@ -160,7 +160,7 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
 
 - **Backoffice:** pantalla «Enlaces temporales» (admins), con todos los enlaces, su estado y sus usos, y «Revocar».
   Tarea programada nueva «Purga de enlaces temporales caducados o revocados» (`access.links.purge`, cada día a las
-  04:15 UTC): borra los que caducaron o se revocaron hace más de los días de Configuración › Acceso (30 por defecto).
+  04:15 en la zona de Configuración › Orquestación): borra los que caducaron o se revocaron hace más de los días de Configuración › Acceso (30 por defecto).
 
 ## Vistos, comentarios y miniatura, fase A (B-070, 2026-11-29)
 
@@ -213,3 +213,14 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
   Hay que reiniciar el worker para que tenga los trabajos nuevos.
 - **Backoffice:** tarea programada nueva, «Reconstrucción de los perfiles de clipeador», cada noche a las 03:45.
 - **Changelog:** perfiles de clipeador con número de clips, categoría estrella y clip estrella.
+
+## Clipeadores, carrusel y Discord, fase B (B-078, 2026-11-29)
+
+- **Frontend:** `GET /carousel`, sin sesión ([api.md](api.md) › Carrusel): `{date, items}`, hasta 5 clips como en
+  `/videos`, en su orden. Cambia cada día a las 00:00 (Europe/Madrid por defecto).
+- **Backoffice y devops:** la zona horaria por defecto de las tareas programadas (Configuración › Orquestación) pasa
+  de UTC a Europe/Madrid. Una instancia que ya guardó esa sección conserva su valor; si no, todas las tareas pasan a
+  leerse en hora de Madrid, también la purga de flujos (03:30), la de sesiones (03:45), la de enlaces (04:15) y la
+  reconstrucción de clipeadores (03:45). Tarea programada nueva «Selección del carrusel del día», a las 00:00. Sin
+  migración. Hay que reiniciar el worker para que tenga el trabajo nuevo.
+- **Changelog:** carrusel diario con hasta 5 clips públicos al azar.

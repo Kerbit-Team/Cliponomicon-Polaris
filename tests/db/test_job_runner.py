@@ -193,6 +193,7 @@ def test_the_instance_routes_each_order_to_its_module():
         "accounts.sessions.purge",
         "clippers.profile.refresh",
         "clippers.profiles.rebuild",
+        "discovery.carousel.select",
         "media.files.delete",
         "media.clip.process",
         "media.discord.notify",

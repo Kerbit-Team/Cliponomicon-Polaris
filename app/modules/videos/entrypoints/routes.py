@@ -62,8 +62,10 @@ from app.modules.videos.domain.ports import (
     VIDEO_LIST_SORT_DIRECTIONS,
     VIDEO_LIST_SORT_FIELDS,
 )
+from app.modules.discovery.public import DailyCarousel
 from app.modules.videos.entrypoints.schemas import (
     AccessRuleRequest,
+    CarouselResponse,
     AccessRuleResponse,
     LinkedVideoResponse,
     VideoDetailResponse,
@@ -72,6 +74,7 @@ from app.modules.videos.entrypoints.schemas import (
 )
 from app.modules.videos.wiring import (
     get_clip_access_rules,
+    get_daily_carousel,
     get_delete_video,
     get_grant_of_link,
     get_link_opener,
@@ -607,6 +610,39 @@ def list_videos(
         favorites_by_video_id=favorites_by_video_id,
         reaction_counts_by_video_id=reaction_counts_by_video_id,
         seen_at_by_video=_seen_states(views, current_user, [video.id for video in result.items]),
+    )
+
+
+@router.get("/carousel", response_model=CarouselResponse)
+def get_carousel(
+    current_user: Actor | None = Depends(get_optional_current_actor),
+    carousel: DailyCarousel = Depends(get_daily_carousel),
+    get_video_use_case: GetVideo = Depends(get_get_video),
+    react_to_video: ReactToVideo = Depends(get_react_to_video),
+    interaction_repository: InteractionRepository = Depends(get_interaction_repository),
+    views: ViewRepository = Depends(get_view_repository),
+) -> CarouselResponse:
+    """Today's carousel (B-078, decision 37), without a session; each clip as in ``/videos``."""
+    today = carousel.read()
+    videos = []
+    for video_id in today.clip_ids:
+        try:
+            videos.append(get_video_use_case.execute(video_id, current_user))
+        except (VideoNotFoundError, VideoPermissionError):
+            continue  # public a moment ago; a rule naming this user, or a deletion since
+    seen = _seen_states(views, current_user, [video.id for video in videos])
+    return CarouselResponse(
+        date=today.day,
+        items=[
+            VideoDetailResponse.from_domain(
+                video,
+                current_user=current_user,
+                is_favorite=current_user is not None and interaction_repository.is_favorite(video.id, current_user.id),
+                reaction_counts=react_to_video.get_counts(video.id, current_user),
+                seen_at_by_video=seen,
+            )
+            for video in videos
+        ],
     )
 
 

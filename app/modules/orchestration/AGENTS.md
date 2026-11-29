@@ -50,7 +50,7 @@ Flujos de varios pasos, sus reintentos y muertos, y las tareas programadas. Due�
 - Tabla `schedules` (una fila por tarea): el cron vigente, la opción de hora perdida, la próxima y la última ejecución y el
   flujo que lanzó (su resultado es el estado de ese flujo). La fila se crea la primera vez que el orquestador la ve.
 - Cron con `cronsim` (sin dependencias), leído en la zona horaria del ajuste «Zona horaria de las tareas programadas»
-  (Orquestación, UTC por defecto). Las fechas se guardan en UTC. Una hora que no existe ese día por el cambio de hora se
+  (Orquestación, Europe/Madrid por defecto desde B-078; antes, UTC). Las fechas se guardan en UTC. Una hora que no existe ese día por el cambio de hora se
   ejecuta en el salto.
 - Al tomar el relevo (`sync`): las tareas nuevas se guardan; una hora vencida hace más de un minuto se lanza una vez
   (`run_on_start`), aunque se perdieran varias, o se salta a la siguiente (`skip`). Después, cada vuelta del orquestador

@@ -82,6 +82,19 @@ allowed_importers =
     app.modules.*.wiring
     app.bootstrap
 
+[importlinter:contract:boundary-discovery]
+name = discovery: desde fuera solo se usa su public.py
+type = protected
+protected_modules =
+    app.modules.discovery.domain
+    app.modules.discovery.application
+    app.modules.discovery.infrastructure
+    app.modules.discovery.wiring
+allowed_importers =
+    app.modules.discovery
+    app.modules.*.wiring
+    app.bootstrap
+
 [importlinter:contract:boundary-interactions]
 name = interactions: desde fuera solo se usa su public.py
 type = protected
@@ -227,6 +240,7 @@ containers =
     app.modules.accounts
     app.modules.catalog
     app.modules.clippers
+    app.modules.discovery
     app.modules.interactions
     app.modules.media
     app.modules.orchestration
