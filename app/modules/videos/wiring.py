@@ -5,6 +5,9 @@ from dataclasses import dataclass
 from fastapi import Depends
 from sqlalchemy.orm import Session
 
+from app.modules.access.public import CheckAccess, ManageRules, RulesConsole
+from app.modules.access.wiring import build_rules_console, get_check_access, get_manage_rules, open_check_access
+from app.modules.videos.application.clip_access_rules import ClipAccessRules
 from app.modules.videos.application.delete_video import DeleteVideo
 from app.modules.videos.application.get_video import GetVideo
 from app.modules.videos.application.list_videos import ListVideos
@@ -30,14 +33,16 @@ def get_video_repository(db: Session = Depends(get_db)) -> VideoRepository:
 
 def get_list_videos(
     video_repository: VideoRepository = Depends(get_video_repository),
+    check_access: CheckAccess = Depends(get_check_access),
 ) -> ListVideos:
-    return ListVideos(video_repository)
+    return ListVideos(video_repository, check_access)
 
 
 def get_get_video(
     video_repository: VideoRepository = Depends(get_video_repository),
+    check_access: CheckAccess = Depends(get_check_access),
 ) -> GetVideo:
-    return GetVideo(video_repository)
+    return GetVideo(video_repository, check_access)
 
 
 def get_update_video(
@@ -51,8 +56,17 @@ def get_upload_video(
     video_repository: VideoRepository = Depends(get_video_repository),
     video_storage: VideoStorage = Depends(get_video_storage),
     unit_of_work: UnitOfWork = Depends(get_unit_of_work),
+    manage_rules: ManageRules = Depends(get_manage_rules),
 ) -> UploadVideo:
-    return UploadVideo(video_repository, video_storage, unit_of_work)
+    # The same request session for both: the clip and its rules are saved in one commit.
+    return UploadVideo(video_repository, video_storage, unit_of_work, manage_rules)
+
+
+def get_clip_access_rules(
+    video_repository: VideoRepository = Depends(get_video_repository),
+    manage_rules: ManageRules = Depends(get_manage_rules),
+) -> ClipAccessRules:
+    return ClipAccessRules(video_repository, manage_rules)
 
 
 def get_delete_video(
@@ -71,6 +85,7 @@ class VideosServices:
     get_video: GetVideo
     delete_video: DeleteVideo
     retry_processing: RetryVideoProcessing
+    rules: RulesConsole  # the clip's access rules in the detail (B-068)
 
 
 @contextmanager
@@ -86,9 +101,11 @@ def open_videos_services(session_factory: Callable[[], Session] | None = None) -
         unit_of_work = SqlAlchemyUnitOfWork(session)
         audit_log = SqlAlchemyAuditLog(session)
         video_storage = get_video_storage()
+        check_access = open_check_access(session)
         yield VideosServices(
-            list_videos=ListVideos(video_repository),
-            get_video=GetVideo(video_repository),
+            rules=build_rules_console(session),
+            list_videos=ListVideos(video_repository, check_access),
+            get_video=GetVideo(video_repository, check_access),
             delete_video=DeleteVideo(video_repository, unit_of_work, audit_log),
             retry_processing=RetryVideoProcessing(
                 get_media_processing_repository(session),

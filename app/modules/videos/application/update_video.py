@@ -14,7 +14,6 @@ class UpdateVideoCommand:
     video_id: UUID
     title: str | None = None
     description: str | None = None
-    is_registered_only: bool | None = None
     edited: bool | None = None
     category_ids: list[UUID] | None = None
     tag_ids: list[UUID] | None = None
@@ -44,7 +43,6 @@ class UpdateVideo:
             command.video_id,
             title=command.title,
             description=command.description,
-            is_registered_only=command.is_registered_only,
             edited=command.edited,
             category_ids=command.category_ids,
             tag_ids=command.tag_ids,

@@ -8,6 +8,8 @@ from uuid import uuid4
 
 from app.modules.steam.domain.steam_game import SteamGame, SteamGameCreate
 from app.modules.accounts.domain.user import User, UserCreate, UserRole
+from app.modules.access.public import ViewFilter
+from app.modules.videos.application.access import clip_facts
 from app.modules.videos.domain.ports import VideoListFilters, VideoListResult
 from app.modules.videos.domain.video import Video, VideoCreate, VideoOwner
 from app.modules.media.domain.media import (
@@ -188,6 +190,11 @@ class FakeSteamGameRepository:
         return game
 
 
+def _admitted(videos, access: ViewFilter | None) -> list[Video]:
+    """The fake's version of the ACL's SQL filter: the same answer, from the domain."""
+    return [video for video in videos if access is None or access.admits(clip_facts(video))]
+
+
 class FakeVideoRepository:
     def __init__(self, videos: list[Video] | None = None) -> None:
         self.videos: dict[UUID, Video] = {}
@@ -221,16 +228,11 @@ class FakeVideoRepository:
     def list_visible(
         self,
         *,
-        current_user_id: UUID | None,
         filters: VideoListFilters,
         limit: int,
         offset: int,
     ) -> VideoListResult:
-        videos = [
-            video
-            for video in self.videos.values()
-            if current_user_id is not None or not video.is_registered_only
-        ]
+        videos = _admitted(self.videos.values(), filters.access)
         if filters.title:
             videos = [
                 video
@@ -255,8 +257,6 @@ class FakeVideoRepository:
             videos = [video for video in videos if video.edited is filters.edited]
         if filters.processing_status is not None:
             videos = [video for video in videos if video.processing_status.value == filters.processing_status]
-        if filters.registered_only is not None:
-            videos = [video for video in videos if video.is_registered_only is filters.registered_only]
         if filters.category_ids:
             category_ids = set(filters.category_ids)
             videos = [
@@ -286,7 +286,6 @@ class FakeVideoRepository:
                 title=video.title,
                 description=video.description,
                 original_filename=video.original_filename,
-                is_registered_only=video.is_registered_only,
                 edited=video.edited,
                 source_created_at=video.source_created_at,
                 tags=self._tags_for_ids(video.tag_ids),
@@ -304,7 +303,6 @@ class FakeVideoRepository:
         *,
         title: str | None = None,
         description: str | None = None,
-        is_registered_only: bool | None = None,
         edited: bool | None = None,
         category_ids: list[UUID] | None = None,
         tag_ids: list[UUID] | None = None,
@@ -318,7 +316,6 @@ class FakeVideoRepository:
         changes = {
             "title": title,
             "description": description,
-            "is_registered_only": is_registered_only,
             "edited": edited,
             "category_ids": category_ids,
             "tag_ids": tag_ids,
@@ -332,11 +329,6 @@ class FakeVideoRepository:
             video,
             title=title if title is not None else video.title,
             description=description if description is not None else video.description,
-            is_registered_only=(
-                is_registered_only
-                if is_registered_only is not None
-                else video.is_registered_only
-            ),
             edited=edited if edited is not None else video.edited,
             tags=self._tags_for_ids(tag_ids) if tag_ids is not None else video.tags,
             source_created_at=(
@@ -585,14 +577,18 @@ class FakeInteractionRepository:
         self,
         *,
         user_id: UUID,
+        access: ViewFilter | None,
         limit: int,
         offset: int,
     ) -> VideoListResult:
-        videos = [
-            self.videos[video_id]
-            for video_id, favorite_user_id in self.favorites
-            if favorite_user_id == user_id and video_id in self.videos
-        ]
+        videos = _admitted(
+            [
+                self.videos[video_id]
+                for video_id, favorite_user_id in self.favorites
+                if favorite_user_id == user_id and video_id in self.videos
+            ],
+            access,
+        )
         videos = sorted(videos, key=lambda video: video.created_at, reverse=True)
 
         return VideoListResult(items=videos[offset : offset + limit], total=len(videos))
@@ -1530,3 +1526,185 @@ def stub_session(user_id, *, remember: bool = False):
         created_at=now, last_used_at=now, expires_at=now + timedelta(hours=12),
         absolute_expires_at=now + timedelta(days=90),
     )
+
+
+class FakeAccessRuleRepository:
+    """In-memory ``AccessRuleRepository`` (access, B-068)."""
+
+    def __init__(self, rules=()) -> None:
+        from uuid import uuid4
+
+        self._uuid4 = uuid4
+        self.rules: dict = {}
+        for rule in rules:
+            self.add(rule)
+
+    def add(self, rule):
+        from dataclasses import replace
+
+        stored = replace(rule, id=rule.id or self._uuid4())
+        self.rules[stored.id] = stored
+        return stored
+
+    def find(self, subject, action, scope):
+        return next(
+            (r for r in self.rules.values() if (r.subject, r.action, r.scope) == (subject, action, scope)), None
+        )
+
+    def get(self, rule_id):
+        return self.rules.get(rule_id)
+
+    def remove(self, rule_id) -> None:
+        self.rules.pop(rule_id, None)
+
+    def of_scope(self, scope):
+        return [r for r in self.rules.values() if r.scope == scope]
+
+    def all(self):
+        return list(self.rules.values())
+
+    def touching(self, clip, subjects):
+        from app.modules.access.public import INSTANCE, Scope
+
+        scopes = {INSTANCE, Scope.clip(clip.id)}
+        scopes |= {Scope.category(c) for c in clip.category_ids} | {Scope.tag(t) for t in clip.tag_ids}
+        return [r for r in self.rules.values() if r.subject in subjects and r.scope in scopes]
+
+    def for_listing(self, subjects):
+        from app.modules.access.public import Action
+
+        return [r for r in self.rules.values() if r.subject in subjects and r.action == Action.VIEW]
+
+    def remove_of_clip(self, clip_id) -> int:
+        from app.modules.access.public import Scope
+
+        doomed = [r.id for r in self.rules.values() if r.scope == Scope.clip(clip_id)]
+        for rule_id in doomed:
+            del self.rules[rule_id]
+        return len(doomed)
+
+
+def open_access(*rules):
+    """A ``CheckAccess`` over these rules, for tests that build the use cases by hand."""
+    from app.modules.access.public import CheckAccess
+
+    return CheckAccess(FakeAccessRuleRepository(rules))
+
+
+class FakeUserDirectory:
+    """``UserDirectory`` for tests: ``known=None`` knows every user."""
+
+    def __init__(self, known=None) -> None:
+        self.known = None if known is None else set(known)
+
+    def exists(self, user_id) -> bool:
+        return self.known is None or user_id in self.known
+
+
+def rules_manager(repository=None, unit_of_work=None, audit=None, users=None):
+    """A ``ManageRules`` over fakes; pass the upload's unit of work to share its commit."""
+    from app.modules.access.public import ManageRules
+
+    return ManageRules(
+        repository if repository is not None else FakeAccessRuleRepository(),
+        unit_of_work if unit_of_work is not None else FakeUnitOfWork(),
+        audit if audit is not None else FakeAuditLog(),
+        utc_now,
+        users if users is not None else FakeUserDirectory(),
+    )
+
+
+class FakeRuleTargets:
+    """``RuleTargets`` over plain dicts and a ``FakeVideoRepository`` (access, B-068 phase C)."""
+
+    def __init__(self, videos=None, users=None, categories=None, tags=None) -> None:
+        self.videos = videos if videos is not None else FakeVideoRepository()
+        self.users = dict(users or {})  # id -> username
+        self.categories = dict(categories or {})  # id -> name
+        self.tags = dict(tags or {})
+
+    def user_id(self, username):
+        return next((uid for uid, name in self.users.items() if name == username), None)
+
+    def username(self, user_id):
+        return self.users.get(user_id)
+
+    def scope_id(self, scope_type, name):
+        from app.modules.access.public import ScopeType
+
+        names = self.categories if scope_type == ScopeType.CATEGORY else self.tags
+        return next((key for key, value in names.items() if value.lower() == name.strip().lower()), None)
+
+    def scope_name(self, scope):
+        from app.modules.access.public import ScopeType
+
+        if scope.type == ScopeType.CLIP:
+            video = self.videos.get_by_id(scope.id)
+            return video.title if video is not None else None
+        return (self.categories if scope.type == ScopeType.CATEGORY else self.tags).get(scope.id)
+
+    def clip(self, clip_id):
+        video = self.videos.get_by_id(clip_id)
+        return clip_facts(video) if video is not None else None
+
+
+def rules_console(repository=None, targets=None, audit=None):
+    """A ``RulesConsole`` over fakes, sharing ``repository`` with whatever else reads the rules."""
+    from app.modules.access.public import RulesConsole
+
+    repository = repository if repository is not None else FakeAccessRuleRepository()
+    return RulesConsole(repository, rules_manager(repository, audit=audit), targets or FakeRuleTargets())
+
+
+class FakeDecisionCache:
+    """``AccessDecisionCache`` in memory, with the same generations as the Redis one; ``broken`` makes it fail."""
+
+    def __init__(self) -> None:
+        self.gen, self.answers, self.broken, self.flushes = 0, {}, False, 0
+
+    def _check(self) -> None:
+        if self.broken:
+            from app.modules.access.domain.ports import DecisionCacheUnavailable
+
+            raise DecisionCacheUnavailable("redis is down")
+
+    def generation(self):
+        self._check()
+        return str(self.gen)
+
+    def view_filter(self, generation, actor_key):
+        self._check()
+        return self.answers.get(("filter", generation, actor_key))
+
+    def store_view_filter(self, generation, actor_key, access):
+        self._check()
+        self.answers[("filter", generation, actor_key)] = access
+
+    def decision(self, generation, key):
+        self._check()
+        return self.answers.get(("can", generation, key))
+
+    def store_decision(self, generation, key, allowed):
+        self._check()
+        self.answers[("can", generation, key)] = allowed
+
+    def forget_all(self):
+        self._check()
+        self.gen += 1
+        self.flushes += 1
+
+
+class CountingAccessRuleRepository(FakeAccessRuleRepository):
+    """Counts the reads a decision needs, to tell a cached answer from a computed one."""
+
+    def __init__(self, rules=()) -> None:
+        super().__init__(rules)
+        self.reads = 0
+
+    def touching(self, clip, subjects):
+        self.reads += 1
+        return super().touching(clip, subjects)
+
+    def for_listing(self, subjects):
+        self.reads += 1
+        return super().for_listing(subjects)

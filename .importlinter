@@ -17,6 +17,20 @@ source_modules =
     app.shared
 forbidden_modules =
     app.modules
+[importlinter:contract:boundary-access]
+name = access: desde fuera solo se usa su public.py
+type = protected
+protected_modules =
+    app.modules.access.domain
+    app.modules.access.application
+    app.modules.access.entrypoints
+    app.modules.access.infrastructure
+    app.modules.access.wiring
+allowed_importers =
+    app.modules.access
+    app.modules.*.wiring
+    app.bootstrap
+
 [importlinter:contract:boundary-accounts]
 name = accounts: desde fuera solo se usa su public.py
 type = protected
@@ -136,16 +150,16 @@ ignore_imports =
     # B-086 0.4: dependencias que ya existían dentro de videos y salen a la luz al separar catalog e interactions.
     app.modules.interactions.application.favorite_video -> app.modules.videos.application.errors
     app.modules.interactions.application.favorite_video -> app.modules.videos.domain.ports
-    app.modules.interactions.application.favorite_video -> app.modules.videos.domain.video
     app.modules.interactions.application.react_to_video -> app.modules.videos.application.errors
     app.modules.interactions.application.react_to_video -> app.modules.videos.domain.ports
-    app.modules.interactions.application.react_to_video -> app.modules.videos.domain.video
     app.modules.interactions.domain.ports -> app.modules.videos.domain.ports
     app.modules.interactions.entrypoints.interactions_routes -> app.modules.videos.application.errors
     app.modules.interactions.entrypoints.interactions_routes -> app.modules.videos.entrypoints.schemas
     app.modules.interactions.infrastructure.repository -> app.modules.videos.domain.ports
     app.modules.interactions.infrastructure.repository -> app.modules.videos.infrastructure.mappers
     app.modules.interactions.infrastructure.repository -> app.modules.videos.infrastructure.models
+    # B-099: «Mis favoritos» aplica el filtro de la ACL de los listados (acordado 2026-11-28, plan de la ACL).
+    app.modules.interactions.infrastructure.repository -> app.modules.videos.infrastructure.access_filter
     # B-086 0.5: dependencias que ya existían y salen a la luz al crear media.
     app.modules.media.application.process_video -> app.modules.videos.domain.video
     app.modules.media.domain.ports -> app.modules.videos.domain.video
@@ -193,6 +207,7 @@ allowed_importers =
 name = capas de cada módulo
 type = layers
 containers =
+    app.modules.access
     app.modules.accounts
     app.modules.catalog
     app.modules.interactions

@@ -19,8 +19,11 @@ from tests.fakes import (
     FakeInteractionRepository,
     FakeMediaProcessingRepository,
     FakeVideoRepository,
+    open_access,
+    rules_manager,
 )
 from tests.fakes import FakeUnitOfWork
+from app.modules.access.public import ANONYMOUS, AccessRule, Action, Effect, Scope
 
 
 @pytest.mark.unit
@@ -46,10 +49,9 @@ def test_list_videos_applies_visibility_filters_and_created_at_desc_order(
             created_at=datetime(2026, 1, 2, tzinfo=timezone.utc),
         )
     )
-    video_repository.add(
-        video_factory(owner_id=owner.id, title="Alpha private", is_registered_only=True)
-    )
-    list_videos = ListVideos(video_repository)
+    private = video_repository.add(video_factory(owner_id=owner.id, title="Alpha private"))
+    check_access = open_access(AccessRule(ANONYMOUS, Effect.BLOCK, Action.VIEW, Scope.clip(private.id)))
+    list_videos = ListVideos(video_repository, check_access)
 
     result = list_videos.execute(
         ListVideosQuery(title="alpha", limit=10, offset=0),
@@ -86,7 +88,7 @@ def test_list_videos_orders_by_source_created_at_in_requested_direction(
             source_created_at=None,
         )
     )
-    list_videos = ListVideos(video_repository)
+    list_videos = ListVideos(video_repository, open_access())
 
     descending_result = list_videos.execute(
         ListVideosQuery(
@@ -168,7 +170,7 @@ def test_favorite_video_adds_and_removes_favorite(
 ) -> None:
     user = user_factory()
     video = video_repository.add(video_factory())
-    favorite_video = FavoriteVideo(video_repository, FakeInteractionRepository(video_repository), FakeUnitOfWork())
+    favorite_video = FavoriteVideo(video_repository, FakeInteractionRepository(video_repository), FakeUnitOfWork(), open_access())
 
     favorite_video.add(video.id, user)
     assert FakeInteractionRepository(video_repository).is_favorite(video.id, user.id) is True
@@ -188,7 +190,7 @@ def test_react_to_video_sets_changes_counts_and_removes_reaction(
     user = user_factory()
     other_user = user_factory()
     video = video_repository.add(video_factory())
-    react_to_video = ReactToVideo(video_repository, FakeInteractionRepository(video_repository), FakeUnitOfWork(), lambda: 2)
+    react_to_video = ReactToVideo(video_repository, FakeInteractionRepository(video_repository), FakeUnitOfWork(), lambda: 2, open_access())
 
     react_to_video.set(video.id, "like", user)
     react_to_video.set(video.id, "like", other_user)
@@ -208,7 +210,7 @@ def test_react_to_video_allows_two_user_reactions_but_blocks_third(
 ) -> None:
     user = user_factory()
     video = video_repository.add(video_factory())
-    react_to_video = ReactToVideo(video_repository, FakeInteractionRepository(video_repository), FakeUnitOfWork(), lambda: 2)
+    react_to_video = ReactToVideo(video_repository, FakeInteractionRepository(video_repository), FakeUnitOfWork(), lambda: 2, open_access())
 
     react_to_video.set(video.id, "🔥", user)
     react_to_video.set(video.id, "😂", user)
@@ -225,7 +227,7 @@ def test_upload_video_saves_file_and_creates_video(user_factory, video_storage) 
     user = user_factory()
     video_repository = FakeVideoRepository()
     unit_of_work = FakeUnitOfWork()
-    upload_video = UploadVideo(video_repository, video_storage, unit_of_work)
+    upload_video = UploadVideo(video_repository, video_storage, unit_of_work, rules_manager(unit_of_work=unit_of_work))
     source_created_at = datetime(2026, 7, 7, 18, 22, 10, tzinfo=timezone.utc)
 
     video = upload_video.execute(
@@ -239,7 +241,8 @@ def test_upload_video_saves_file_and_creates_video(user_factory, video_storage) 
             edited=True,
             source_created_at=source_created_at,
             tag_ids=[uuid4()],
-        )
+        ),
+        user,
     )
 
     assert video.owner_id == user.id
@@ -371,3 +374,24 @@ def test_delete_video_audits_only_when_an_admin_deletes_someone_elses_clip(video
     [entry] = audit.entries
     assert (entry.action, entry.entity_id, entry.actor_name) == ("video.delete", str(other.id), "root")
     assert entry.metadata == {"title": "Otro", "owner_id": str(owner.id)}
+
+
+@pytest.mark.unit
+def test_an_upload_whose_rule_is_rejected_saves_nothing(user_factory, video_storage) -> None:
+    from app.modules.access.public import DuplicateRuleError, RuleSpec
+
+    user, unit_of_work = user_factory(), FakeUnitOfWork()
+    rule = RuleSpec(ANONYMOUS, Effect.BLOCK, Action.VIEW)
+    upload_video = UploadVideo(FakeVideoRepository(), video_storage, unit_of_work, rules_manager(unit_of_work=unit_of_work))
+
+    with pytest.raises(DuplicateRuleError):
+        upload_video.execute(
+            UploadVideoCommand(
+                owner_id=user.id, title="Clip", description="", original_filename="clip.mp4",
+                content_type="video/mp4", file=BytesIO(b"video"), access_rules=[rule, rule],
+            ),
+            user,
+        )
+
+    assert (unit_of_work.commits, unit_of_work.rollbacks, unit_of_work.saved_events) == (0, 1, [])
+    assert video_storage.deleted == [video_storage.saved[0]["video_id"]]

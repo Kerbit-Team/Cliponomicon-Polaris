@@ -102,7 +102,10 @@ class VideoTranscoder(ABC):
 
 
 class ClipReadyNotifier(ABC):
-    """Tells an outside channel (Discord) that a clip is ready; it decides itself whether the clip qualifies."""
+    """Tells an outside channel (Discord) that a clip is ready, if it is on and the clip is ready.
+
+    Whether the clip may be shown outside (the ACL) is decided before calling it.
+    """
 
     @abstractmethod
     def notify_video_ready(self, video: Video):

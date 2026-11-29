@@ -44,7 +44,6 @@ def video_model_to_domain(model: VideoModel) -> Video:
         title=model.title,
         description=model.description,
         original_filename=model.original_filename,
-        is_registered_only=model.is_registered_only,
         edited=model.edited,
         edited_at=model.edited_at,
         processing_status=VideoProcessingStatus(model.processing_status),
@@ -74,7 +73,6 @@ def video_create_to_model(video: VideoCreate) -> VideoModel:
         title=video.title,
         description=video.description,
         original_filename=video.original_filename,
-        is_registered_only=video.is_registered_only,
         edited=video.edited,
         source_created_at=video.source_created_at,
     )

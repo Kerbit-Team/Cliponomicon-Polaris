@@ -21,21 +21,18 @@ from app.modules.interactions.infrastructure.repository import SqlAlchemyInterac
 from app.modules.media.application.process_video import ProcessVideo
 from app.modules.media.infrastructure.repository import SqlAlchemyMediaProcessingRepository
 from app.modules.videos.application.update_video import UpdateVideo, UpdateVideoCommand
-from app.modules.videos.application.upload_video import UploadVideo, UploadVideoCommand
+from app.modules.videos.application.upload_video import UploadVideoCommand
 from app.modules.videos.domain.ports import VideoListFilters
 from app.modules.videos.infrastructure.models import VideoModel
 from app.modules.videos.infrastructure.repository import SqlAlchemyVideoRepository
 from app.shared.domain.actor import Actor, Role
 from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
+from tests.db.builders import sql_check_access, sql_upload_video
 from tests.fakes import FakePasswordHasher, FakeVideoStorage, FakeVideoTranscoder
 
 
-def _upload(session, owner_id, *, tag_ids=None, storage=None):
-    return UploadVideo(
-        SqlAlchemyVideoRepository(session),
-        storage or FakeVideoStorage(),
-        SqlAlchemyUnitOfWork(session),
-    ).execute(
+def _upload(session, owner_id, *, tag_ids=None, storage=None, access_rules=()):
+    return sql_upload_video(session, storage).execute(
         UploadVideoCommand(
             owner_id=owner_id,
             title="Clip",
@@ -44,7 +41,9 @@ def _upload(session, owner_id, *, tag_ids=None, storage=None):
             content_type="video/mp4",
             file=BytesIO(b"video"),
             tag_ids=tag_ids or [],
-        )
+            access_rules=list(access_rules),
+        ),
+        Actor(id=owner_id, role=Role.USER),
     )
 
 
@@ -121,7 +120,6 @@ def test_upload_returns_owner_and_relations_from_the_database(session, owner) ->
 
     video = _upload(session, UUID(owner.id), tag_ids=[tag.id])
     result = SqlAlchemyVideoRepository(session).list_visible(
-        current_user_id=None,
         filters=VideoListFilters(),
         limit=20,
         offset=0,
@@ -141,6 +139,7 @@ def test_favorite_saves_favorite_and_counter_together(session, read, owner) -> N
         SqlAlchemyVideoRepository(session),
         SqlAlchemyInteractionRepository(session),
         SqlAlchemyUnitOfWork(session),
+        sql_check_access(session),
     ).add(video.id, actor)
 
     assert len(read(select(VideoFavoriteModel))) == 1

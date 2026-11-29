@@ -40,8 +40,6 @@ class DiscordWebhookNotifier(ClipReadyNotifier):
             return DiscordWebhookResult(sent=False, reason="missing_webhook_url")
         if not self.public_clip_base_url:
             return DiscordWebhookResult(sent=False, reason="missing_public_clip_base_url")
-        if video.is_registered_only:
-            return DiscordWebhookResult(sent=False, reason="registered_only")
         if video.processing_status != VideoProcessingStatus.READY:
             return DiscordWebhookResult(sent=False, reason="not_ready")
 

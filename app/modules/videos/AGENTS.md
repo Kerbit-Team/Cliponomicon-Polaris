@@ -1,16 +1,21 @@
 # videos — notas
 
-El clip: metadata, propietario, visibilidad, subida y borrado. Conserva las tablas de asignación
+El clip: metadata, propietario, subida y borrado. Conserva las tablas de asignación
 clip↔categoría y clip↔tag. Emite `videos.clip.created` y `videos.clip.deleted`
 ([events.md](../../../docs/notes/events.md)). Los ficheros y el procesado son de
 [media](../media/AGENTS.md).
 
-## Visibilidad y permisos (`videos/domain/video.py`)
+## Visibilidad y permisos
 
-- Ver: público si `is_registered_only=false`; si es `true`, cualquier usuario autenticado.
-- Editar metadata: propietario, admin o super_admin.
-- Borrar: propietario o super_admin.
-- Favorito/reacción: autenticado y con permiso de ver. Máximo de tipos distintos configurable en el backoffice (sección «Interacciones», por defecto 2).
+- **Ver, descargar, interactuar e incrustar los decide la ACL** ([access](../access/AGENTS.md),
+  decisión 27). `GetVideo` pregunta `can()` por la acción que se pide (ver, por defecto).
+  `ListVideos` pide a `access` el `ViewFilter` de quien mira y lo pasa en `VideoListFilters.access`.
+  El repositorio lo aplica en su SQL (`infrastructure/access_filter.py`), así que la página y el
+  total ya salen filtrados. Ese SQL tiene que dar lo mismo que `ViewFilter.admits`:
+  `tests/db/test_video_access_listing.py` lo compara con reglas al azar.
+- `clip_facts(video)` (en `public.py`) da a la ACL lo que necesita del clip: id, dueño, categorías y tags.
+- Editar metadata: propietario, admin o super_admin. Borrar: propietario o super_admin
+  (`videos/domain/video.py`; no son de la ACL).
 
 ## Flujo de subida (`POST /videos`)
 
@@ -19,8 +24,9 @@ clip↔categoría y clip↔tag. Emite `videos.clip.created` y `videos.clip.delet
    Repetición completada → devuelve la respuesta guardada; payload distinto o en curso → 409.
 3. `UploadVideo`: genera UUID, `LocalVideoStorage.save_original` valida MIME, tamaño (en streaming por
    chunks de 1 MiB) y duración (ffprobe), y guarda en `originals/<id>/original.<ext>`.
-4. Crea la fila `videos` con `processing_status=pending` y, en el mismo `commit`, `videos.clip.created` en el
-   outbox; si falla, `rollback` y borra el original.
+4. Crea la fila `videos` con `processing_status=pending` y, en el mismo `commit`, sus reglas
+   (`access_rules`, `ManageRules.stage`) y `videos.clip.created` en el outbox. Un clip restringido
+   nunca es público, ni por un momento. Si algo falla, `rollback` y borra el original.
 5. Responde 201 sin esperar al procesado: el evento arranca el flujo `media.clip.processing` (1.8a).
    Ya no hay 503 por la cola.
 

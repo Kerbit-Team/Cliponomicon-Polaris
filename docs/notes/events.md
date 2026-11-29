@@ -50,7 +50,7 @@ La columna «Consumidores previstos» indica a qué módulos acaba llegando el e
 
 | Evento | Emite | Consumidores previstos | Campos principales |
 | --- | --- | --- | --- |
-| `videos.clip.created` | `videos` | `media` (flujo `media.clip.processing`), `clippers` | `clip_id`, `owner_id`, `title`, `original_filename`, `is_registered_only`, `created_at` |
+| `videos.clip.created` | `videos` | `media` (flujo `media.clip.processing`), `clippers` | `clip_id`, `owner_id`, `title`, `original_filename`, `created_at` (sin `is_registered_only` desde la ACL, B-068) |
 | `videos.clip.updated` | `videos` | `clippers` | por definir |
 | `videos.clip.deleted` | `videos` | `media` (borra ficheros), `interactions`, `clippers` | `clip_id`, `owner_id`, `title` |
 | `media.processing.requested` | `media` («Reprocesar» de un clip `failed`) | `media` (flujo `media.clip.processing` de nuevo) | `clip_id` |
@@ -91,6 +91,7 @@ y cada una es un paso de un flujo.
 | `jobs.orchestration.flows.purge` | `orchestration` | orquestador (tarea programada de purga) | sin campos |
 | `jobs.accounts.sessions.purge` | `accounts` | orquestador (tarea programada `accounts.sessions.purge`, 1.9c) | sin campos |
 | `jobs.media.files.delete` | `media` | orquestador (flujo `videos.clip.deletion`) | `clip_id` |
+| `jobs.access.clip_rules.delete` | `access` | orquestador (flujo `videos.clip.deletion`, segundo paso; B-068) | `clip_id` |
 | `jobs.media.clip.process` | `media` | orquestador (flujo `media.clip.processing`, 1.8a) | `clip_id`, `attempt`, `last_attempt` |
 | `jobs.media.discord.notify` | `media` | orquestador (flujo `media.clip.processing`, segundo paso) | `clip_id` |
 | `jobs.media.thumbnail.extract` | `media` | orquestador (flujo de cambio de miniatura) | `clip_id`, `at_seconds` |

@@ -16,7 +16,6 @@ def test_an_envelope_follows_cloudevents_with_our_extensions() -> None:
         owner_id=owner_id,
         title="Clip",
         original_filename="clip.mp4",
-        is_registered_only=False,
         created_at=datetime(2026, 11, 26, tzinfo=UTC),
     )
 

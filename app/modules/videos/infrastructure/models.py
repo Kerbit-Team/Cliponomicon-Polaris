@@ -41,11 +41,6 @@ class VideoModel(Base):
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
     original_filename: Mapped[str] = mapped_column(String(255), nullable=False)
-    is_registered_only: Mapped[bool] = mapped_column(
-        Boolean,
-        nullable=False,
-        server_default="0",
-    )
     edited: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="0")
     edited_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     processing_status: Mapped[str] = mapped_column(

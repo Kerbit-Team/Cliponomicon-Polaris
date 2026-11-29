@@ -2,6 +2,7 @@ import pytest
 from types import SimpleNamespace
 from fastapi.testclient import TestClient
 
+from app.modules.access.wiring import get_decision_cache as _real_get_decision_cache
 from app.bootstrap.app_factory import create_app
 from app.modules.interactions.wiring import get_interaction_repository
 from app.modules.media.wiring import get_media_processing_repository
@@ -170,9 +171,39 @@ def audit_log():
     return FakeAuditLog()
 
 
+@pytest.fixture(autouse=True)
+def no_decision_cache(monkeypatch):
+    """Code built outside ``Depends`` (backoffice, worker) gets no Redis cache either; integration tests bring theirs."""
+    from app.modules.access import wiring as access_wiring
+
+    monkeypatch.setattr(access_wiring, "get_decision_cache", lambda: None)
+
+
 @pytest.fixture
-def app(outbox, idempotency_repository, unit_of_work, audit_log, session_repository):
+def access_rules():
+    """The ACL rules the test app sees (B-068); empty: everyone may do everything."""
+    from tests.fakes import FakeAccessRuleRepository
+
+    return FakeAccessRuleRepository()
+
+
+@pytest.fixture
+def known_users():
+    """The users a rule may name in the test app; ``None``: every id is a user."""
+    from tests.fakes import FakeUserDirectory
+
+    return FakeUserDirectory()
+
+
+@pytest.fixture
+def app(outbox, idempotency_repository, unit_of_work, audit_log, session_repository, access_rules, known_users):
+    from app.modules.access.wiring import get_access_rule_repository, get_user_directory
+
     app = create_app()
+    app.dependency_overrides[get_access_rule_repository] = lambda: access_rules
+    app.dependency_overrides[get_user_directory] = lambda: known_users
+    # Keyed by the real function: no_decision_cache has already replaced the module's name by then.
+    app.dependency_overrides[_real_get_decision_cache] = lambda: None  # no Redis in tests: answers come from the rules
     set_outbox_notifier(None)  # create_app installs the real NATS signal; tests must not reach NATS
     app.dependency_overrides[get_audit_log] = lambda: audit_log
     app.dependency_overrides[get_outbox] = lambda: outbox
@@ -207,13 +238,13 @@ def quiet_status_panel(monkeypatch):
     """The backoffice home («Estado») fed by fakes; returns them to adjust per test."""
     from app.bootstrap.backoffice import status as status_backoffice
     from app.modules.videos.application.list_videos import ListVideos
-    from tests.fakes import FakeUserRepository, FakeVideoRepository
+    from tests.fakes import FakeUserRepository, FakeVideoRepository, open_access
 
     fakes = SimpleNamespace(users=FakeUserRepository(), videos=FakeVideoRepository([]))
     monkeypatch.setattr(
         status_backoffice,
         "_load_overview",
-        lambda actor: status_backoffice.gather_overview(actor, fakes.users, ListVideos(fakes.videos)),
+        lambda actor: status_backoffice.gather_overview(actor, fakes.users, ListVideos(fakes.videos, open_access())),
     )
     monkeypatch.setattr(
         status_backoffice, "_load_messaging", lambda: status_backoffice.gather_messaging(dict, lambda: 0, lambda: 0)

@@ -7,7 +7,8 @@ from app.modules.interactions.application.errors import VideoReactionLimitError
 from app.modules.interactions.domain.ports import InteractionRepository
 from app.modules.videos.domain.ports import VideoRepository
 from app.modules.interactions.domain.interaction import VideoReaction
-from app.modules.videos.domain.video import can_favorite_or_react_to_video
+from app.modules.access.public import Action, CheckAccess
+from app.modules.videos.public import clip_facts
 from app.shared.domain.unit_of_work import UnitOfWork
 
 
@@ -18,7 +19,9 @@ class ReactToVideo:
         interaction_repository: InteractionRepository,
         unit_of_work: UnitOfWork,
         max_reactions_per_user: Callable[[], int],
+        check_access: CheckAccess,
     ) -> None:
+        self.check_access = check_access
         self.video_repository = video_repository
         self.interaction_repository = interaction_repository
         self.unit_of_work = unit_of_work
@@ -31,9 +34,7 @@ class ReactToVideo:
         if video is None:
             raise VideoNotFoundError
 
-        if not can_favorite_or_react_to_video(video, current_user):
-            if current_user is None and not video.is_registered_only:
-                return self.interaction_repository.get_reaction_counts(video_id)
+        if not self.check_access.can(current_user, Action.VIEW, clip_facts(video)):
             raise VideoPermissionError
 
         return self.interaction_repository.get_reaction_counts(video_id)
@@ -49,7 +50,7 @@ class ReactToVideo:
         if video is None:
             raise VideoNotFoundError
 
-        if not can_favorite_or_react_to_video(video, current_user):
+        if not self.check_access.can(current_user, Action.INTERACT, clip_facts(video)):
             raise VideoPermissionError
 
         reaction_count = self.interaction_repository.count_user_reactions(
@@ -88,7 +89,7 @@ class ReactToVideo:
         if video is None:
             raise VideoNotFoundError
 
-        if not can_favorite_or_react_to_video(video, current_user):
+        if not self.check_access.can(current_user, Action.INTERACT, clip_facts(video)):
             raise VideoPermissionError
 
         self.interaction_repository.remove_reaction(video_id, current_user.id)

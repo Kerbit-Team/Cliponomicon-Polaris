@@ -22,7 +22,7 @@ Lo arranca `videos.clip.created` (subida) o `media.processing.requested` («Repr
      - Permanente (`PermanentProcessingError`: original ausente o que ffprobe no lee) → `failed` y
        `PermanentJobError`: el flujo muere sin reintentos.
      - Temporal → `pending` si quedan reintentos de «Orquestación» (`last_attempt` falso), `failed` en el último.
-2. `jobs.media.discord.notify` → `NotifyClipReadyHandler`: avisa si está activo y el clip es público y `ready`.
+2. `jobs.media.discord.notify` → `NotifyClipReadyHandler`: avisa si está activo, el clip está `ready` y la ACL deja a un anónimo incrustarlo (`can(None, embed)`).
    Un error del webhook es temporal y se reintenta; nunca cambia el estado del clip.
 
 El procesado ya no escribe en `worker_events` (B-134).
@@ -101,9 +101,9 @@ flowchart TD
     B -- no --> C[usuario anónimo]
     B -- sí, válido --> D[usuario autenticado]
     B -- sí, inválido --> C
-    C --> E{"can_view_video"}
+    C --> E{"ACL: can(ver), o can(descargar) en /download"}
     D --> E
-    E -- "is_registered_only y anónimo" --> F[403]
+    E -- no --> F[403]
     E -- permitido --> G{endpoint}
     G -- download --> H["original como attachment"]
     G -- "stream?variant_type=original" --> H2["original inline"]

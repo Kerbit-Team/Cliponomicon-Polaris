@@ -3,9 +3,12 @@ from datetime import datetime
 from typing import BinaryIO
 from uuid import UUID, uuid4
 
-from app.modules.videos.domain.ports import VideoRepository
+from app.modules.access.public import ManageRules, RuleSpec, Scope
 from app.modules.media.domain.ports import VideoStorage
+from app.modules.videos.application.access import clip_facts
+from app.modules.videos.domain.ports import VideoRepository
 from app.modules.videos.domain.video import Video, VideoCreate
+from app.shared.domain.actor import Actor
 from app.shared.domain.unit_of_work import UnitOfWork
 
 
@@ -17,11 +20,11 @@ class UploadVideoCommand:
     original_filename: str
     content_type: str | None
     file: BinaryIO
-    is_registered_only: bool = False
     edited: bool = False
     source_created_at: datetime | None = None
     category_ids: list[UUID] = field(default_factory=list)
     tag_ids: list[UUID] = field(default_factory=list)
+    access_rules: list[RuleSpec] = field(default_factory=list)
 
 
 class UploadVideo:
@@ -30,12 +33,26 @@ class UploadVideo:
         video_repository: VideoRepository,
         video_storage: VideoStorage,
         unit_of_work: UnitOfWork,
+        manage_rules: ManageRules,
     ) -> None:
         self.video_repository = video_repository
         self.video_storage = video_storage
         self.unit_of_work = unit_of_work
+        self.manage_rules = manage_rules
 
-    def execute(self, command: UploadVideoCommand) -> Video:
+    def execute(self, command: UploadVideoCommand, uploader: Actor) -> Video:
+        """Store the original and create the clip, with its access rules.
+
+        Why it exists:
+            A clip shows in listings as soon as it is created, so its rules
+            (``access_rules``) are saved in the same commit: a restricted clip
+            is never public, not even for a moment (ACL plan, B-068). If
+            anything fails, the row is rolled back and the original deleted.
+
+        Raises:
+            VideoUploadError: the file is rejected by the storage.
+            DuplicateRuleError: two rules with the same subject and action.
+        """
         video_id = uuid4()
         self.video_storage.save_original(
             video_id=video_id,
@@ -52,18 +69,23 @@ class UploadVideo:
                     title=command.title,
                     description=command.description,
                     original_filename=command.original_filename,
-                    is_registered_only=command.is_registered_only,
                     edited=command.edited,
                     source_created_at=command.source_created_at,
                     category_ids=command.category_ids,
                     tag_ids=command.tag_ids,
                 )
             )
+            facts = clip_facts(video)
+            for spec in command.access_rules:
+                self.manage_rules.stage(uploader, spec.subject, spec.effect, spec.action, Scope.clip(video.id), facts)
             video.announce_created()
             self.unit_of_work.track(video)
             self.unit_of_work.commit()
-            return video
         except Exception:
             self.unit_of_work.rollback()
             self.video_storage.delete_original(video_id)
             raise
+        if command.access_rules:
+            # After the commit: an answer cached in between would not know the new clip's rules.
+            self.manage_rules.rules_saved()
+        return video

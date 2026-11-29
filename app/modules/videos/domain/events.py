@@ -16,7 +16,6 @@ class ClipCreated(DomainEvent):
     owner_id: UUID
     title: str
     original_filename: str
-    is_registered_only: bool
     created_at: datetime
 
 

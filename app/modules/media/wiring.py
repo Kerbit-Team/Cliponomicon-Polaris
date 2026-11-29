@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from fastapi import Depends
 from sqlalchemy.orm import Session
 
+from app.modules.access.wiring import open_check_access
 from app.modules.media.application.notify_clip_ready import NotifyClipReadyHandler
 from app.modules.media.application.process_clip import ProcessClipHandler
 from app.modules.media.application.process_video import ProcessVideo
@@ -119,7 +120,9 @@ def _open_process_video() -> Iterator[ProcessVideo]:
 
 def _notify_clip_ready(order: NotifyClipReady) -> None:
     with SessionLocal() as session:
-        NotifyClipReadyHandler(SqlAlchemyMediaProcessingRepository(session), get_clip_ready_notifier()).execute(order.clip_id)
+        NotifyClipReadyHandler(
+            SqlAlchemyMediaProcessingRepository(session), get_clip_ready_notifier(), open_check_access(session)
+        ).execute(order.clip_id)
 
 
 # The orders media runs; app.bootstrap gives them to the job runner.

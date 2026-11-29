@@ -8,17 +8,21 @@ from app.modules.accounts.infrastructure.repository import SqlAlchemyUserReposit
 from app.modules.media.infrastructure.repository import SqlAlchemyMediaProcessingRepository
 from app.modules.media.public import VideoProcessingStatus
 from app.modules.videos.application.list_videos import ListVideos
-from app.modules.videos.application.upload_video import UploadVideo, UploadVideoCommand
+from app.modules.videos.application.upload_video import UploadVideoCommand
 from app.modules.videos.infrastructure.repository import SqlAlchemyVideoRepository
 from app.shared.domain.actor import Actor, Role
 from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
-from tests.fakes import FakeVideoStorage
+from app.modules.access.public import REGISTERED, Action, Effect, RuleSpec
+from tests.db.builders import sql_check_access, sql_upload_video
 
 
 def _upload(session, owner_id, title: str):
-    return UploadVideo(SqlAlchemyVideoRepository(session), FakeVideoStorage(), SqlAlchemyUnitOfWork(session)).execute(
+    # Restricted clips count as well: the overview is for admins (decision 27).
+    return sql_upload_video(session).execute(
         UploadVideoCommand(owner_id=owner_id, title=title, description="", original_filename="clip.mp4",
-                           content_type="video/mp4", file=BytesIO(b"video"), is_registered_only=True)
+                           content_type="video/mp4", file=BytesIO(b"video"),
+                           access_rules=[RuleSpec(REGISTERED, Effect.BLOCK, Action.VIEW)]),
+        Actor(id=owner_id, role=Role.USER),
     )
 
 
@@ -33,7 +37,7 @@ def test_overview_counts_accounts_and_clips_from_the_database(session, owner) ->
     SqlAlchemyUnitOfWork(session).commit()
     admin = Actor(id=uuid4(), role=Role.ADMIN, name="boss")
 
-    overview = gather_overview(admin, SqlAlchemyUserRepository(session), ListVideos(SqlAlchemyVideoRepository(session)))
+    overview = gather_overview(admin, SqlAlchemyUserRepository(session), ListVideos(SqlAlchemyVideoRepository(session), sql_check_access(session)))
 
     assert (overview.accounts.total_users, overview.accounts.active_users, overview.accounts.has_super_admin) == (1, 1, False)
     assert overview.clips == {

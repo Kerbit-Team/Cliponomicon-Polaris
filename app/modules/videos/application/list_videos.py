@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from datetime import date
 from uuid import UUID
 
+from app.modules.access.public import CheckAccess
 from app.modules.media.public import VideoProcessingStatus
 from app.shared.domain.actor import Actor
 from app.modules.videos.domain.ports import (
@@ -23,7 +24,6 @@ class ListVideosQuery:
     created_to: date | None = None
     edited: bool | None = None
     processing_status: VideoProcessingStatus | None = None
-    registered_only: bool | None = None
     sort_by: str = VIDEO_LIST_DEFAULT_SORT_BY
     sort_direction: str = VIDEO_LIST_DEFAULT_SORT_DIRECTION
     limit: int = 20
@@ -31,8 +31,9 @@ class ListVideosQuery:
 
 
 class ListVideos:
-    def __init__(self, video_repository: VideoRepository) -> None:
+    def __init__(self, video_repository: VideoRepository, check_access: CheckAccess) -> None:
         self.video_repository = video_repository
+        self.check_access = check_access
 
     def execute(
         self,
@@ -40,7 +41,6 @@ class ListVideos:
         current_user: Actor | None,
     ) -> VideoListResult:
         return self.video_repository.list_visible(
-            current_user_id=current_user.id if current_user is not None else None,
             filters=VideoListFilters(
                 title=query.title,
                 category_ids=query.category_ids,
@@ -50,7 +50,7 @@ class ListVideos:
                 created_to=query.created_to,
                 edited=query.edited,
                 processing_status=query.processing_status.value if query.processing_status else None,
-                registered_only=query.registered_only,
+                access=self.check_access.view_filter(current_user),
                 sort_by=query.sort_by,
                 sort_direction=query.sort_direction,
             ),

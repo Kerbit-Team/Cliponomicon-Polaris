@@ -23,7 +23,12 @@ from tests.fakes import (
     FakeOutbox,
     FakeVideoRepository,
     FakeVideoStorage,
+    FakeAccessRuleRepository,
+    FakeRuleTargets,
+    open_access,
+    rules_console,
 )
+from app.modules.access.public import REGISTERED, AccessRule, Action, CheckAccess, Effect, Scope
 
 
 @pytest.fixture
@@ -40,18 +45,22 @@ def screens(monkeypatch):
         variants=[make_video_variant()],
     )
     failed = make_video(owner_id=owner_id, owner_username="ana", title="Roto", processing_status=VideoProcessingStatus.FAILED)
-    hidden = make_video(owner_id=owner_id, owner_username="ana", title="Privado", is_registered_only=True)
+    hidden = make_video(owner_id=owner_id, owner_username="ana", title="Privado")
     videos = FakeVideoRepository([ready, failed, hidden])
     storage, queue, uow, audit = FakeVideoStorage(), FakeOutbox(), FakeUnitOfWork(), FakeAuditLog()
     media = FakeMediaProcessingRepository(videos)
+    rule_store = FakeAccessRuleRepository([AccessRule(REGISTERED, Effect.BLOCK, Action.VIEW, Scope.clip(hidden.id))])
+    access = CheckAccess(rule_store)
 
     @contextmanager
     def services():
         yield SimpleNamespace(
-            list_videos=ListVideos(videos),
-            get_video=GetVideo(videos),
+            # «Privado» blocks every registered user: admins still see it (decision 27).
+            list_videos=ListVideos(videos, access),
+            get_video=GetVideo(videos, access),
             delete_video=DeleteVideo(videos, uow, audit),
             retry_processing=RetryVideoProcessing(media, storage, queue, uow, audit),
+            rules=rules_console(rule_store, FakeRuleTargets(videos)),
         )
 
     monkeypatch.setattr(videos_backoffice, "_open_videos_services", services)
@@ -105,14 +114,12 @@ def test_admins_see_every_clip_whatever_its_state(screens) -> None:
 
     assert titles(screen) == {"Remontada", "Roto", "Privado"}
     row = row_of(screen, "Remontada")
-    assert (row["owner"], row["status"], row["visibility"], row["duration"]) == ("ana", "Listo", "Pública", "1:15")
-    assert row_of(screen, "Privado")["visibility"] == "Solo registrados"
+    assert (row["owner"], row["status"], row["duration"]) == ("ana", "Listo", "1:15")
 
 
 @pytest.mark.http
 def test_filters_and_search(screens) -> None:
     assert titles(screens.open_as("boss").listing().filter("status", "FAILED")) == {"Roto"}
-    assert titles(screens.open_as("boss").listing().filter("visibility", "REGISTERED")) == {"Privado"}
     assert titles(screens.open_as("boss").listing().search("remon")) == {"Remontada"}
 
 
@@ -123,6 +130,14 @@ def test_detail_shows_variants(screens) -> None:
     assert detail.field("resolution").value == "1920×1080"
     assert detail.field("status").value == "Listo"
     assert len(detail.state["variants"]) == 1
+
+
+@pytest.mark.http
+def test_detail_shows_the_rules_of_the_clip(screens) -> None:
+    detail = row_of(screens.open_as("boss"), "Privado").open()
+
+    assert detail.state["accessRules"] == [{"subject": "Registrados", "effect": "Bloquear", "action": "Ver"}]
+    assert row_of(screens.open_as("boss"), "Roto").open().state["accessRules"] == []
 
 
 @pytest.mark.http
@@ -192,7 +207,7 @@ def test_bulk_toolbar_actions_do_not_bubble_in_the_served_payload(app, client, m
 
     @contextmanager
     def no_videos():
-        yield SimpleNamespace(list_videos=ListVideos(FakeVideoRepository([])))
+        yield SimpleNamespace(list_videos=ListVideos(FakeVideoRepository([]), open_access()))
 
     monkeypatch.setattr(videos_backoffice, "_open_videos_services", no_videos)
 

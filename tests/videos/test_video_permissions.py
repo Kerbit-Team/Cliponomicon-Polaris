@@ -1,4 +1,3 @@
-from dataclasses import replace
 from uuid import uuid4
 
 import pytest
@@ -9,14 +8,12 @@ from app.modules.videos.domain.video import (
     VideoOwner,
     can_delete_video,
     can_edit_video,
-    can_favorite_or_react_to_video,
-    can_view_video,
 )
 from app.modules.media.domain.media import VideoProcessingStatus
 from tests.factories import utc_now
 
 
-def make_video(*, owner_id=None, is_registered_only: bool = False) -> Video:
+def make_video(*, owner_id=None) -> Video:
     now = utc_now()
     resolved_owner_id = owner_id or uuid4()
     return Video(
@@ -30,7 +27,6 @@ def make_video(*, owner_id=None, is_registered_only: bool = False) -> Video:
         title="Clip",
         description="Context",
         original_filename="clip.mp4",
-        is_registered_only=is_registered_only,
         edited=False,
         edited_at=None,
         processing_status=VideoProcessingStatus.PENDING,
@@ -50,20 +46,7 @@ def make_video(*, owner_id=None, is_registered_only: bool = False) -> Video:
     )
 
 
-@pytest.mark.unit
-def test_public_video_is_visible_to_anonymous_user() -> None:
-    video = make_video()
-
-    assert can_view_video(video, current_user=None) is True
-
-
-@pytest.mark.unit
-def test_registered_only_video_requires_user(user_factory) -> None:
-    video = make_video(is_registered_only=True)
-    user = user_factory()
-
-    assert can_view_video(video, current_user=None) is False
-    assert can_view_video(video, current_user=user) is True
+# Viewing, reacting and favorites follow the ACL: tests/access and the HTTP tests of each route.
 
 
 @pytest.mark.unit
@@ -92,14 +75,3 @@ def test_owner_and_super_admin_can_delete_video(user_factory) -> None:
     assert can_delete_video(video, super_admin) is True
     assert can_delete_video(video, admin) is False
     assert can_delete_video(video, None) is False
-
-
-@pytest.mark.unit
-def test_only_logged_users_can_favorite_or_react_to_visible_video(user_factory) -> None:
-    user = user_factory()
-    public_video = make_video()
-    registered_only_video = replace(public_video, is_registered_only=True)
-
-    assert can_favorite_or_react_to_video(public_video, None) is False
-    assert can_favorite_or_react_to_video(public_video, user) is True
-    assert can_favorite_or_react_to_video(registered_only_video, user) is True
