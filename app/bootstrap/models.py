@@ -15,6 +15,7 @@ import app.modules.clippers.infrastructure.models  # noqa: F401
 import app.modules.interactions.infrastructure.models  # noqa: F401
 import app.modules.media.infrastructure.models  # noqa: F401
 import app.modules.media.infrastructure.worker_events  # noqa: F401
+import app.modules.notifications.infrastructure.models  # noqa: F401
 import app.modules.orchestration.infrastructure.models  # noqa: F401
 import app.modules.settings.infrastructure.models  # noqa: F401
 import app.modules.steam.infrastructure.models  # noqa: F401

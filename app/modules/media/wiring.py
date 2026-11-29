@@ -5,8 +5,6 @@ from dataclasses import dataclass
 from fastapi import Depends
 from sqlalchemy.orm import Session
 
-from app.modules.access.wiring import open_check_access
-from app.modules.media.application.notify_clip_ready import NotifyClipReadyHandler
 from app.modules.media.application.process_clip import ProcessClipHandler
 from app.modules.media.application.process_video import ProcessVideo
 from app.modules.media.application.worker_events import GetWorkerEvent, ListWorkerEvents
@@ -18,7 +16,6 @@ from app.modules.media.domain.ports import (
     VideoStorage,
     VideoTranscoder,
 )
-from app.modules.media.infrastructure.discord_webhook import DiscordWebhookNotifier
 from app.modules.media.infrastructure.worker_events import SqlAlchemyWorkerEventLog
 from app.modules.media.infrastructure.repository import SqlAlchemyMediaProcessingRepository
 from app.modules.media.infrastructure.video_storage import LocalVideoStorage
@@ -34,11 +31,10 @@ from app.modules.media.domain.jobs import (
     DeleteClipFiles,
     ExtractThumbnail,
     NormalizeThumbnail,
-    NotifyClipReady,
     ProcessClip,
 )
 from app.shared.domain.jobs import JobRoute
-from app.modules.media.public import DiscordSettings, ProcessingSettings, ThumbnailSettings, UploadSettings
+from app.modules.media.public import ProcessingSettings, ThumbnailSettings, UploadSettings
 from app.modules.settings.public import read_settings
 
 
@@ -56,15 +52,6 @@ def get_video_transcoder() -> VideoTranscoder:
     return FfmpegVideoTranscoder(
         timeout_seconds=lambda: read_settings(ProcessingSettings).job_timeout_seconds,
         default_thumbnail_at=lambda: read_settings(ThumbnailSettings).default_at_seconds,
-    )
-
-
-def get_clip_ready_notifier() -> DiscordWebhookNotifier:
-    discord = read_settings(DiscordSettings)
-    return DiscordWebhookNotifier(
-        enabled=discord.enabled,
-        webhook_url=discord.webhook_url.get_secret_value() if discord.webhook_url else None,
-        public_clip_base_url=discord.public_clip_base_url,
     )
 
 
@@ -128,13 +115,6 @@ def _open_process_video() -> Iterator[ProcessVideo]:
         yield ProcessVideo(SqlAlchemyMediaProcessingRepository(session), get_video_transcoder(), SqlAlchemyUnitOfWork(session))
 
 
-def _notify_clip_ready(order: NotifyClipReady) -> None:
-    with SessionLocal() as session:
-        NotifyClipReadyHandler(
-            SqlAlchemyMediaProcessingRepository(session), get_clip_ready_notifier(), open_check_access(session)
-        ).execute(order.clip_id)
-
-
 def get_request_thumbnail(
     media_repository: MediaProcessingRepository = Depends(get_media_processing_repository),
     video_storage: VideoStorage = Depends(get_video_storage),
@@ -164,7 +144,6 @@ def _open_thumbnail_services() -> Iterator[ThumbnailServices]:
 JOB_ROUTES = (
     JobRoute(DeleteClipFiles, _delete_clip_files),
     JobRoute(ProcessClip, ProcessClipHandler(_open_process_video).execute),
-    JobRoute(NotifyClipReady, _notify_clip_ready),
     JobRoute(ExtractThumbnail, ChangeThumbnailHandler(_open_thumbnail_services).execute),
     JobRoute(NormalizeThumbnail, ChangeThumbnailHandler(_open_thumbnail_services).execute),
 )

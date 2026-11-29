@@ -224,3 +224,20 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
   reconstrucción de clipeadores (03:45). Tarea programada nueva «Selección del carrusel del día», a las 00:00. Sin
   migración. Hay que reiniciar el worker para que tenga el trabajo nuevo.
 - **Changelog:** carrusel diario con hasta 5 clips públicos al azar.
+
+## Clipeadores, carrusel y Discord, fase C (B-079, B-102, B-046, 2026-11-29)
+
+- **Frontend:** los avisos de Discord enlazan `GET /share/{id}` ([api.md](api.md) › Compartir), que manda a las
+  personas a la página del clip en el frontend. Hay que confirmar con el equipo del frontend la ruta de esa página
+  (p. ej. `/clips/{id}`); se pone en Configuración › Aviso en Discord › «Página de un clip en el frontend».
+- **Devops:**
+  - Migración nueva `e7b4d2a9c6f3` (tabla `notification_deliveries`). Hay que reiniciar el worker.
+  - La orden `media.discord.notify` pasa a llamarse `notifications.discord.clip_ready`. Una orden con el nombre viejo
+    que quede en la cola durante el despliegue no tiene quién la ejecute: su flujo muere y ese aviso se pierde. Como
+    mucho, uno por clip que estuviera procesándose.
+  - `/share/*` tiene que ser accesible desde internet, igual que `/clip/*`, para que Discord lea la tarjeta y el vídeo.
+- **Backoffice:** Configuración › Aviso en Discord tiene dos campos nuevos: el webhook del carrusel y la página de un
+  clip en el frontend. «URL pública de los clips» pasa a llamarse «URL pública de la API», con el mismo valor. Comando
+  nuevo `app discord-probe <clip>` para probar la tarjeta en un canal antes de activar los avisos.
+- **Changelog:** el aviso de Discord muestra el clip con su vídeo y su miniatura, una sola vez por clip, y hay un mensaje
+  diario con el carrusel.

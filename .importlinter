@@ -175,7 +175,6 @@ allowed_importers =
     app.bootstrap
 # Excepciones actuales (B-086). Esta lista solo puede reducirse.
 ignore_imports =
-    app.modules.media.infrastructure.discord_webhook -> app.modules.videos.domain.video
     # B-086 0.4: dependencias que ya existían dentro de videos y salen a la luz al separar catalog e interactions.
     app.modules.interactions.application.favorite_video -> app.modules.videos.application.errors
     app.modules.interactions.application.favorite_video -> app.modules.videos.domain.ports
@@ -201,6 +200,20 @@ ignore_imports =
     app.modules.media.infrastructure.repository -> app.modules.videos.infrastructure.mappers
     app.modules.media.infrastructure.repository -> app.modules.videos.infrastructure.models
     app.modules.media.infrastructure.repository -> app.modules.videos.infrastructure.repository
+
+[importlinter:contract:boundary-notifications]
+name = notifications: desde fuera solo se usa su public.py
+type = protected
+protected_modules =
+    app.modules.notifications.domain
+    app.modules.notifications.application
+    app.modules.notifications.entrypoints
+    app.modules.notifications.infrastructure
+    app.modules.notifications.wiring
+allowed_importers =
+    app.modules.notifications
+    app.modules.*.wiring
+    app.bootstrap
 
 [importlinter:contract:boundary-orchestration]
 name = orchestration: desde fuera solo se usa su public.py
@@ -243,6 +256,7 @@ containers =
     app.modules.discovery
     app.modules.interactions
     app.modules.media
+    app.modules.notifications
     app.modules.orchestration
     app.modules.settings
     app.modules.steam

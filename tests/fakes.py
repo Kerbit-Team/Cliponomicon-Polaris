@@ -2034,3 +2034,29 @@ class FakeCarouselStore:
         self._check()
         self.days.setdefault(day, list(clip_ids))
         return list(self.days[day])
+
+
+class FakeDeliveryRepository:
+    """``DeliveryRepository`` of notifications (B-046), keyed by kind and subject."""
+
+    def __init__(self) -> None:
+        self.rows: dict[tuple, object] = {}
+
+    def find(self, kind, subject):
+        return self.rows.get((kind, subject))
+
+    def record(self, delivery) -> None:
+        self.rows[(delivery.kind, delivery.subject)] = delivery
+
+
+class FakeDiscordChannel:
+    """A Discord webhook that keeps what it is sent; ``error`` makes every post fail."""
+
+    def __init__(self, error: Exception | None = None) -> None:
+        self.error = error
+        self.posts: list[tuple[str, str]] = []
+
+    def post(self, webhook_url: str, content: str) -> None:
+        if self.error is not None:
+            raise self.error
+        self.posts.append((webhook_url, content))

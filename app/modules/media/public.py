@@ -27,10 +27,9 @@ from app.modules.media.domain.jobs import (  # noqa: F401 (public: orders media 
     DeleteClipFiles,
     ExtractThumbnail,
     NormalizeThumbnail,
-    NotifyClipReady,
     ProcessClip,
 )
-from app.modules.settings.public import Field, SecretStr, SettingsSection
+from app.modules.settings.public import Field, SettingsSection
 
 MB = 1024 * 1024
 
@@ -134,18 +133,3 @@ class ThumbnailSettings(SettingsSection):
         5, ge=1, le=50, title="Tamaño máximo de una imagen subida (MB)", description="JPEG, PNG o WebP."
     )
 
-
-class DiscordSettings(SettingsSection):
-    """Message to a Discord channel when a public clip is ready (decision 32a; before: DISCORD_*, PUBLIC_CLIP_BASE_URL)."""
-
-    section_key = "discord"
-    section_title = "Aviso en Discord"
-
-    enabled: bool = Field(False, title="Activado")
-    webhook_url: SecretStr | None = Field(None, title="Webhook de Discord")
-    public_clip_base_url: str | None = Field(
-        None,
-        pattern=r"^https?://[^/]+",
-        title="URL pública de los clips",
-        description="Base de los enlaces que se publican, p. ej. https://api.example.com.",
-    )

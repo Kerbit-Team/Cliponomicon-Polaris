@@ -18,7 +18,7 @@ a [findings/](findings/README.md), y el usuario decide si pasa a la cola.
   los sustituidos por V2, `[-] … Sustituido por B-NNN`.
 - Las ideas nuevas se añaden al final de su prioridad con el siguiente id libre.
 
-Siguiente id libre: **B-137**
+Siguiente id libre: **B-138**
 
 Requisitos de V2 sin trabajo de backend o sin definir, que no se apuntan aquí: RF-01 (SSO, ya hecho),
 RF-07 (server meshing, de momento solo una idea), RF-10 (página del clip, solo frontend), RNF-05 (OmniPOV, sin definir),
@@ -228,7 +228,7 @@ V2, interacciones y funcionalidades con pocas dependencias:
 - [ ] B-099 [ARQ] Hallazgo de 0.4: «Mis favoritos» (`GET /interactions/me/video-favorites`) cruza `video_favorites` con `videos` en una sola consulta desde `interactions`. Corregir: `interactions` devuelve los ids y `videos` carga los clips por su `public.py`.
 - [ ] B-100 [ARQ] Hallazgo de 0.4: los listados y el detalle de `videos` consultan favoritos y reacciones de `interactions` por cada clip (N+1). Revisar al definir los `public.py`, con consultas por lote.
 - [ ] B-101 [ARQ] Hallazgo de 0.5: el estado de procesado (estado, ancho, alto, relación de aspecto, duración, miniatura) vive en columnas de `videos`, pero lo escribe `media` con `SqlAlchemyMediaProcessingRepository`, que reutiliza `get_video_model` de `videos`. Corregir en la fase 1: tabla propia de `media` y evento `media.processed` para que `videos` actualice su estado.
-- [ ] B-102 [ARQ] Hallazgo de 0.5: el aviso a Discord vive provisionalmente en `media/infrastructure/discord_webhook.py`. Pasarlo al módulo `notifications` cuando exista, reaccionando al evento de clip listo.
+- [x] B-102 [ARQ] Hallazgo de 0.5: el aviso a Discord vive provisionalmente en `media/infrastructure/discord_webhook.py`. Pasarlo al módulo `notifications` cuando exista, reaccionando al evento de clip listo. Hecho 2026-11-29 (plan de clipeadores, carrusel y Discord).
 - [ ] B-103 [ARQ] Hallazgo de 0.6: `UserRole` es otro nombre de `Role` (`accounts/domain/user.py`). Renombrar a `Role` en `accounts`, `admin` y tests, y quitar el alias. En el OpenAPI el enum ya se llama `Role`.
 - [ ] B-104 [ARQ] Hallazgo de 0.6: `videos` carga el nombre del dueño con una relación a `UserModel` (tabla `users` de `accounts`), y el worker importa `UserModel` solo para registrar las tablas. Corregir con la proyección del dueño en `videos` (evento `accounts.user.updated`) o pidiéndolo a `accounts.public`.
 - [ ] B-105 [ARQ] Hallazgo de 0.7: ante un error de integridad, los repositorios de `accounts` e `interactions` hacen `session.rollback()`, que descarta toda la unidad de trabajo, no solo su escritura. Hoy no importa (cada caso de uso hace una sola escritura), pero al combinar escrituras usar `session.begin_nested()` (SAVEPOINT).
@@ -287,7 +287,7 @@ V2, interacciones y funcionalidades con pocas dependencias:
   - El propietario acepta o rechaza; en ambos casos se elimina la sugerencia.
   - Al aceptar se reutiliza el tag por nombre o se crea, comparando sin mayúsculas ni espacios exteriores.
   - Validación por regex pendiente.
-- [ ] B-073 [API][V2 RF-05] Perfil de clipeador:
+- [x] B-073 [API][V2 RF-05] Perfil de clipeador. Hecho 2026-11-29 (plan de clipeadores, carrusel y Discord):
   - Tabla que extiende al usuario y se habilita al subir el primer clip.
   - Datos: número de clips, categoría estrella (la de más clips, calculada) y clip estrella (lo elige el usuario en su perfil).
   - Endpoint de listado de clipeadores y de sus clips.
@@ -295,7 +295,7 @@ V2, interacciones y funcionalidades con pocas dependencias:
     - en caso de empate, gana la categoría del clip más reciente;
     - sin clips, el perfil se oculta y reaparece con el siguiente;
     - el clip estrella borrado queda vacío.
-  - Plan [2026-11-29-clipeadores-carrusel-discord.md](../plans/2026-11-29-clipeadores-carrusel-discord.md) (2026-11-29).
+  - Plan [2026-11-29-clipeadores-carrusel-discord.md](../plans/archive/2026-11-29-clipeadores-carrusel-discord.md) (2026-11-29).
 - [x] B-074 [WORKER][V2 RNF-11] Miniatura selectiva:
   - Elegir el instante (minuto/segundo) en la edición del vídeo; el worker extrae ese frame.
   - Subir una imagen propia. Hoy no hay endpoint para esto, aunque el documento de V2 lo da por hecho.
@@ -317,7 +317,7 @@ V2, interacciones y funcionalidades con pocas dependencias:
   - Subida de imagen propia para categorías custom. Hoy solo se aceptan URLs; las columnas BLOB existen pero no se rellenan.
   - Tipos de imagen por concretar.
 - [ ] B-077 [API][V2 RNF-12] Espacio ocupado: tamaño de cada vídeo y espacio total en los endpoints del backoffice.
-- [ ] B-078 [WORKER][V2 RNF-07] Carrusel diario:
+- [x] B-078 [WORKER][V2 RNF-07] Carrusel diario. Hecho 2026-11-29 (plan de clipeadores, carrusel y Discord):
   - Job diario (B-066) que elige 5 clips aleatorios entre los completamente públicos (B-068) y los guarda en caché en Redis.
   - Endpoint de lectura.
   - Decidido (decisión 37):
@@ -325,14 +325,15 @@ V2, interacciones y funcionalidades con pocas dependencias:
     - con menos de 5, los que haya;
     - si se pierde la caché, se recalcula;
     - al leer, se filtran los que ya no son públicos.
-  - Plan [2026-11-29-clipeadores-carrusel-discord.md](../plans/2026-11-29-clipeadores-carrusel-discord.md) (2026-11-29).
-- [ ] B-079 [API][V2 RNF-09] Discord V2:
+  - Plan [2026-11-29-clipeadores-carrusel-discord.md](../plans/archive/2026-11-29-clipeadores-carrusel-discord.md) (2026-11-29).
+- [x] B-079 [API][V2 RNF-09] Discord V2. Hecho 2026-11-29 (plan de clipeadores, carrusel y Discord):
   - Webhooks configurables desde el backoffice por tipo de aviso: nuevos clips públicos y carrusel diario.
   - Primera tarea: prueba real en Discord con una página Open Graph de ejemplo, para confirmar la reproducción, los límites y los formatos.
   - `GET /share/{id}` con etiquetas Open Graph y redirección al frontend. El vídeo solo se sirve si el clip es visible para anónimos y tiene la acción «insertar» (decisión 43).
   - Acción «insertar» en la ACL (B-068).
   - Avisos limitados a contenido público.
-  - Plan [2026-11-29-clipeadores-carrusel-discord.md](../plans/2026-11-29-clipeadores-carrusel-discord.md) (2026-11-29).
+  - Plan [2026-11-29-clipeadores-carrusel-discord.md](../plans/archive/2026-11-29-clipeadores-carrusel-discord.md) (2026-11-29).
+- [ ] B-137 [API] Comprobar la tarjeta de `/share/{id}` en Discord (miniatura y vídeo que se reproduce) cuando haya entorno de desarrollo con dominio público. El webhook ya se probó (2026-11-29); con `localhost` Discord solo muestra el enlace. Con `app discord-probe <clip>`.
 
 Anteriores a V2:
 
@@ -425,12 +426,12 @@ Anteriores a V2:
 - [x] B-043 [API] Proveedor HTTP para Discord Webhooks con timeout, logs y errores no bloqueantes: hecho (verificado el 2026-11-16).
 - [x] B-044 [WORKER] Aviso de Discord al quedar `ready`, nunca en `pending`: hecho.
 - [-] B-045 [WORKER] Flag para publicar en Discord vídeos `is_registered_only`. Sustituido por la regla ACL de embed de B-079.
-- [ ] B-046 [WORKER] Sin duplicados de Discord en reintentos: idempotencia por video_id/evento.
+- [x] B-046 [WORKER] Sin duplicados de Discord en reintentos: idempotencia por video_id/evento. Hecho 2026-11-29 (plan de clipeadores, carrusel y Discord).
 - [-] B-047 [WORKER] Cola separada para notificaciones Discord con reintentos. Sustituido por B-079.
 - [ ] B-048 [BACKOFFICE] Estado de la notificación Discord por vídeo: pendiente, enviada, fallida u omitida por privacidad.
 - [ ] B-049 [TESTS] Tests unitarios de los payloads de eventos operativos y auditoría.
 - [ ] B-050 [TESTS] Tests HTTP que comprueben que las operaciones admin generan los audit entries y worker_events esperados.
-- [ ] B-051 [TESTS] Tests de Discord: comprobar que un fallo del webhook no cambia el estado `ready`. El payload ya tiene tests en `tests/shared/test_discord_webhook.py`.
+- [ ] B-051 [TESTS] Tests de Discord: comprobar que un fallo del webhook no cambia el estado `ready`. El payload ya tiene tests en `tests/notifications/test_discord_webhook.py`; el aviso, en `tests/notifications/test_notices.py`.
 - [ ] B-052 [DOCS] Catálogo de event_type: metadata esperada y cómo depurar por request_id/video_id/job_id.
 - [ ] B-053 [DOCS] Playbook de incidencias: Redis caído, fallo de FFmpeg, storage missing, upload 413, SteamGridDB 401/404.
 - [ ] B-054 [API] Ficheros vacíos: `app/bootstrap/{container,extension,routes}.py`, `config/env.py` y `users/application/user_service.py`. Eliminarlos o darles uso.

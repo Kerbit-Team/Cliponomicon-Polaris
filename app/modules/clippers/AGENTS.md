@@ -1,7 +1,7 @@
 # clippers — notas
 
 Perfiles de clipeador (B-073, RF-05, decisión 35). Plan:
-[docs/plans/2026-11-29-clipeadores-carrusel-discord.md](../../../docs/plans/2026-11-29-clipeadores-carrusel-discord.md).
+[docs/plans/archive/2026-11-29-clipeadores-carrusel-discord.md](../../../docs/plans/archive/2026-11-29-clipeadores-carrusel-discord.md).
 Rutas en `entrypoints/routes.py` (`/clippers`, `/me/clipper/star-clip`); casos de uso en
 `application/profiles.py`.
 

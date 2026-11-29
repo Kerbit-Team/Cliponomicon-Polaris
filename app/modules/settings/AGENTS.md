@@ -32,7 +32,7 @@ Implementa la decisión 32 (paso 1.3a). Lo que el owner ajusta desde el backoffi
 - **CORS:** `app/bootstrap/cors.py` (`SettingsCORSMiddleware`) lee `CorsSettings` en cada petición y delega en el
   `CORSMiddleware` de Starlette, que guarda mientras los orígenes no cambien. Sin orígenes no añade cabeceras.
 - **Secciones actuales** (`app/bootstrap/settings_sections.py`, en el orden del menú): `accounts` (Sesión, Inicio de sesión
-  OIDC, CORS), `videos` (Vídeos), `media` (Subidas, Procesado, Aviso en Discord), `interactions` (Interacciones) y `steam`
+  OIDC, CORS), `videos` (Vídeos), `media` (Subidas, Procesado, Miniaturas), `notifications` (Aviso en Discord), `interactions` (Interacciones) y `steam`
   (Steam y SteamGridDB). En el `.env` (`config.settings.Settings`) solo queda arranque y conexión; `APP_NAME`,
   `APP_VERSION` y `JWT_ALGORITHM` son constantes del mismo fichero.
 - **Pendiente:** la señal de recarga por NATS (paso 1.5); hasta entonces, los otros procesos tardan hasta 60 s.

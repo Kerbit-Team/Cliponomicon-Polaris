@@ -1,7 +1,7 @@
 # discovery — notas
 
 El carrusel diario (B-078, RNF-07, decisión 37) y, más adelante, la popularidad. Plan:
-[docs/plans/2026-11-29-clipeadores-carrusel-discord.md](../../../docs/plans/2026-11-29-clipeadores-carrusel-discord.md).
+[docs/plans/archive/2026-11-29-clipeadores-carrusel-discord.md](../../../docs/plans/archive/2026-11-29-clipeadores-carrusel-discord.md).
 Caso de uso `DailyCarousel` en `application/carousel.py`.
 
 ## Cómo encaja

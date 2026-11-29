@@ -5,7 +5,8 @@ from app.bootstrap.workers import SupervisorSettings
 from app.modules.access.wiring import AccessSettings
 from app.modules.accounts.public import CorsSettings, OidcSettings, SessionSettings
 from app.modules.interactions.public import InteractionsSettings
-from app.modules.media.public import DiscordSettings, ProcessingSettings, ThumbnailSettings, UploadSettings
+from app.modules.media.public import ProcessingSettings, ThumbnailSettings, UploadSettings
+from app.modules.notifications.public import DiscordSettings
 from app.modules.orchestration.public import OrchestrationSettings
 from app.modules.settings.public import register_sections
 from app.modules.steam.public import SteamSettings
