@@ -2060,3 +2060,14 @@ class FakeDiscordChannel:
         if self.error is not None:
             raise self.error
         self.posts.append((webhook_url, content))
+
+
+class FakeCatalogReferences:
+    """``CatalogReferences`` of videos (B-004): every id exists except those in ``missing``."""
+
+    def __init__(self) -> None:
+        self.missing: set = set()
+
+    def unknown(self, category_ids, tag_ids):
+        pick = lambda ids: [i for i in dict.fromkeys(ids) if i in self.missing]  # noqa: E731
+        return pick(category_ids), pick(tag_ids)

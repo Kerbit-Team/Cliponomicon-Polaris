@@ -102,3 +102,11 @@ class VideoRepository(ABC):
     @abstractmethod
     def existing_ids(self, video_ids: set[UUID]) -> set[UUID]:
         """Which of these clips still exist."""
+
+
+class CatalogReferences(ABC):
+    """The categories and tags of catalog, as videos sees them when a clip names some (B-004, B-106)."""
+
+    @abstractmethod
+    def unknown(self, category_ids: list[UUID], tag_ids: list[UUID]) -> tuple[list[UUID], list[UUID]]:
+        """The category ids and the tag ids that do not exist, each in the order given and without repeats."""

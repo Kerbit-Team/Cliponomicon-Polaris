@@ -3,8 +3,8 @@ from datetime import datetime
 from uuid import UUID
 
 from app.shared.domain.actor import Actor
-from app.modules.videos.application.errors import VideoNotFoundError, VideoPermissionError
-from app.modules.videos.domain.ports import VideoRepository
+from app.modules.videos.application.errors import VideoNotFoundError, VideoPermissionError, check_catalog_references
+from app.modules.videos.domain.ports import CatalogReferences, VideoRepository
 from app.modules.videos.domain.video import Video, can_edit_video
 from app.shared.domain.unit_of_work import UnitOfWork
 
@@ -26,9 +26,11 @@ class UpdateVideo:
         self,
         video_repository: VideoRepository,
         unit_of_work: UnitOfWork,
+        catalog: CatalogReferences | None = None,
     ) -> None:
         self.video_repository = video_repository
         self.unit_of_work = unit_of_work
+        self.catalog = catalog
 
     def execute(self, command: UpdateVideoCommand, current_user: Actor) -> Video:
         video = self.video_repository.get_by_id(command.video_id)
@@ -38,6 +40,7 @@ class UpdateVideo:
 
         if not can_edit_video(video, current_user):
             raise VideoPermissionError
+        check_catalog_references(self.catalog, command.category_ids, command.tag_ids)
 
         updated_video = self.video_repository.update_metadata(
             command.video_id,

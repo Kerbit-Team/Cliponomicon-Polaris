@@ -395,3 +395,16 @@ def test_an_upload_whose_rule_is_rejected_saves_nothing(user_factory, video_stor
 
     assert (unit_of_work.commits, unit_of_work.rollbacks, unit_of_work.saved_events) == (0, 1, [])
     assert video_storage.deleted == [video_storage.saved[0]["video_id"]]
+
+
+@pytest.mark.unit
+def test_the_catalog_adapter_reports_each_unknown_id_once_in_order():
+    from app.modules.videos.wiring import _CatalogReferences
+    from tests.factories import make_video_category, make_video_tag
+    from tests.fakes import FakeVideoCategoryRepository, FakeVideoTagRepository
+
+    category, tag = make_video_category(), make_video_tag()
+    adapter = _CatalogReferences(FakeVideoCategoryRepository([category]), FakeVideoTagRepository([tag]))
+    first, second = uuid4(), uuid4()
+
+    assert adapter.unknown([second, category.id, first, second], [tag.id]) == ([second, first], [])

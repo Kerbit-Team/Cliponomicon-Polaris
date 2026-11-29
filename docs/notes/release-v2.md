@@ -241,3 +241,10 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
   nuevo `app discord-probe <clip>` para probar la tarjeta en un canal antes de activar los avisos.
 - **Changelog:** el aviso de Discord muestra el clip con su vídeo y su miniatura, una sola vez por clip, y hay un mensaje
   diario con el carrusel.
+
+## Arreglos pequeños (B-004, B-106, 2026-11-29)
+
+- **Frontend:** subir (`POST /videos`) o editar (`PATCH /videos/{id}`) un clip con un id de categoría o de tag que no
+  existe responde 422 en vez de 500: `{"detail": "Unknown categories or tags", "category_ids": [...], "tag_ids": [...]}`,
+  con los ids que no existen. No se guarda nada.
+- **Changelog:** un id de categoría o de tag que no existe ya no da un error interno al subir o editar un clip.
