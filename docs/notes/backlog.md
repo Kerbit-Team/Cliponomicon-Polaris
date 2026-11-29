@@ -295,6 +295,7 @@ V2, interacciones y funcionalidades con pocas dependencias:
     - en caso de empate, gana la categoría del clip más reciente;
     - sin clips, el perfil se oculta y reaparece con el siguiente;
     - el clip estrella borrado queda vacío.
+  - Plan [2026-11-29-clipeadores-carrusel-discord.md](../plans/2026-11-29-clipeadores-carrusel-discord.md) (2026-11-29).
 - [x] B-074 [WORKER][V2 RNF-11] Miniatura selectiva:
   - Elegir el instante (minuto/segundo) en la edición del vídeo; el worker extrae ese frame.
   - Subir una imagen propia. Hoy no hay endpoint para esto, aunque el documento de V2 lo da por hecho.
@@ -324,12 +325,14 @@ V2, interacciones y funcionalidades con pocas dependencias:
     - con menos de 5, los que haya;
     - si se pierde la caché, se recalcula;
     - al leer, se filtran los que ya no son públicos.
+  - Plan [2026-11-29-clipeadores-carrusel-discord.md](../plans/2026-11-29-clipeadores-carrusel-discord.md) (2026-11-29).
 - [ ] B-079 [API][V2 RNF-09] Discord V2:
   - Webhooks configurables desde el backoffice por tipo de aviso: nuevos clips públicos y carrusel diario.
   - Primera tarea: prueba real en Discord con una página Open Graph de ejemplo, para confirmar la reproducción, los límites y los formatos.
   - `GET /share/{id}` con etiquetas Open Graph y redirección al frontend. El vídeo solo se sirve si el clip es visible para anónimos y tiene la acción «insertar» (decisión 43).
   - Acción «insertar» en la ACL (B-068).
   - Avisos limitados a contenido público.
+  - Plan [2026-11-29-clipeadores-carrusel-discord.md](../plans/2026-11-29-clipeadores-carrusel-discord.md) (2026-11-29).
 
 Anteriores a V2:
 
