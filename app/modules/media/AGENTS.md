@@ -93,6 +93,13 @@ sequenceDiagram
     end
 ```
 
+## Ficheros por un enlace temporal
+
+`/links/{code}/stream`, `/thumbnail`, `/download` y `/clip` (B-069) usan las mismas respuestas que las rutas de
+`/videos/{id}` y `/clip/{id}` (`_stream_response`, `_download_response`…), con un `GetVideo` que pregunta al enlace
+(`get_get_video_by_link`). «Incrustar» es `/links/{code}/clip`. Todo fallo del enlace, también la acción que no da,
+es el mismo 404.
+
 ## Diagrama: acceso a ficheros de vídeo
 
 ```mermaid

@@ -22,6 +22,7 @@ from app.modules.accounts.wiring import (
     get_optional_current_actor_from_user,
 )
 from app.modules.catalog.entrypoints.catalog_routes import router as catalog_router
+from app.modules.interactions.entrypoints.interactions_routes import links_router as interaction_links_router
 from app.modules.interactions.entrypoints.interactions_routes import router as interactions_router
 from app.modules.media.entrypoints.routes import router as media_router
 from app.modules.videos.entrypoints.routes import router as videos_router
@@ -210,6 +211,7 @@ def create_app() -> FastAPI:
     app.include_router(catalog_router)
     app.include_router(tags_router)
     app.include_router(interactions_router)
+    app.include_router(interaction_links_router)
     mount_backoffice(app)
 
     return app

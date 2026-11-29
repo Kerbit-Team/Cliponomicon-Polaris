@@ -1,12 +1,12 @@
 # Enlaces temporales
 
-**Estado:** Fase A HECHA 2026-11-29
+**Estado:** Fases A y B HECHAS 2026-11-29
 **Backlog:** B-069 · **Requisitos:** RF-12 · **Conduce:** SrSpooderman
 
 | Fase | Se ocupa de | Necesita | Estado |
 |---|---|---|---|
 | A | Tabla, dominio del enlace en `access` y rutas para crear, listar y revocar | — | `HECHA (2026-11-29)` |
-| B | Rutas `/links/{code}`: detalle, ficheros, MP4 para incrustar, reacciones y favoritos | A | `PENDIENTE` |
+| B | Rutas `/links/{code}`: detalle, ficheros, MP4 para incrustar, reacciones y favoritos | A | `HECHA (2026-11-29)` |
 | C | Pantalla del backoffice, ajustes y tarea que borra los enlaces viejos | A | `PENDIENTE` |
 
 ## El encargo
@@ -95,16 +95,16 @@ Es lo siguiente de la fase 2 de [2026-11-24-fases-v2.md](2026-11-24-fases-v2.md)
 
 ## Fase B: usar un enlace
 
-- [ ] Caso de uso `OpenLink`: busca por el hash, comprueba caducidad, revocación y audiencia, y responde con el clip o
+- [x] Caso de uso `OpenLink`: busca por el hash, comprueba caducidad, revocación y audiencia, y responde con el clip o
   con un único error «enlace no válido». Al abrirlo con `GET /links/{code}`, suma un uso y guarda la fecha.
-- [ ] `GET /links/{code}`: el detalle del clip, con el mismo schema que `GET /videos/{id}` más las acciones que da el
+- [x] `GET /links/{code}`: el detalle del clip, con el mismo schema que `GET /videos/{id}` más las acciones que da el
   enlace.
-- [ ] Ficheros: `/links/{code}/stream` y `/thumbnail` («ver»), `/download` («descargar») y `/clip` («incrustar»), con
+- [x] Ficheros: `/links/{code}/stream` y `/thumbnail` («ver»), `/download` («descargar») y `/clip` («incrustar»), con
   la entrega de `media`. No cuentan como uso.
-- [ ] `POST`/`DELETE /links/{code}/reactions` y `/links/{code}/favorite`, con «interactuar» y sesión obligatoria.
-- [ ] Toda respuesta de fallo es el mismo 404 con el mismo cuerpo: código inexistente, caducado, revocado, clip
+- [x] `POST`/`DELETE /links/{code}/reactions` y `/links/{code}/favorite`, con «interactuar» y sesión obligatoria.
+- [x] Toda respuesta de fallo es el mismo 404 con el mismo cuerpo: código inexistente, caducado, revocado, clip
   borrado, audiencia que no encaja o acción que el enlace no da. Un test lo compara caso por caso.
-- [ ] Tests HTTP y de casos de uso; `api.md`, `release-v2.md` y `AGENTS.md` de `access`, `media` e `interactions`.
+- [x] Tests HTTP y de casos de uso; `api.md`, `release-v2.md` y `AGENTS.md` de `access`, `media` e `interactions`.
 
 ## Fase C: backoffice, ajustes y limpieza
 
@@ -165,6 +165,31 @@ Nada: todo lo preguntado al escribir el plan está respondido en *El encargo*.
     - `/me/links` sin código, revocación con el estado `revoked`, y auditoría `access.link.create` y
       `access.link.revoke`.
     - Los usuarios, sesiones, enlaces y auditoría de prueba se borraron.
+- **Fase B (2026-11-29):**
+  - `OpenLinks` y `LinkGrant` (`access/application/links.py`). Un `LinkGrant` responde a `can()` como `CheckAccess`,
+    desde el enlace. Los casos de uso que ya había (`GetVideo`, `FavoriteVideo`, `ReactToVideo`) lo reciben y sirven
+    el clip sin saber de enlaces.
+  - **Las rutas no están todas en un fichero nuevo.** Las excepciones de `lint-imports` (que solo pueden reducirse)
+    dejan usar `interactions` desde `videos/entrypoints/routes.py`, no desde otro fichero. Por eso:
+    - `GET /links/{code}` vive en `videos/entrypoints/routes.py`;
+    - los ficheros, en `media/entrypoints/routes.py`;
+    - las reacciones y el favorito, en `interactions_routes.py`, en un segundo router sin el prefijo
+      `/interactions`.
+  - Las rutas de ficheros de `media` se partieron en dos: la comprobación de acceso y la respuesta
+    (`_stream_response`, `_download_response`, `_clip_response`, `_thumbnail_response`). Las de `/videos/{id}` no
+    cambian de comportamiento.
+  - El detalle por enlace es `GET /videos/{id}` más `link_actions` y `link_expires_at`.
+  - Un código de más de 64 caracteres se busca como inexistente, para que dé el mismo 404 y no un 422.
+  - Sin sesión, reaccionar o guardar en favoritos por un enlace da 401 antes de mirar el enlace. Esa respuesta no dice
+    nada del clip.
+  - No hay `GET /links/{code}/reactions`: el detalle ya trae las reacciones.
+  - Probado en el stack de desarrollo, con un clip `ready` bloqueado para anónimos:
+    - el anónimo recibe 403 en `/videos/{id}` y en su `/stream`;
+    - con un enlace de «ver», abre `/links/{code}`, su `/stream` (un MP4) y su `/thumbnail`, pero `/download` y
+      `/clip` dan 404;
+    - los usos suben a 1 tras una apertura y varias peticiones de ficheros;
+    - un código inventado, el enlace revocado y el caducado dan el mismo `404 Link not found`.
+    - La regla, los enlaces, la auditoría, la sesión y el usuario de prueba se borraron, y se vació la caché de la ACL.
 
 ## Al terminar
 

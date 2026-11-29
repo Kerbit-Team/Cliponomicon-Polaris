@@ -1,7 +1,8 @@
 from dataclasses import replace
+from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app.modules.access.domain.links import LinkAudience, TemporaryLink
@@ -82,3 +83,15 @@ class SqlAlchemyTemporaryLinkRepository(TemporaryLinkRepository):
         result = self.session.execute(delete(TemporaryLinkModel).where(TemporaryLinkModel.clip_id == str(clip_id)))
         flush_changes(self.session)
         return result.rowcount or 0
+
+    def by_code_hash(self, code_hash: str) -> TemporaryLink | None:
+        model = self.session.scalar(select(TemporaryLinkModel).where(TemporaryLinkModel.code_hash == code_hash))
+        return _to_domain(model) if model is not None else None
+
+    def record_use(self, link_id: UUID, at: datetime) -> None:
+        self.session.execute(
+            update(TemporaryLinkModel)
+            .where(TemporaryLinkModel.id == str(link_id))
+            .values(uses=TemporaryLinkModel.uses + 1, last_used_at=at)
+        )
+        flush_changes(self.session)

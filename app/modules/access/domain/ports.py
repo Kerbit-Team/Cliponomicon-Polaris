@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from datetime import datetime
 from uuid import UUID
 
 from app.modules.access.domain.links import TemporaryLink
@@ -144,3 +145,11 @@ class TemporaryLinkRepository(ABC):
     @abstractmethod
     def remove_of_clip(self, clip_id: UUID) -> int:
         """Delete the links of a clip; returns how many."""
+
+    @abstractmethod
+    def by_code_hash(self, code_hash: str) -> TemporaryLink | None:
+        pass
+
+    @abstractmethod
+    def record_use(self, link_id: UUID, at: datetime) -> None:
+        """Add one use and set the last one, in a single update (two openings at once both count)."""

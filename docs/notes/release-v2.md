@@ -147,3 +147,11 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
 - **Backoffice:** sección nueva «Acceso» en Configuración, con la duración por defecto y la máxima de los enlaces, y
   los días que se guardan los caducados o revocados.
 - **Devops:** migración nueva `f3c9a1d7b5e2` (tabla `temporary_links`), con `downgrade`.
+
+## Enlaces temporales, fase B (B-069, 2026-11-29)
+
+- **Frontend:** rutas nuevas para abrir un enlace, sin el id del clip en la URL ([api.md](api.md) › Enlaces
+  temporales): `GET /links/{code}` (el clip, con `link_actions` y `link_expires_at`), sus ficheros (`/stream`,
+  `/thumbnail`, `/download`, `/clip`) y sus reacciones y favorito. Hace falta una página «clip desde un enlace» que use
+  solo esas rutas: las de `/videos/{id}` siguen la ACL normal y pueden dar 403 a quien llega por el enlace. Cualquier
+  fallo del enlace es `404 Link not found`.

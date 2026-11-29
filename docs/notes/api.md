@@ -24,6 +24,10 @@ Si la API se sirve con `APP_ROOT_PATH` (p. ej. `/api` detrás de Nginx), todas l
 | `/category/*` | `catalog` | `catalog/entrypoints/catalog_routes.py` |
 | `/tags/*` | `catalog` | `catalog/entrypoints/tag_routes.py` |
 | `/interactions/*` | `interactions` | `interactions/entrypoints/interactions_routes.py` |
+| `/videos/{id}/links`, `/me/links` | `videos` | `videos/entrypoints/link_routes.py` |
+| `/links/{code}` | `videos` | `videos/entrypoints/routes.py` |
+| `/links/{code}/stream`, `/thumbnail`, `/download`, `/clip` | `media` | `media/entrypoints/routes.py` |
+| `/links/{code}/favorite`, `/links/{code}/reactions` | `interactions` | `interactions/entrypoints/interactions_routes.py` (`links_router`) |
 
 En el OpenAPI, el enum de roles se llama `Role` desde el paso 0.6 (antes `UserRole`); los valores no cambian.
 
@@ -114,6 +118,23 @@ borrado de un clip ajeno por un super admin (`video.delete`). Las respuestas no 
 | GET | `/me/links` | Auth | Enlaces que creó quien llama, el más nuevo primero. Paginado (`limit`, `offset`), con `total`. |
 | GET | `/clip/{video_id}` | Opcional | Mejor variante H.264 disponible (enlace para compartir). |
 | GET | `/clip/{video_id}/h264` | Opcional | Siempre `low_h264` (usado en Discord). |
+
+## Enlaces temporales (`/links/{code}`)
+
+Quien recibe un enlace (B-069, decisión 28b). El enlace manda sobre la ACL del clip: abre un clip que las reglas
+ocultan, pero solo con las acciones que da. **Cualquier fallo responde lo mismo, `404 {"detail": "Link not found"}`**:
+código inexistente, caducado o revocado, clip borrado, enlace solo para registrados sin sesión, o acción que el enlace
+no da. Así no se sabe si el clip existe.
+
+| Método | Ruta | Auth | Notas |
+| --- | --- | --- | --- |
+| GET | `/links/{code}` | Opcional | El clip, con los campos de `GET /videos/{id}` más `link_actions` y `link_expires_at`. Necesita «ver». Cada apertura con éxito suma un uso. |
+| GET | `/links/{code}/stream` | Opcional | Como `/videos/{id}/stream`, con `variant_type`. Necesita «ver». No suma uso. |
+| GET | `/links/{code}/thumbnail` | Opcional | Necesita «ver». No suma uso. |
+| GET | `/links/{code}/download` | Opcional | El original. Necesita «descargar». No suma uso. |
+| GET | `/links/{code}/clip` | Opcional | El MP4 solo, como `/clip/{id}`, para Discord o un reproductor. Necesita «incrustar». No suma uso. |
+| POST · DELETE | `/links/{code}/favorite` | Auth | Necesita «interactuar». 204. Sin sesión, 401 antes de mirar el enlace. El favorito sale en «Mis favoritos» solo mientras la ACL deje ver el clip. |
+| POST · DELETE | `/links/{code}/reactions` | Auth | Como `/interactions/videos/{id}/reactions`; necesita «interactuar». 409 al pasar el máximo de reacciones. |
 
 ## Categorías (`/category`)
 

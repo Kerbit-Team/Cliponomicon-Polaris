@@ -9,6 +9,7 @@ from app.modules.access.application.rules import AccessError, AccessPermissionEr
 from app.modules.access.domain.links import (
     PREFIX_LENGTH,
     LinkAudience,
+    LinkStatus,
     TemporaryLink,
     hash_code,
     new_code,
@@ -25,6 +26,14 @@ logger = get_logger(__name__)
 
 class LinkNotFoundError(AccessError):
     pass
+
+
+class LinkUnavailableError(AccessError):
+    """The one answer for a link that does not work, whatever the reason (decision 28b).
+
+    No such code, expired, revoked, a deleted clip, an audience or an action the
+    link does not cover: the caller cannot tell which, nor whether the clip exists.
+    """
 
 
 class LinkDurationError(AccessError):
@@ -153,3 +162,54 @@ class ManageLinks:
                 metadata=_describe(link),
             )
         )
+
+
+MAX_CODE_LENGTH = 64  # a longer code is not one of ours; it is looked up as nothing, not refused differently
+
+
+class LinkGrant:
+    """Answers like ``CheckAccess``, but from one link: only its clip and only its actions.
+
+    Why it exists:
+        A link prevails over the clip's ACL (decision 28b), and the use cases
+        that serve a clip (detail, files, reactions, favorites) already ask an
+        object with ``can``. Given this one instead, they serve the clip through
+        the link without knowing about links. Without a usable link it admits
+        nothing, so every failure takes the same path.
+    """
+
+    def __init__(self, link: TemporaryLink | None, now: datetime) -> None:
+        self.link = link
+        self.now = now
+
+    @property
+    def clip_id(self) -> UUID | None:
+        return self.link.clip_id if self.link is not None else None
+
+    def can(self, actor: Actor | None, action: Action, clip: ClipFacts) -> bool:
+        return self.link is not None and clip.id == self.link.clip_id and self.link.admits(actor, action, self.now)
+
+
+class OpenLinks:
+    """Find the link of a code and count its openings (decision 28b, B-069)."""
+
+    def __init__(
+        self, links: TemporaryLinkRepository, unit_of_work: UnitOfWork, now: Callable[[], datetime]
+    ) -> None:
+        self.links = links
+        self.unit_of_work = unit_of_work
+        self.now = now
+
+    def grant(self, code: str) -> LinkGrant:
+        now = self.now()
+        link = self.links.by_code_hash(hash_code(code)) if len(code) <= MAX_CODE_LENGTH else None
+        if link is not None and link.status(now) != LinkStatus.ACTIVE:
+            link = None
+        return LinkGrant(link, now)
+
+    def record_use(self, grant: LinkGrant) -> None:
+        """Count one opening of ``GET /links/{code}``; file requests do not count (phase A answer)."""
+        if grant.link is None:
+            return
+        self.links.record_use(grant.link.id, self.now())
+        self.unit_of_work.commit()

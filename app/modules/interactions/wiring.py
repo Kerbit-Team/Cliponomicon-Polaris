@@ -1,8 +1,8 @@
 from fastapi import Depends
 from sqlalchemy.orm import Session
 
-from app.modules.access.public import CheckAccess
-from app.modules.access.wiring import get_check_access
+from app.modules.access.public import CheckAccess, LinkGrant
+from app.modules.access.wiring import get_check_access, get_link_grant
 from app.modules.interactions.application.favorite_video import FavoriteVideo
 from app.modules.interactions.application.react_to_video import ReactToVideo
 from app.modules.interactions.domain.ports import InteractionRepository
@@ -41,4 +41,32 @@ def get_react_to_video(
         unit_of_work,
         lambda: read_settings(InteractionsSettings).max_reactions_per_user,
         check_access,
+    )
+
+
+# Through a temporary link (B-069): the same use cases, asking the link's grant instead of the ACL.
+get_grant_of_link = get_link_grant  # the routes reach access's dependency through this wiring
+
+
+def get_favorite_video_by_link(
+    video_repository: VideoRepository = Depends(get_video_repository),
+    interaction_repository: InteractionRepository = Depends(get_interaction_repository),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
+    grant: LinkGrant = Depends(get_link_grant),
+) -> FavoriteVideo:
+    return FavoriteVideo(video_repository, interaction_repository, unit_of_work, grant)
+
+
+def get_react_to_video_by_link(
+    video_repository: VideoRepository = Depends(get_video_repository),
+    interaction_repository: InteractionRepository = Depends(get_interaction_repository),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
+    grant: LinkGrant = Depends(get_link_grant),
+) -> ReactToVideo:
+    return ReactToVideo(
+        video_repository,
+        interaction_repository,
+        unit_of_work,
+        lambda: read_settings(InteractionsSettings).max_reactions_per_user,
+        grant,
     )
