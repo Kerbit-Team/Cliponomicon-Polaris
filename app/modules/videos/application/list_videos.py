@@ -24,6 +24,7 @@ class ListVideosQuery:
     created_to: date | None = None
     edited: bool | None = None
     processing_status: VideoProcessingStatus | None = None
+    seen: bool | None = None  # only with a session (B-070); the route refuses it without one
     sort_by: str = VIDEO_LIST_DEFAULT_SORT_BY
     sort_direction: str = VIDEO_LIST_DEFAULT_SORT_DIRECTION
     limit: int = 20
@@ -51,6 +52,8 @@ class ListVideos:
                 edited=query.edited,
                 processing_status=query.processing_status.value if query.processing_status else None,
                 access=self.check_access.view_filter(current_user),
+                seen_by=current_user.id if current_user is not None and query.seen is not None else None,
+                seen=query.seen if current_user is not None else None,
                 sort_by=query.sort_by,
                 sort_direction=query.sort_direction,
             ),

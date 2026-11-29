@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 from app.modules.access.wiring import get_decision_cache as _real_get_decision_cache
 from app.bootstrap.app_factory import create_app
-from app.modules.interactions.wiring import get_interaction_repository
+from app.modules.interactions.wiring import get_interaction_repository, get_view_repository
 from app.modules.media.wiring import get_media_processing_repository
 from app.bootstrap.cli import generate_key
 from app.modules.settings.domain.model import StoredValue
@@ -21,6 +21,7 @@ from tests.fakes import (
     FakeAuditLog,
     FakeIdempotencyRepository,
     FakeInteractionRepository,
+    FakeViewRepository,
     FakeMediaProcessingRepository,
     FakePasswordHasher,
     FakeSteamClient,
@@ -230,6 +231,7 @@ def app(
     app.dependency_overrides[get_interaction_repository] = lambda: FakeInteractionRepository(
         current_video_fake()
     )
+    app.dependency_overrides[get_view_repository] = lambda: FakeViewRepository(current_video_fake())
     app.dependency_overrides[get_media_processing_repository] = lambda: FakeMediaProcessingRepository(
         current_video_fake()
     )

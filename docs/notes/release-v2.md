@@ -161,3 +161,13 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
 - **Backoffice:** pantalla «Enlaces temporales» (admins), con todos los enlaces, su estado y sus usos, y «Revocar».
   Tarea programada nueva «Purga de enlaces temporales caducados o revocados» (`access.links.purge`, cada día a las
   04:15 UTC): borra los que caducaron o se revocaron hace más de los días de Configuración › Acceso (30 por defecto).
+
+## Vistos, comentarios y miniatura, fase A (B-070, 2026-11-29)
+
+- **Frontend:** vistos por usuario ([api.md](api.md) › Vídeos):
+  - `POST /videos/{id}/views` al empezar la reproducción, con `origin` y `device` (`POST /links/{code}/views` desde un
+    enlace);
+  - `PUT`/`DELETE /videos/{id}/seen` y `POST /videos/seen` para marcar a mano;
+  - `seen` y `seen_at` en `GET /videos`, `GET /videos/{id}`, `GET /links/{code}` y «Mis favoritos», `null` sin sesión;
+  - filtro `GET /videos?seen=false` para «sin ver» (401 sin sesión).
+- **Devops:** migración nueva `a4d8e2f6c1b3` (tabla `video_views`), con `downgrade`.

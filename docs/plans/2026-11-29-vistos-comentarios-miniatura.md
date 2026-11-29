@@ -1,11 +1,11 @@
 # Vistos, comentarios y miniatura
 
-**Estado:** SIN EMPEZAR
+**Estado:** Fase A HECHA 2026-11-29
 **Backlog:** B-070, B-071, B-074 · **Requisitos:** RF-02, RNF-02, RF-06.2, RNF-11 · **Conduce:** SrSpooderman
 
 | Fase | Se ocupa de | Necesita | Estado |
 |---|---|---|---|
-| A | Vistos: tabla, rutas, campos y filtro en los listados | — | `PENDIENTE` |
+| A | Vistos: tabla, rutas, campos y filtro en los listados | — | `HECHA (2026-11-29)` |
 | B | Comentarios: tabla, rutas, contador y pantalla del backoffice | — | `PENDIENTE` |
 | C | Miniatura: instante o imagen propia, flujo del orquestador y estado | — | `PENDIENTE` |
 
@@ -81,6 +81,12 @@
 - **Tamaño máximo de una imagen subida:** 5 MB, ajustable en Configuración. Una más grande se rechaza con 413 antes de
   guardarla.
 
+### Respondido a mitad de trabajo
+
+- **Fase A (2026-11-29):** el filtro `?seen=` une `video_views` (de `interactions`) en el SQL del listado de `videos`.
+  Se acepta una excepción nueva en `.importlinter`, `videos.infrastructure.repository ->
+  interactions.infrastructure.models`, marcada con B-099 como la de «Mis favoritos».
+
 ## Contra qué corre
 
 - **Decisión 33 (vistos):**
@@ -125,22 +131,29 @@
 
 ## Fase A: vistos
 
-- [ ] Dominio y tabla `video_views` en `interactions`: usuario, clip, `seen`, `first_seen_at`, `last_seen_at`,
+- [x] Dominio y tabla `video_views` en `interactions`: usuario, clip, `seen`, `first_seen_at`, `last_seen_at`,
   `view_count`, `last_origin`, `last_device`, con una fila única por usuario y clip. Migración con `downgrade`.
-- [ ] Casos de uso:
+- [x] Casos de uso:
   - registrar una visualización (con «ver», y sin efecto para los anónimos);
   - marcar y desmarcar;
   - marcar varios, con una lista o «todos».
   - Dos visualizaciones a la vez no deben perder ninguna: se usa un upsert.
-- [ ] Rutas `POST /videos/{id}/views`, `PUT`/`DELETE /videos/{id}/seen`, `POST /videos/seen` y
+- [x] Rutas `POST /videos/{id}/views`, `PUT`/`DELETE /videos/{id}/seen`, `POST /videos/seen` y
   `POST /links/{code}/views`.
-- [ ] `seen` y `seen_at` en `GET /videos`, `GET /videos/{id}` y «Mis favoritos»; filtro `?seen=` en el SQL del
+- [x] `seen` y `seen_at` en `GET /videos`, `GET /videos/{id}` y «Mis favoritos»; filtro `?seen=` en el SQL del
   listado.
-- [ ] Tests:
+- [x] Tests:
   - de los casos de uso;
   - contra la base: el upsert y el filtro con la paginación;
   - HTTP: 401, 403/404, 422 y el origen `link`.
-- [ ] `api.md`, `release-v2.md`, `AGENTS.md` de `interactions` y `videos`.
+- [x] `api.md`, `release-v2.md`, `AGENTS.md` de `interactions` y `videos`.
+
+Cómo quedó la fase A:
+- `seen_at` (cuándo pasó a visto la última vez, por una visualización o a mano) se añadió a la tabla: sin él, «marcar
+  a mano» no tendría fecha, porque no toca `first_seen_at` ni `last_seen_at`.
+- `TrackViews` no importa `videos`: recibe un `ClipLookup` montado en `wiring.py`, sin excepción nueva para eso.
+- El router sin prefijo de `interactions` se llama ahora `unprefixed_router` (antes `links_router`), porque lleva
+  también las rutas `/videos/...` de los vistos.
 
 ## Fase B: comentarios
 

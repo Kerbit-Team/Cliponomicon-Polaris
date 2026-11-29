@@ -16,6 +16,8 @@ clip↔categoría y clip↔tag. Emite `videos.clip.created` y `videos.clip.delet
 - `clip_facts(video)` (en `public.py`) da a la ACL lo que necesita del clip: id, dueño, categorías y tags.
 - Las reglas de un clip (`ClipAccessRules`) y sus enlaces temporales (`ClipLinks`, rutas en
   `entrypoints/link_routes.py`, B-069) cargan el clip y pasan su `ClipFacts` a `access`, que decide quién puede.
+- `seen` y `seen_at` (B-070) salen en el listado, el detalle y el enlace, solo con sesión. El filtro `?seen=` vive en
+  `VideoListFilters` (`seen_by`, `seen`) y une `video_views` de `interactions` (excepción B-099).
 - Editar metadata: propietario, admin o super_admin. Borrar: propietario o super_admin
   (`videos/domain/video.py`; no son de la ACL).
 

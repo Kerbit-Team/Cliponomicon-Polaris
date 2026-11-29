@@ -24,6 +24,7 @@ from app.modules.catalog.domain.catalog import (
     VideoTagCreate,
 )
 from app.modules.interactions.domain.interaction import VideoReaction
+from app.modules.interactions.domain.views import VideoView
 from app.shared.infrastructure.providers.steam.steam_client import SteamApiError
 from tests.factories import (
     make_steam_game,
@@ -205,6 +206,7 @@ class FakeVideoRepository:
         self.processing_errors: dict[UUID, list[VideoProcessingError]] = {}
         self.favorites: set[tuple[UUID, UUID]] = set()
         self.reactions: dict[tuple[UUID, UUID, str], VideoReaction] = {}
+        self.views: dict[tuple[UUID, UUID], VideoView] = {}  # (video_id, user_id), B-070
         self.tags: dict[UUID, VideoTag] = {}
         # Owners the real repository would load from the users table.
         self.owners: dict[UUID, VideoOwner] = {}
@@ -271,6 +273,12 @@ class FakeVideoRepository:
                 for video in videos
                 if tag_ids & {tag.id for tag in video.tags}
             ]
+        if filters.seen is not None and filters.seen_by is not None:
+            def is_seen(video) -> bool:
+                view = self.views.get((video.id, filters.seen_by))
+                return view is not None and view.seen
+
+            videos = [video for video in videos if is_seen(video) is filters.seen]
 
         videos = self._sort_videos(videos, filters)
 
@@ -1769,3 +1777,60 @@ class FakeTemporaryLinkRepository:
         for link_id in gone:
             del self.links[link_id]
         return len(gone)
+
+
+class FakeViewRepository:
+    """In-memory seen and not seen (B-070), on the video fake so ``?seen=`` and the ACL see the same clips."""
+
+    def __init__(self, video_repository: FakeVideoRepository) -> None:
+        self.video_repository = video_repository
+
+    @property
+    def views(self):
+        return self.video_repository.views
+
+    def record_view(self, video_id, user_id, at, origin, device) -> None:
+        old = self.views.get((video_id, user_id))
+        if old is None:
+            self.views[(video_id, user_id)] = VideoView(video_id, user_id, True, at, at, at, 1, origin, device)
+            return
+        self.views[(video_id, user_id)] = replace(
+            old,
+            seen=True,
+            seen_at=old.seen_at if old.seen else at,
+            first_seen_at=old.first_seen_at or at,
+            last_seen_at=at,
+            view_count=old.view_count + 1,
+            last_origin=origin,
+            last_device=device,
+        )
+
+    def mark_seen(self, video_ids, user_id, at) -> None:
+        for video_id in video_ids:
+            old = self.views.get((video_id, user_id))
+            if old is None:
+                self.views[(video_id, user_id)] = VideoView(video_id, user_id, True, at, None, None, 0, None, None)
+            elif not old.seen:
+                self.views[(video_id, user_id)] = replace(old, seen=True, seen_at=at)
+
+    def unmark(self, video_id, user_id) -> None:
+        old = self.views.get((video_id, user_id))
+        if old is not None:
+            self.views[(video_id, user_id)] = replace(old, seen=False)
+
+    def get(self, video_id, user_id):
+        return self.views.get((video_id, user_id))
+
+    def seen_at_by_video(self, user_id, video_ids):
+        return {
+            video_id: view.seen_at
+            for video_id in video_ids
+            if (view := self.views.get((video_id, user_id))) is not None and view.seen
+        }
+
+    def visible_clip_ids(self, access, video_ids):
+        videos = self.video_repository.videos.values()
+        if video_ids is not None:
+            wanted = set(video_ids)
+            videos = [video for video in videos if video.id in wanted]
+        return [video.id for video in _admitted(videos, access)]

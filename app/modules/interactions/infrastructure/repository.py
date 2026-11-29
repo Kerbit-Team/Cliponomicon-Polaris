@@ -1,16 +1,18 @@
 from __future__ import annotations
 
-from uuid import UUID
+from datetime import datetime
+from uuid import UUID, uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.modules.access.public import ViewFilter
 from app.modules.interactions.domain.interaction import VideoReaction
-from app.modules.interactions.domain.ports import InteractionRepository
+from app.modules.interactions.domain.ports import InteractionRepository, ViewRepository
+from app.modules.interactions.domain.views import VideoView, ViewOrigin
 from app.modules.interactions.infrastructure.mappers import video_reaction_model_to_domain
-from app.modules.interactions.infrastructure.models import VideoFavoriteModel, VideoReactionModel
+from app.modules.interactions.infrastructure.models import VideoFavoriteModel, VideoReactionModel, VideoViewModel
 from app.modules.videos.domain.ports import VideoListResult
 from app.modules.videos.infrastructure.mappers import video_model_to_domain
 from app.modules.videos.infrastructure.access_filter import access_condition  # B-099, see .importlinter
@@ -195,3 +197,127 @@ class SqlAlchemyInteractionRepository(InteractionRepository):
         )
 
         return {reaction_type: count for reaction_type, count in self.session.execute(statement)}
+
+
+_UPSERT_BATCH = 500
+
+
+def _upsert(session: Session, rows: list[dict], updates) -> None:
+    """Insert ``rows`` into ``video_views``, or update the row of the same user and clip.
+
+    Why it exists:
+        Two plays of the same clip at once must both count, so the row is
+        written in one statement instead of read and then written. MySQL and
+        SQLite (the tests) spell it differently. ``updates(existing, new)``
+        gives the assignments, in order: MySQL applies them left to right on
+        the already updated row, so a column that reads ``seen`` goes before
+        ``seen``.
+    """
+    table = VideoViewModel.__table__
+    dialect = session.get_bind().dialect.name
+    for start in range(0, len(rows), _UPSERT_BATCH):
+        batch = rows[start : start + _UPSERT_BATCH]
+        if dialect in ("mysql", "mariadb"):
+            from sqlalchemy.dialects.mysql import insert
+
+            statement = insert(table).values(batch)
+            statement = statement.on_duplicate_key_update(updates(table.c, statement.inserted))
+        else:
+            from sqlalchemy.dialects.sqlite import insert
+
+            statement = insert(table).values(batch)
+            statement = statement.on_conflict_do_update(
+                index_elements=["video_id", "user_id"], set_=dict(updates(table.c, statement.excluded))
+            )
+        session.execute(statement)
+    flush_changes(session)
+
+
+def _view_to_domain(model: VideoViewModel) -> VideoView:
+    return VideoView(
+        video_id=UUID(model.video_id),
+        user_id=UUID(model.user_id),
+        seen=model.seen,
+        seen_at=model.seen_at,
+        first_seen_at=model.first_seen_at,
+        last_seen_at=model.last_seen_at,
+        view_count=model.view_count,
+        last_origin=ViewOrigin(model.last_origin) if model.last_origin else None,
+        last_device=model.last_device,
+    )
+
+
+class SqlAlchemyViewRepository(ViewRepository):
+    def __init__(self, session: Session) -> None:
+        self.session = session
+
+    def record_view(self, video_id: UUID, user_id: UUID, at: datetime, origin: ViewOrigin, device: str | None) -> None:
+        row = {
+            "id": str(uuid4()), "video_id": str(video_id), "user_id": str(user_id), "seen": True, "seen_at": at,
+            "first_seen_at": at, "last_seen_at": at, "view_count": 1, "last_origin": origin.value, "last_device": device,
+        }
+        _upsert(
+            self.session,
+            [row],
+            lambda old, new: [
+                ("seen_at", case((old.seen.is_(True), old.seen_at), else_=new.seen_at)),  # before «seen»
+                ("seen", new.seen),
+                ("first_seen_at", func.coalesce(old.first_seen_at, new.first_seen_at)),
+                ("last_seen_at", new.last_seen_at),
+                ("view_count", old.view_count + 1),
+                ("last_origin", new.last_origin),
+                ("last_device", new.last_device),
+            ],
+        )
+
+    def mark_seen(self, video_ids: list[UUID], user_id: UUID, at: datetime) -> None:
+        rows = [
+            {
+                "id": str(uuid4()), "video_id": str(video_id), "user_id": str(user_id), "seen": True, "seen_at": at,
+                "first_seen_at": None, "last_seen_at": None, "view_count": 0, "last_origin": None, "last_device": None,
+            }
+            for video_id in video_ids
+        ]
+        if rows:
+            _upsert(
+                self.session,
+                rows,
+                lambda old, new: [
+                    ("seen_at", case((old.seen.is_(True), old.seen_at), else_=new.seen_at)),  # before «seen»
+                    ("seen", new.seen),
+                ],
+            )
+
+    def unmark(self, video_id: UUID, user_id: UUID) -> None:
+        self.session.execute(
+            update(VideoViewModel)
+            .where(VideoViewModel.video_id == str(video_id), VideoViewModel.user_id == str(user_id))
+            .values(seen=False)
+        )
+        flush_changes(self.session)
+
+    def get(self, video_id: UUID, user_id: UUID) -> VideoView | None:
+        model = self.session.scalar(
+            select(VideoViewModel).where(
+                VideoViewModel.video_id == str(video_id), VideoViewModel.user_id == str(user_id)
+            )
+        )
+        return _view_to_domain(model) if model is not None else None
+
+    def seen_at_by_video(self, user_id: UUID, video_ids: list[UUID]) -> dict[UUID, datetime | None]:
+        if not video_ids:
+            return {}
+        rows = self.session.execute(
+            select(VideoViewModel.video_id, VideoViewModel.seen_at).where(
+                VideoViewModel.user_id == str(user_id),
+                VideoViewModel.seen.is_(True),
+                VideoViewModel.video_id.in_([str(video_id) for video_id in video_ids]),
+            )
+        )
+        return {UUID(video_id): seen_at for video_id, seen_at in rows}
+
+    def visible_clip_ids(self, access: ViewFilter, video_ids: list[UUID] | None) -> list[UUID]:
+        statement = select(VideoModel.id).where(access_condition(access))
+        if video_ids is not None:
+            statement = statement.where(VideoModel.id.in_([str(video_id) for video_id in video_ids]))
+        return [UUID(video_id) for video_id in self.session.scalars(statement)]

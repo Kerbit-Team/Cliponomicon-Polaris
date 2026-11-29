@@ -4,13 +4,20 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from app.shared.wiring import get_current_actor, get_optional_current_actor
 from app.shared.domain.actor import Actor
-from app.modules.interactions.domain.ports import InteractionRepository
+from app.modules.interactions.domain.ports import InteractionRepository, ViewRepository
 from app.modules.videos.application.errors import VideoNotFoundError, VideoPermissionError
 from app.modules.interactions.application.errors import VideoReactionLimitError
 from app.modules.interactions.application.favorite_video import FavoriteVideo
 from app.modules.interactions.application.react_to_video import ReactToVideo
+from app.modules.interactions.application.views import TrackViews
+from app.modules.interactions.application.errors import ClipNotFoundError, ClipNotVisibleError
+from app.modules.interactions.domain.views import ViewOrigin
 from app.modules.videos.entrypoints.schemas import VideoListResponse
 from app.modules.interactions.entrypoints.schemas import (
+    LinkViewRequest,
+    MarkSeenRequest,
+    MarkSeenResponse,
+    VideoViewRequest,
     VideoReactionCountResponse,
     VideoReactionRequest,
     VideoReactionResponse,
@@ -21,14 +28,17 @@ from app.modules.interactions.wiring import (
     get_favorite_video_by_link,
     get_grant_of_link,
     get_react_to_video_by_link,
+    get_track_views,
+    get_track_views_by_link,
+    get_view_repository,
     get_interaction_repository,
     get_react_to_video,
 )
 
 
 router = APIRouter(prefix="/interactions", tags=["interactions"])
-# Reactions and favorite through a temporary link (B-069): outside the /interactions prefix, under /links/{code}.
-links_router = APIRouter(tags=["temporary links"])
+# Routes outside the /interactions prefix: those of a temporary link (B-069) and the views of decision 33 (B-070).
+unprefixed_router = APIRouter(tags=["temporary links"])
 
 
 def _map_video_error(error: Exception) -> HTTPException:
@@ -70,6 +80,7 @@ def list_my_video_favorites(
     favorite_video_use_case: FavoriteVideo = Depends(get_favorite_video),
     react_to_video: ReactToVideo = Depends(get_react_to_video),
     interaction_repository: InteractionRepository = Depends(get_interaction_repository),
+    views: ViewRepository = Depends(get_view_repository),
 ) -> VideoListResponse:
     result = favorite_video_use_case.list_user_favorites(current_user, limit=limit, offset=offset)
     favorites_by_video_id = {
@@ -87,6 +98,7 @@ def list_my_video_favorites(
         current_user=current_user,
         favorites_by_video_id=favorites_by_video_id,
         reaction_counts_by_video_id=reaction_counts_by_video_id,
+        seen_at_by_video=views.seen_at_by_video(current_user.id, [video.id for video in result.items]),
     )
 
 
@@ -137,7 +149,7 @@ def _link_errors(call):
         raise _map_video_error(error)
 
 
-@links_router.post("/links/{code}/favorite", status_code=status.HTTP_204_NO_CONTENT)
+@unprefixed_router.post("/links/{code}/favorite", status_code=status.HTTP_204_NO_CONTENT)
 def favorite_linked_video(
     current_user: Actor = Depends(get_current_actor),
     grant: LinkGrant = Depends(get_grant_of_link),
@@ -147,7 +159,7 @@ def favorite_linked_video(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@links_router.delete("/links/{code}/favorite", status_code=status.HTTP_204_NO_CONTENT)
+@unprefixed_router.delete("/links/{code}/favorite", status_code=status.HTTP_204_NO_CONTENT)
 def unfavorite_linked_video(
     current_user: Actor = Depends(get_current_actor),
     grant: LinkGrant = Depends(get_grant_of_link),
@@ -157,7 +169,7 @@ def unfavorite_linked_video(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@links_router.post("/links/{code}/reactions", response_model=VideoReactionResponse)
+@unprefixed_router.post("/links/{code}/reactions", response_model=VideoReactionResponse)
 def react_to_linked_video(
     request: VideoReactionRequest,
     current_user: Actor = Depends(get_current_actor),
@@ -168,11 +180,81 @@ def react_to_linked_video(
     return VideoReactionResponse.from_domain(reaction)
 
 
-@links_router.delete("/links/{code}/reactions", status_code=status.HTTP_204_NO_CONTENT)
+@unprefixed_router.delete("/links/{code}/reactions", status_code=status.HTTP_204_NO_CONTENT)
 def delete_linked_video_reaction(
     current_user: Actor = Depends(get_current_actor),
     grant: LinkGrant = Depends(get_grant_of_link),
     react_to_video: ReactToVideo = Depends(get_react_to_video_by_link),
 ) -> Response:
     _link_errors(lambda: react_to_video.remove(_linked_clip(grant), current_user))
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# Seen and not seen (B-070, decision 33). The paths are those of the decision, outside /interactions.
+
+
+def _view_errors(call, *, through_link: bool = False):
+    try:
+        return call()
+    except ClipNotFoundError:
+        raise (_link_unavailable() if through_link else HTTPException(status.HTTP_404_NOT_FOUND, "Video not found")) from None
+    except ClipNotVisibleError:
+        if through_link:
+            raise _link_unavailable() from None
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Not allowed to access that video") from None
+
+
+@unprefixed_router.post("/videos/{video_id}/views", status_code=status.HTTP_204_NO_CONTENT)
+def record_video_view(
+    video_id: UUID,
+    request: VideoViewRequest,
+    current_user: Actor | None = Depends(get_optional_current_actor),
+    track_views: TrackViews = Depends(get_track_views),
+) -> Response:
+    """Playback started. Anonymous visitors get 204 and nothing is recorded."""
+    _view_errors(lambda: track_views.record(video_id, current_user, request.origin, request.device))
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@unprefixed_router.put("/videos/{video_id}/seen", status_code=status.HTTP_204_NO_CONTENT)
+def mark_video_seen(
+    video_id: UUID,
+    current_user: Actor = Depends(get_current_actor),
+    track_views: TrackViews = Depends(get_track_views),
+) -> Response:
+    _view_errors(lambda: track_views.mark(video_id, current_user))
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@unprefixed_router.delete("/videos/{video_id}/seen", status_code=status.HTTP_204_NO_CONTENT)
+def unmark_video_seen(
+    video_id: UUID,
+    current_user: Actor = Depends(get_current_actor),
+    track_views: TrackViews = Depends(get_track_views),
+) -> Response:
+    _view_errors(lambda: track_views.unmark(video_id, current_user))
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@unprefixed_router.post("/videos/seen", response_model=MarkSeenResponse)
+def mark_videos_seen(
+    request: MarkSeenRequest,
+    current_user: Actor = Depends(get_current_actor),
+    track_views: TrackViews = Depends(get_track_views),
+) -> MarkSeenResponse:
+    result = track_views.mark_many(current_user, None if request.all else request.video_ids)
+    return MarkSeenResponse(marked=result.marked, skipped=result.skipped)
+
+
+@unprefixed_router.post("/links/{code}/views", status_code=status.HTTP_204_NO_CONTENT)
+def record_linked_video_view(
+    request: LinkViewRequest,
+    current_user: Actor | None = Depends(get_optional_current_actor),
+    grant: LinkGrant = Depends(get_grant_of_link),
+    track_views: TrackViews = Depends(get_track_views_by_link),
+) -> Response:
+    """Playback through a link, with origin ``link``. Every failure of the link is the same 404."""
+    _view_errors(
+        lambda: track_views.record(_linked_clip(grant), current_user, ViewOrigin.LINK, request.device), through_link=True
+    )
     return Response(status_code=status.HTTP_204_NO_CONTENT)

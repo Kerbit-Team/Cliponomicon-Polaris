@@ -146,6 +146,19 @@ class SqlAlchemyVideoRepository(VideoRepository):
         conditions = []
         if filters.access is not None:
             conditions.append(access_condition(filters.access))
+        if filters.seen is not None and filters.seen_by is not None:
+            from app.modules.interactions.infrastructure.models import VideoViewModel  # B-099, see .importlinter
+
+            seen = (
+                select(VideoViewModel.id)
+                .where(
+                    VideoViewModel.video_id == VideoModel.id,
+                    VideoViewModel.user_id == str(filters.seen_by),
+                    VideoViewModel.seen.is_(True),
+                )
+                .exists()
+            )
+            conditions.append(seen if filters.seen else ~seen)
         if filters.title:
             conditions.append(VideoModel.title.ilike(f"%{filters.title}%"))
         if filters.owner_id is not None:
