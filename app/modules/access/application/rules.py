@@ -30,6 +30,8 @@ from app.modules.access.domain.rules import (
 )
 from app.shared.domain.actor import Actor
 from app.shared.domain.audit import AuditEntry, AuditLog
+from app.shared.domain.messaging import Outbox
+from app.modules.access.domain.events import RulesChanged
 from app.shared.domain.unit_of_work import UnitOfWork
 from app.shared.infrastructure.logging import get_logger
 
@@ -149,8 +151,10 @@ class ManageRules:
         now: Callable[[], datetime],
         users: UserDirectory,
         cache: AccessDecisionCache | None = None,
+        outbox: Outbox | None = None,
     ) -> None:
         self.cache = cache
+        self.outbox = outbox
         self.rules = rules
         self.unit_of_work = unit_of_work
         self.audit = audit
@@ -215,6 +219,7 @@ class ManageRules:
             AccessRule(subject, effect, action, scope, created_by=actor.id, created_at=self.now())
         )
         self._audit(actor, "access.rule.create", rule, clip)
+        self._announce(rule, clip)
         logger.info("Access rule added rule_id=%s %s", rule.id, " ".join(f"{k}={v}" for k, v in _describe(rule).items()))
         return rule
 
@@ -228,6 +233,7 @@ class ManageRules:
         self._require(actor, rule.scope, clip)
         self.rules.remove(rule_id)
         self._audit(actor, "access.rule.delete", rule, clip)
+        self._announce(rule, clip)
         self.unit_of_work.commit()
         self.rules_saved()
         logger.info("Access rule removed rule_id=%s", rule_id)
@@ -237,6 +243,18 @@ class ManageRules:
             raise MissingClipError
         if not can_manage(actor, scope, clip.owner_id if clip is not None else None):
             raise AccessPermissionError
+
+    def _announce(self, rule: AccessRule, clip: ClipFacts | None) -> None:
+        # In the same transaction as the rule. None only in code that does not need it (some tests).
+        if self.outbox is None:
+            return
+        self.outbox.add(
+            RulesChanged(
+                scope_type=rule.scope.type.value,
+                scope_id=rule.scope.id,
+                clip_owner_id=clip.owner_id if rule.scope.type == ScopeType.CLIP and clip is not None else None,
+            )
+        )
 
     def _audit(self, actor: Actor, action: str, rule: AccessRule, clip: ClipFacts | None) -> None:
         # Like the other audited actions: an owner changing its own clip is not audited, an admin acting

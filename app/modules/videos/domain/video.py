@@ -4,7 +4,7 @@ from uuid import UUID
 
 from app.shared.domain.actor import Actor, Role
 from app.shared.domain.events import RecordsEvents
-from app.modules.videos.domain.events import ClipCreated, ClipDeleted
+from app.modules.videos.domain.events import ClipCreated, ClipDeleted, ClipUpdated
 from app.modules.catalog.domain.catalog import VideoCategory, VideoTag
 from app.modules.media.domain.media import (
     VideoAspectRatio,
@@ -76,6 +76,9 @@ class Video(RecordsEvents):
                 created_at=self.created_at,
             )
         )
+
+    def announce_updated(self) -> None:
+        self.record_event(ClipUpdated(clip_id=self.id, owner_id=self.owner_id))
 
     def announce_deleted(self) -> None:
         self.record_event(ClipDeleted(clip_id=self.id, owner_id=self.owner_id, title=self.title))

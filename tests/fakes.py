@@ -235,6 +235,18 @@ class FakeVideoRepository:
         count = sum(1 for c in self.comments.values() if c.video_id == video.id and not c.deleted)
         return replace(video, comment_count=count)
 
+    def ready_clips(self, access, owner_id=None):
+        from app.modules.videos.domain.ports import ReadyClip
+
+        return [
+            ReadyClip(video.id, video.owner_id, video.created_at, frozenset(c.id for c in video.categories))
+            for video in _admitted(self.videos.values(), access)
+            if video.processing_status == VideoProcessingStatus.READY and (owner_id is None or video.owner_id == owner_id)
+        ]
+
+    def existing_ids(self, video_ids):
+        return {video_id for video_id in video_ids if video_id in self.videos}
+
     def list_visible(
         self,
         *,
@@ -1931,3 +1943,71 @@ class FakeAuthorNames:
 
     def usernames(self, user_ids: list[UUID]) -> dict[UUID, str]:
         return {user_id: self.names[user_id] for user_id in user_ids if user_id in self.names}
+
+
+class FakeClipperProfileRepository:
+    """In-memory ``ClipperProfileRepository`` (clippers, B-073), with the same order and search as the SQL one."""
+
+    def __init__(self) -> None:
+        self.profiles: dict = {}
+
+    def get(self, user_id):
+        from dataclasses import replace
+
+        profile = self.profiles.get(user_id)
+        return replace(profile) if profile is not None else None
+
+    def save(self, profile) -> None:
+        from dataclasses import replace
+
+        self.profiles[profile.user_id] = replace(profile)
+
+    def remove(self, user_id) -> None:
+        self.profiles.pop(user_id, None)
+
+    def user_ids(self):
+        return set(self.profiles)
+
+    def list_visible(self, query, limit, offset):
+        from app.modules.clippers.domain.ports import ClipperPage
+
+        found = [
+            profile
+            for profile in self.profiles.values()
+            if profile.visible
+            and (
+                query is None
+                or query.lower() in profile.username.lower()
+                or query.lower() in (profile.display_name or "").lower()
+            )
+        ]
+        found.sort(key=lambda profile: (-profile.clip_count, profile.username, str(profile.user_id)))
+        return ClipperPage(found[offset : offset + limit], len(found))
+
+
+class FakeClipperUsers:
+    """``ClipperUsers`` over a dict of id → (username, display_name, avatar bytes or None)."""
+
+    def __init__(self, users=None) -> None:
+        self.users_by_id = dict(users or {})
+
+    def users(self, user_ids):
+        from app.modules.clippers.domain.profiles import ClipperUser
+
+        return {
+            user_id: ClipperUser(user_id, *self.users_by_id[user_id][:2], self.users_by_id[user_id][2] is not None)
+            for user_id in user_ids
+            if user_id in self.users_by_id
+        }
+
+    def avatar(self, user_id):
+        image = self.users_by_id.get(user_id, (None, None, None))[2]
+        return (image, "image/png") if image else None
+
+
+class FakeCategoryNames:
+    def __init__(self, names=None) -> None:
+        self.by_id = dict(names or {})
+
+    def names(self, category_ids):
+        return {category_id: self.by_id[category_id] for category_id in category_ids if category_id in self.by_id}

@@ -11,6 +11,7 @@ import app.modules.access.infrastructure.models  # noqa: F401
 import app.modules.accounts.infrastructure.models  # noqa: F401
 import app.modules.accounts.infrastructure.sessions  # noqa: F401
 import app.modules.catalog.infrastructure.models  # noqa: F401
+import app.modules.clippers.infrastructure.models  # noqa: F401
 import app.modules.interactions.infrastructure.models  # noqa: F401
 import app.modules.media.infrastructure.models  # noqa: F401
 import app.modules.media.infrastructure.worker_events  # noqa: F401

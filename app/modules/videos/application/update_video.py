@@ -49,9 +49,11 @@ class UpdateVideo:
             source_created_at=command.source_created_at,
             source_created_at_set=command.source_created_at_set,
         )
-        self.unit_of_work.commit()
-
         if updated_video is None:
             raise VideoNotFoundError
+
+        updated_video.announce_updated()
+        self.unit_of_work.track(updated_video)
+        self.unit_of_work.commit()
 
         return updated_video

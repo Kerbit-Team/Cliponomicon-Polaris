@@ -373,11 +373,12 @@ def test_the_orchestrator_syncs_schedules_when_it_takes_over_and_runs_them_each_
 
 
 @pytest.mark.unit
-def test_the_purges_are_declared_nightly_tasks() -> None:
+def test_the_purges_and_the_clipper_rebuild_are_declared_nightly_tasks() -> None:
     from app.modules.orchestration.flows import FLOWS, SCHEDULES
 
-    flows, purge, sessions, links = {flow.name for flow in FLOWS}, *SCHEDULES
-    assert purge.flow in flows and sessions.flow in flows and links.flow in flows
+    flows, (purge, sessions, links, clippers) = {flow.name for flow in FLOWS}, SCHEDULES
+    assert all(schedule.flow in flows for schedule in SCHEDULES)
+    assert (clippers.name, clippers.cron, clippers.missed) == ("clippers.profiles.rebuild", "45 3 * * *", MissedRun.RUN_ON_START)
     assert (purge.cron, purge.missed) == ("30 3 * * *", MissedRun.RUN_ON_START)
     assert (sessions.name, sessions.cron, sessions.missed) == ("accounts.sessions.purge", "45 3 * * *", MissedRun.RUN_ON_START)
     assert (links.name, links.cron, links.missed) == ("access.links.purge", "15 4 * * *", MissedRun.RUN_ON_START)

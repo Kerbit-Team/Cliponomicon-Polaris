@@ -29,6 +29,7 @@ Si la API se sirve con `APP_ROOT_PATH` (p. ej. `/api` detrás de Nginx), todas l
 | `/links/{code}/stream`, `/thumbnail`, `/download`, `/clip` | `media` | `media/entrypoints/routes.py` |
 | `/links/{code}/favorite`, `/links/{code}/reactions`, `/links/{code}/views`, `/links/{code}/comments` | `interactions` | `interactions/entrypoints/interactions_routes.py` (`unprefixed_router`) |
 | `/videos/{id}/views`, `/videos/{id}/seen`, `/videos/seen`, `/videos/{id}/comments` | `interactions` | `interactions/entrypoints/interactions_routes.py` (`unprefixed_router`) |
+| `/clippers/*`, `/me/clipper/*` | `clippers` | `clippers/entrypoints/routes.py` |
 
 En el OpenAPI, el enum de roles se llama `Role` desde el paso 0.6 (antes `UserRole`); los valores no cambian.
 
@@ -181,6 +182,30 @@ no da. Así no se sabe si el clip existe.
 | GET | `/interactions/videos/{video_id}/reactions` | Opcional | Conteos por tipo. |
 | POST | `/interactions/videos/{video_id}/reactions` | Auth | 409 al superar el máximo de reacciones (configuración «Interacciones», por defecto 2); el `detail` dice el límite. |
 | DELETE | `/interactions/videos/{video_id}/reactions` | Auth | 204. |
+
+## Clipeadores (`/clippers`, B-073)
+
+Un clipeador es un usuario con algún clip procesado (`ready`) que puede ver un visitante sin cuenta. Solo cuentan esos
+clips, así que un perfil nunca deja ver clips ocultos. Los números se recalculan en segundo plano: al terminar el
+procesado de un clip, al editarlo o borrarlo y al cambiar una regla de la ACL, y cada noche (decisión 35).
+
+| Método | Ruta | Acceso | Notas |
+| --- | --- | --- | --- |
+| GET | `/clippers` | Libre | Paginado (`limit` 1–100, 20 por defecto; `offset`), con `total`. Primero los que más clips tienen y después por nombre de usuario. `?q=` busca en el nombre de usuario y en el visible. |
+| GET | `/clippers/{user_id}` | Libre | Un perfil; 404 si ese usuario no es clipeador ahora. |
+| GET | `/clippers/{user_id}/avatar` | Libre | El avatar, solo mientras es un clipeador visible; si no, o sin avatar, 404. Los demás avatares siguen en `/users/{id}/avatar`, con sesión. |
+| PUT | `/me/clipper/star-clip` | Auth | `{video_id}`: el clip estrella. Tiene que ser propio, `ready` y visible para un anónimo (422); 404 si no existe. 204. |
+| DELETE | `/me/clipper/star-clip` | Auth | Quita el clip estrella. 204. |
+
+Cada clipeador trae:
+- `user_id`, `username`, `display_name` y `avatar_url` (`/clippers/{id}/avatar`, o `null` sin avatar);
+- `clip_count` y `last_clip_at` (fecha del clip público más reciente);
+- `star_category`: `{id, name}` de la categoría con más clips; en un empate, la del clip más reciente. `null` si ningún
+  clip tiene categoría;
+- `star_clip`: `{id, title, thumbnail_url}` o `null`. Si la ACL lo oculta, no sale, pero la elección se guarda y vuelve
+  si se hace público otra vez. Si se borra, queda vacío.
+
+Los clips de un clipeador se listan con `GET /videos?owner_id=`.
 
 ## Admin (`/admin`), retirado
 

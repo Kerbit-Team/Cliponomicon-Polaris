@@ -10,6 +10,7 @@ from app.modules.videos.domain.ports import (
     VIDEO_LIST_DEFAULT_SORT_BY,
     VideoListFilters,
     VideoListResult,
+    ReadyClip,
     VideoRepository,
 )
 from app.modules.videos.domain.video import Video, VideoCreate
@@ -264,6 +265,36 @@ class SqlAlchemyVideoRepository(VideoRepository):
             ]
         )
 
+    def ready_clips(self, access, owner_id=None) -> list[ReadyClip]:
+        # "ready" is media's VideoProcessingStatus.READY, a plain string here like the listing filter.
+        conditions = [VideoModel.processing_status == "ready", access_condition(access)]
+        if owner_id is not None:
+            conditions.append(VideoModel.owner_id == str(owner_id))
+        clips = self.session.execute(
+            select(VideoModel.id, VideoModel.owner_id, VideoModel.created_at).where(*conditions)
+        ).all()
+        if not clips:
+            return []
+        categories: dict[str, set[UUID]] = {}
+        ids = [clip_id for clip_id, _, _ in clips]
+        for start in range(0, len(ids), 1000):  # keeps the IN list of one query bounded
+            rows = self.session.execute(
+                select(VideoCategoryAssignmentModel.video_id, VideoCategoryAssignmentModel.category_id).where(
+                    VideoCategoryAssignmentModel.video_id.in_(ids[start : start + 1000])
+                )
+            )
+            for video_id, category_id in rows:
+                categories.setdefault(video_id, set()).add(UUID(category_id))
+        return [
+            ReadyClip(UUID(clip_id), UUID(owner), created_at, frozenset(categories.get(clip_id, ())))
+            for clip_id, owner, created_at in clips
+        ]
+
+    def existing_ids(self, video_ids: set[UUID]) -> set[UUID]:
+        if not video_ids:
+            return set()
+        rows = self.session.scalars(select(VideoModel.id).where(VideoModel.id.in_([str(i) for i in video_ids])))
+        return {UUID(video_id) for video_id in rows}
 
 def get_video_model(session: Session, video_id: UUID) -> VideoModel | None:
     """Load a video row with every relationship the domain mapper needs.

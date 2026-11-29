@@ -24,7 +24,9 @@ from app.shared.infrastructure.db.session import SessionLocal, get_db
 from app.shared.infrastructure.db.types import utc_now
 from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
 from app.shared.infrastructure.redis_client import get_redis
-from app.shared.wiring import get_audit_log, get_unit_of_work
+from app.shared.domain.messaging import Outbox
+from app.shared.infrastructure.messaging.outbox import SqlAlchemyOutbox
+from app.shared.wiring import get_audit_log, get_outbox, get_unit_of_work
 from app.modules.settings.public import Field, SettingsSection, read_settings
 
 
@@ -118,7 +120,7 @@ def build_rules_console(session: Session) -> RulesConsole:
     rules = SqlAlchemyAccessRuleRepository(session)
     manage = ManageRules(
         rules, SqlAlchemyUnitOfWork(session), SqlAlchemyAuditLog(session), utc_now, get_user_directory(session),
-        get_decision_cache(),
+        get_decision_cache(), SqlAlchemyOutbox(session),
     )
     return RulesConsole(rules, manage, _RuleTargets(session))
 
@@ -161,9 +163,10 @@ def get_manage_rules(
     audit: AuditLog = Depends(get_audit_log),
     users: UserDirectory = Depends(get_user_directory),
     cache: AccessDecisionCache | None = Depends(get_decision_cache),
+    outbox: Outbox = Depends(get_outbox),
 ) -> ManageRules:
-    # The request's session for all three: an upload saves the clip, its rules and the audit in one commit.
-    return ManageRules(rules, unit_of_work, audit, utc_now, users, cache)
+    # The request's session for all of them: an upload saves the clip, its rules, the audit and the event in one commit.
+    return ManageRules(rules, unit_of_work, audit, utc_now, users, cache, outbox)
 
 
 def get_link_repository(db: Session = Depends(get_db)) -> TemporaryLinkRepository:

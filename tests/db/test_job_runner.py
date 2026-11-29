@@ -191,6 +191,8 @@ def test_the_instance_routes_each_order_to_its_module():
         "access.clip_rules.delete",
         "access.links.purge",
         "accounts.sessions.purge",
+        "clippers.profile.refresh",
+        "clippers.profiles.rebuild",
         "media.files.delete",
         "media.clip.process",
         "media.discord.notify",
@@ -214,16 +216,19 @@ def test_the_jobs_command_is_registered() -> None:
 def test_deleting_a_clip_removes_its_files_through_the_flow(session_factory, owner):
     """The pilot end to end: delete → outbox → relay → orchestrator → order → runner → result → flow completed.
 
-    The flow has two steps: media removes the files, then access forgets the rules of the clip (B-068).
+    The flow has three steps: media removes the files, access forgets the rules of the clip (B-068) and clippers
+    recounts the owner (B-073).
     """
     from app.modules.access.application.rules import DeleteClipRules as ForgetClipRules
     from app.modules.access.infrastructure.repository import SqlAlchemyAccessRuleRepository
     from app.modules.access.public import DeleteClipRules
+    from app.modules.clippers.public import RefreshClipperProfile
 
     def forget_rules(order):
         with session_factory() as session:
             ForgetClipRules(SqlAlchemyAccessRuleRepository(session), SqlAlchemyUnitOfWork(session)).execute(order.clip_id)
 
+    refreshed = []
     bus, storage = _bus(), FakeVideoStorage()
     with session_factory() as session:
         video = _upload(session, UUID(owner.id))
@@ -245,7 +250,8 @@ def test_deleting_a_clip_removes_its_files_through_the_flow(session_factory, own
     runner = JobRunner(
         session_factory,
         bus,
-        [JobRoute(DeleteClipFiles, DeleteClipFilesHandler(storage).execute), JobRoute(DeleteClipRules, forget_rules)],
+        [JobRoute(DeleteClipFiles, DeleteClipFilesHandler(storage).execute), JobRoute(DeleteClipRules, forget_rules),
+         JobRoute(RefreshClipperProfile, refreshed.append)],
         SqlAlchemyUnitOfWork,
         lambda: 30,
     )
@@ -260,6 +266,10 @@ def test_deleting_a_clip_removes_its_files_through_the_flow(session_factory, own
     relay.publish_pending()
     runner.round()  # forgets the access rules
     relay.publish_pending()
+    orchestrator.round()  # sends the third step
+    relay.publish_pending()
+    runner.round()  # recounts the owner's clipper profile
+    relay.publish_pending()
     orchestrator.round()  # completes the flow
 
     assert storage.deleted_all == [video.id]
@@ -268,8 +278,9 @@ def test_deleting_a_clip_removes_its_files_through_the_flow(session_factory, own
         assert (flow.flow_type, flow.status, flow.context) == (
             "videos.clip.deletion",
             FlowStatus.COMPLETED.value,
-            {"clip_id": str(video.id)},
+            {"clip_id": str(video.id), "owner_id": owner.id},
         )
+        assert [order.user_id for order in refreshed] == [UUID(owner.id)]
         chain = [
             (row.message_type, row.envelope["correlationid"])
             for row in session.scalars(
@@ -282,6 +293,8 @@ def test_deleting_a_clip_removes_its_files_through_the_flow(session_factory, own
             ("media.files.delete", flow.correlation_id),
             ("worker.job.succeeded", flow.correlation_id),
             ("access.clip_rules.delete", flow.correlation_id),
+            ("worker.job.succeeded", flow.correlation_id),
+            ("clippers.profile.refresh", flow.correlation_id),
             ("worker.job.succeeded", flow.correlation_id),
         ]
 

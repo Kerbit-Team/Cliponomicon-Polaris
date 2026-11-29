@@ -47,6 +47,16 @@ class VideoListResult:
     total: int
 
 
+@dataclass(frozen=True)
+class ReadyClip:
+    """A ready clip as other modules count it (clippers, B-073): who owns it, when it came and its categories."""
+
+    id: UUID
+    owner_id: UUID
+    created_at: datetime
+    category_ids: frozenset[UUID]
+
+
 class VideoRepository(ABC):
     @abstractmethod
     def get_by_id(self, video_id: UUID) -> Video | None:
@@ -85,4 +95,10 @@ class VideoRepository(ABC):
     def delete(self, video_id: UUID) -> bool:
         pass
 
+    @abstractmethod
+    def ready_clips(self, access: ViewFilter, owner_id: UUID | None = None) -> list[ReadyClip]:
+        """Ready clips that ``access`` admits, of one owner or of all, without loading the whole clips."""
 
+    @abstractmethod
+    def existing_ids(self, video_ids: set[UUID]) -> set[UUID]:
+        """Which of these clips still exist."""
