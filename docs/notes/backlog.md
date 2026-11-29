@@ -258,9 +258,9 @@ V2, interacciones y funcionalidades con pocas dependencias:
 - [x] B-125 [HALLAZGO][AUDITORÍA] `admin_audit_entries.created_at` (y `worker_events.created_at`) se guardan en MySQL sin fracciones de segundo, así que varias acciones del mismo segundo salen en orden arbitrario en «Auditoría» (p. ej. «user.delete» antes que «user.create»). Opciones: `DATETIME(6)` con migración, o un orden de inserción propio. ✅ (2026-11-26, 1.5d) `created_at` pasa a `DATETIME(6)` en MySQL/MariaDB (migración `c4e8a1f7d2b9`) y lo pone el código en UTC (`utc_now`), sin valor por defecto en la base. Las filas antiguas conservan segundos enteros.
 - [x] B-126 [HALLAZGO][LOGS] En las rutas síncronas, las líneas de log salen con `user_id=- username=- user_role=-` aunque el usuario esté autenticado: la dependencia de autenticación pone los contextvars en otro hilo (FastAPI copia el contexto) y no llegan a la ruta. Solo la línea final «Request completed» los lleva, porque el middleware los repone. Arreglo posible: leerlos del mismo «hueco» por petición que usa `actorid` (`app/shared/infrastructure/messaging/context.py`, paso 1.5a). ✅ (2026-11-26, 1.5d) `RequestUser` en `app/shared/infrastructure/logging.py`: un objeto por petición que rellenan los `set_*` y que lee el filtro de logs. `actorid` lee del mismo sitio.
 - [ ] B-127 [CONFIG] Señal de recarga de ajustes por NATS (decisión 32d): al guardar una sección, mandar `cliponomicon.signals.settings.<sección>` con `EventBus.signal` y que cada proceso invalide esa sección de `settings_store`. Hoy solo hay el plan B (recarga cada 60 s en los otros procesos). Ya hay bus (1.5b).
-- [ ] B-128 [HALLAZGO][MEDIA] Un clip de 1 s o menos falla siempre al procesarse: la miniatura se saca con `-ss 00:00:01` y FFmpeg no encuentra fotograma (visto en Docker el 2026-11-26 con un clip de 1 s; con 3 s funciona). Por defecto no hay duración mínima, así que un usuario puede subirlo. Arreglo posible: sacar la miniatura en un punto relativo a la duración (p. ej. el 10 % o el primer fotograma si dura menos de 1 s).
+- [x] B-128 [HALLAZGO][MEDIA] Un clip de 1 s o menos falla siempre al procesarse: la miniatura se saca con `-ss 00:00:01` y FFmpeg no encuentra fotograma (visto en Docker el 2026-11-26 con un clip de 1 s; con 3 s funciona). Por defecto no hay duración mínima, así que un usuario puede subirlo. Arreglo posible: sacar la miniatura en un punto relativo a la duración (p. ej. el 10 % o el primer fotograma si dura menos de 1 s). Hecho 2026-11-29 (plan de vistos, comentarios y miniatura, fase C): la miniatura sale del instante de Configuración › Miniaturas (0 s), siempre dentro del clip.
 - [x] B-129 [HALLAZGO][TESTS][MENSAJERÍA] El contrato del bus contra NATS (`tests/integration/test_nats_event_bus.py`, `NATS_INTEGRATION_URL`) choca con el consumidor real `jobs`: `JOBS` es una cola de trabajo y NATS no deja dos consumidores con subjects que se solapan (`filtered consumer not unique on workqueue stream`). Además, si el ejecutor está en marcha, recoge la orden de prueba y la rechaza como «sin manejador». Hoy hay que parar `jobs` y borrar su consumidor antes de ejecutarlo. Propuesta: que los tests de integración usen un NATS propio (p. ej. un servicio de prueba en el compose) o streams con otro nombre. Visto en el 1.6d (2026-11-27). Hecho 1.7c (2026-11-27): servicio `nats-test` (profile `test`, `127.0.0.1:4223`) y `NATS_INTEGRATION_URL` apuntando a él.
-- [ ] B-070 [API][V2 RF-02/RNF-02] Vistos y no vistos:
+- [x] B-070 [API][V2 RF-02/RNF-02] Vistos y no vistos:
   - Tabla usuario-clip con estado y metadatos de visualización: fecha, dispositivo y origen (carrusel, elección directa, búsqueda, enlace externo/Discord, marcado manual…).
   - Se crea en la primera visualización autenticada y se actualiza en las siguientes; las visitas anónimas no la generan.
   - El marcado manual conserva la relación.
@@ -269,8 +269,9 @@ V2, interacciones y funcionalidades con pocas dependencias:
     - disparo explícito del frontend al empezar la reproducción;
     - rutas `POST /videos/{id}/views`, `PUT`/`DELETE /videos/{id}/seen` y `POST /videos/seen`;
     - campos `seen` y `seen_at` en los listados.
-  - Plan [2026-11-29-vistos-comentarios-miniatura.md](../plans/2026-11-29-vistos-comentarios-miniatura.md) (2026-11-29).
-- [ ] B-071 [API][V2 RF-06.2] Comentarios:
+  - Plan [2026-11-29-vistos-comentarios-miniatura.md](../plans/archive/2026-11-29-vistos-comentarios-miniatura.md) (2026-11-29).
+  - Hecho (2026-11-29, fase A): tabla `video_views`, rutas y `seen`/`seen_at` con el filtro `?seen=`. B-070 terminada.
+- [x] B-071 [API][V2 RF-06.2] Comentarios:
   - Tabla de comentarios (clip, autor, texto, fecha) con CRUD.
   - Lineales en V2, con columna `parent` preparada pero sin usar.
   - Permisos (decisión 34):
@@ -279,7 +280,8 @@ V2, interacciones y funcionalidades con pocas dependencias:
     - las ediciones se marcan como «editado»;
     - el borrado es lógico.
   - Respetar la ACL del clip.
-  - Plan [2026-11-29-vistos-comentarios-miniatura.md](../plans/2026-11-29-vistos-comentarios-miniatura.md) (2026-11-29).
+  - Plan [2026-11-29-vistos-comentarios-miniatura.md](../plans/archive/2026-11-29-vistos-comentarios-miniatura.md) (2026-11-29).
+  - Hecho (2026-11-29, fase B): tabla `video_comments`, rutas, `comment_count` y pantalla «Comentarios». B-071 terminada.
 - [ ] B-072 [API][V2 RNF-06] Sugerencias de tags:
   - Tabla con quién sugiere, propietario destinatario, clip y tag propuesto.
   - El propietario acepta o rechaza; en ambos casos se elimina la sugerencia.
@@ -293,7 +295,7 @@ V2, interacciones y funcionalidades con pocas dependencias:
     - en caso de empate, gana la categoría del clip más reciente;
     - sin clips, el perfil se oculta y reaparece con el siguiente;
     - el clip estrella borrado queda vacío.
-- [ ] B-074 [WORKER][V2 RNF-11] Miniatura selectiva:
+- [x] B-074 [WORKER][V2 RNF-11] Miniatura selectiva:
   - Elegir el instante (minuto/segundo) en la edición del vídeo; el worker extrae ese frame.
   - Subir una imagen propia. Hoy no hay endpoint para esto, aunque el documento de V2 lo da por hecho.
   - Por defecto, el primer frame (hoy se usa el segundo 1).
@@ -303,7 +305,8 @@ V2, interacciones y funcionalidades con pocas dependencias:
     - imágenes JPEG, PNG o WebP normalizadas por el worker;
     - instante por defecto configurable, 0 s.
   - Trabajos nuevos del worker: `jobs.media.thumbnail.extract` y `jobs.media.thumbnail.normalize`, en un flujo del orquestador «cambio de miniatura» (B-093). Eventos `media.thumbnail.updated` y `media.thumbnail.failed`.
-  - Plan [2026-11-29-vistos-comentarios-miniatura.md](../plans/2026-11-29-vistos-comentarios-miniatura.md) (2026-11-29).
+  - Plan [2026-11-29-vistos-comentarios-miniatura.md](../plans/archive/2026-11-29-vistos-comentarios-miniatura.md) (2026-11-29).
+  - Hecho (2026-11-29, fase C): rutas, flujo `media.thumbnail.change`, estado en el detalle y ajustes «Miniaturas». B-074 terminada.
 - [ ] B-075 [API][V2 RF-06.1] Reacciones con emoji libre:
   - El contrato ya admite texto o emoji.
   - El máximo por usuario y clip pasa a configurarse en el backoffice (B-064).

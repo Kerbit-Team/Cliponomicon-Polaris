@@ -1,10 +1,13 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel, Field, ValidationError
 from fastapi.responses import FileResponse
 
 from app.shared.domain.actor import Actor
 from app.shared.wiring import (
+    get_current_actor,
     get_optional_current_actor,
     require_super_admin_actor,
 )
@@ -20,7 +23,17 @@ from app.modules.media.application.retry_processing import (
     VideoAlreadyProcessedError,
     VideoNotFailedError,
 )
+from app.modules.media.application.errors import ImageTooLargeError, UnsupportedImageError
+from app.modules.media.application.thumbnails import (
+    RequestThumbnail,
+    ThumbnailClipNotFoundError,
+    ThumbnailClipNotReadyError,
+    ThumbnailInstantError,
+    ThumbnailPermissionError,
+    ThumbnailRequestError,
+)
 from app.modules.media.wiring import (
+    get_request_thumbnail,
     get_retry_video_processing,
     get_video_storage,
 )
@@ -295,3 +308,73 @@ def linked_clip_video(
     """The MP4 alone, to paste in Discord or a player: needs «embed» (phase A answer)."""
     video = _linked_video(grant, current_user, get_video_use_case, Action.EMBED)
     return _clip_response(video, video_storage)
+
+
+# Changing the thumbnail (B-074, decision 36): the worker makes it; these routes only ask for it.
+
+_THUMBNAIL_ERROR_STATUS = {
+    ThumbnailClipNotFoundError: status.HTTP_404_NOT_FOUND,
+    ThumbnailPermissionError: status.HTTP_403_FORBIDDEN,
+    ThumbnailClipNotReadyError: status.HTTP_409_CONFLICT,
+    ThumbnailInstantError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+    ImageTooLargeError: status.HTTP_413_CONTENT_TOO_LARGE,
+    UnsupportedImageError: status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+}
+
+
+class ThumbnailInstantRequest(BaseModel):
+    at_seconds: float = Field(ge=0)
+
+
+class ThumbnailRequestResponse(BaseModel):
+    request_id: UUID
+    thumbnail_status: str = "pending"
+
+
+async def _thumbnail_request(call) -> ThumbnailRequestResponse:
+    try:
+        requested = await run_in_threadpool(call)
+    except (ThumbnailRequestError, ImageTooLargeError, UnsupportedImageError) as error:
+        raise HTTPException(status_code=_THUMBNAIL_ERROR_STATUS[type(error)], detail=str(error)) from None
+    return ThumbnailRequestResponse(request_id=requested.request_id)
+
+
+@router.put("/videos/{video_id}/thumbnail", status_code=status.HTTP_202_ACCEPTED, response_model=ThumbnailRequestResponse)
+async def change_video_thumbnail(
+    video_id: UUID,
+    request: Request,
+    current_user: Actor = Depends(get_current_actor),
+    request_thumbnail: RequestThumbnail = Depends(get_request_thumbnail),
+) -> ThumbnailRequestResponse:
+    """A frame (JSON ``{"at_seconds": …}``) or an image (multipart, field ``image``). 202: the worker does it."""
+    content_type = request.headers.get("content-type", "")
+    if content_type.startswith("multipart/form-data"):
+        form = await request.form()
+        image = form.get("image")
+        if image is None or isinstance(image, str):
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="image is required")
+        try:
+            return await _thumbnail_request(lambda: request_thumbnail.from_image(video_id, current_user, image.file))
+        finally:
+            await image.close()
+    if content_type.startswith("application/json"):
+        try:
+            body = ThumbnailInstantRequest.model_validate_json(await request.body())
+        except ValidationError as error:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=error.errors(include_url=False)
+            ) from None
+        return await _thumbnail_request(lambda: request_thumbnail.at_instant(video_id, current_user, body.at_seconds))
+    raise HTTPException(
+        status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="Send JSON with at_seconds, or multipart with image"
+    )
+
+
+@router.delete("/videos/{video_id}/thumbnail", status_code=status.HTTP_202_ACCEPTED, response_model=ThumbnailRequestResponse)
+async def reset_video_thumbnail(
+    video_id: UUID,
+    current_user: Actor = Depends(get_current_actor),
+    request_thumbnail: RequestThumbnail = Depends(get_request_thumbnail),
+) -> ThumbnailRequestResponse:
+    """Back to the default: the frame at the instant of «Configuración» › Miniaturas."""
+    return await _thumbnail_request(lambda: request_thumbnail.reset(video_id, current_user))

@@ -11,6 +11,7 @@ from app.modules.media.application.process_clip import ProcessClipHandler
 from app.modules.media.application.process_video import ProcessVideo
 from app.modules.media.application.worker_events import GetWorkerEvent, ListWorkerEvents
 from app.modules.media.application.retry_processing import RetryVideoProcessing
+from app.modules.media.application.thumbnails import ChangeThumbnailHandler, RequestThumbnail, ThumbnailServices
 from app.modules.media.domain.operations import WorkerEventLog
 from app.modules.media.domain.ports import (
     MediaProcessingRepository,
@@ -29,9 +30,15 @@ from app.shared.domain.audit import AuditLog
 from app.shared.domain.messaging import Outbox
 from app.shared.wiring import get_audit_log, get_outbox, get_unit_of_work
 from app.modules.media.application.delete_clip_files import DeleteClipFilesHandler
-from app.modules.media.domain.jobs import DeleteClipFiles, NotifyClipReady, ProcessClip
+from app.modules.media.domain.jobs import (
+    DeleteClipFiles,
+    ExtractThumbnail,
+    NormalizeThumbnail,
+    NotifyClipReady,
+    ProcessClip,
+)
 from app.shared.domain.jobs import JobRoute
-from app.modules.media.public import DiscordSettings, ProcessingSettings, UploadSettings
+from app.modules.media.public import DiscordSettings, ProcessingSettings, ThumbnailSettings, UploadSettings
 from app.modules.settings.public import read_settings
 
 
@@ -46,7 +53,10 @@ def get_video_storage() -> VideoStorage:
 
 
 def get_video_transcoder() -> VideoTranscoder:
-    return FfmpegVideoTranscoder(timeout_seconds=lambda: read_settings(ProcessingSettings).job_timeout_seconds)
+    return FfmpegVideoTranscoder(
+        timeout_seconds=lambda: read_settings(ProcessingSettings).job_timeout_seconds,
+        default_thumbnail_at=lambda: read_settings(ThumbnailSettings).default_at_seconds,
+    )
 
 
 def get_clip_ready_notifier() -> DiscordWebhookNotifier:
@@ -125,9 +135,36 @@ def _notify_clip_ready(order: NotifyClipReady) -> None:
         ).execute(order.clip_id)
 
 
+def get_request_thumbnail(
+    media_repository: MediaProcessingRepository = Depends(get_media_processing_repository),
+    video_storage: VideoStorage = Depends(get_video_storage),
+    outbox: Outbox = Depends(get_outbox),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
+    audit_log: AuditLog = Depends(get_audit_log),
+) -> RequestThumbnail:
+    return RequestThumbnail(
+        media_repository, video_storage, outbox, unit_of_work, audit_log,
+        lambda: read_settings(ThumbnailSettings).default_at_seconds,
+        lambda: read_settings(ThumbnailSettings).max_image_mb * 1024 * 1024,
+    )
+
+
+@contextmanager
+def _open_thumbnail_services() -> Iterator[ThumbnailServices]:
+    from app.shared.infrastructure.messaging.outbox import SqlAlchemyOutbox
+
+    with SessionLocal() as session:
+        yield ThumbnailServices(
+            SqlAlchemyMediaProcessingRepository(session), get_video_storage(), get_video_transcoder(),
+            SqlAlchemyOutbox(session), SqlAlchemyUnitOfWork(session),
+        )
+
+
 # The orders media runs; app.bootstrap gives them to the job runner.
 JOB_ROUTES = (
     JobRoute(DeleteClipFiles, _delete_clip_files),
     JobRoute(ProcessClip, ProcessClipHandler(_open_process_video).execute),
     JobRoute(NotifyClipReady, _notify_clip_ready),
+    JobRoute(ExtractThumbnail, ChangeThumbnailHandler(_open_thumbnail_services).execute),
+    JobRoute(NormalizeThumbnail, ChangeThumbnailHandler(_open_thumbnail_services).execute),
 )

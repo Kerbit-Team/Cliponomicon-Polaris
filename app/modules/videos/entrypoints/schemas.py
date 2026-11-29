@@ -159,6 +159,10 @@ class VideoDetailResponse(VideoSummaryResponse):
     clip_url: str
     download_url: str
     thumbnail_url: str | None
+    # A thumbnail change (B-074): ``pending`` while one is on its way, ``failed`` if the last one failed; the
+    # previous thumbnail is served meanwhile. ``thumbnail_url`` carries ``?v=`` so a new one is not taken from cache.
+    thumbnail_status: str = "ready"
+    thumbnail_error: str | None = None
     aspect_ratio: VideoAspectRatio | None
     width: int | None
     height: int | None
@@ -197,8 +201,10 @@ class VideoDetailResponse(VideoSummaryResponse):
             ),
             clip_url=f"/clip/{video.id}",
             download_url=f"/videos/{video.id}/download",
+            thumbnail_status=video.thumbnail_status,
+            thumbnail_error=video.thumbnail_error,
             thumbnail_url=(
-                f"/videos/{video.id}/thumbnail"
+                f"/videos/{video.id}/thumbnail?v={video.thumbnail_version}"
                 if video.thumbnail_path is not None
                 else None
             ),

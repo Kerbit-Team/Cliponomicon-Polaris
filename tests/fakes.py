@@ -411,6 +411,31 @@ class FakeMediaProcessingRepository:
     def get_by_id(self, video_id: UUID) -> Video | None:
         return self.video_repository.get_by_id(video_id)
 
+    def request_thumbnail(self, video_id: UUID, request_id: UUID) -> None:
+        self._change(video_id, thumbnail_status="pending", thumbnail_error=None, thumbnail_request_id=request_id)
+
+    def finish_thumbnail(self, video_id: UUID, request_id: UUID, thumbnail_path: str) -> int | None:
+        video = self.video_repository.videos.get(video_id)
+        if video is None or video.thumbnail_request_id != request_id:
+            return None
+        self._change(
+            video_id, thumbnail_status="ready", thumbnail_error=None, thumbnail_path=thumbnail_path, thumbnail_request_id=None,
+            thumbnail_version=video.thumbnail_version + 1,
+        )
+        return video.thumbnail_version + 1
+
+    def fail_thumbnail(self, video_id: UUID, request_id: UUID, error: str) -> bool:
+        video = self.video_repository.videos.get(video_id)
+        if video is None or video.thumbnail_request_id != request_id:
+            return False
+        self._change(video_id, thumbnail_status="failed", thumbnail_error=error, thumbnail_request_id=None)
+        return True
+
+    def _change(self, video_id: UUID, **changes) -> None:
+        video = self.video_repository.videos.get(video_id)
+        if video is not None:
+            self.video_repository.videos[video_id] = replace(video, **changes)
+
     @property
     def processing_errors(self):
         return self.video_repository.processing_errors
@@ -893,6 +918,20 @@ class FakeVideoTranscoder:
         self.result = result
         self.error = error
         self.transcoded: list[UUID] = []
+        self.extracted: list[tuple[UUID, float]] = []
+        self.normalized: list[bytes] = []
+
+    def extract_thumbnail(self, video_id: UUID, at_seconds: float, output: Path) -> None:
+        self.extracted.append((video_id, at_seconds))
+        if self.error is not None:
+            raise self.error
+        output.write_bytes(b"frame")
+
+    def normalize_image(self, source: Path, output: Path) -> None:
+        self.normalized.append(source.read_bytes())
+        if self.error is not None:
+            raise self.error
+        output.write_bytes(b"normalized")
 
     def transcode(self, video_id: UUID) -> VideoProcessingResult:
         self.transcoded.append(video_id)

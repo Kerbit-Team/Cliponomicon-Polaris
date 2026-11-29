@@ -194,6 +194,8 @@ def test_the_instance_routes_each_order_to_its_module():
         "media.files.delete",
         "media.clip.process",
         "media.discord.notify",
+        "media.thumbnail.extract",
+        "media.thumbnail.normalize",
         "orchestration.flows.purge",
     ]
 

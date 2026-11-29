@@ -401,6 +401,8 @@ Ajustes disponibles:
 | Subidas | Duración mínima y máxima, en segundos (vacío: sin límite en ese lado) | sin mínimo, máximo 300 | `MAX_VIDEO_DURATION_SECONDS`; el mínimo es nuevo |
 | Subidas | Tipos de vídeo admitidos, uno por línea (`video/...`) | `video/mp4`, `video/webm` | `VIDEO_ALLOWED_MIME_TYPES` |
 | Procesado | Tiempo máximo por trabajo, segundos (60–14400): límite de cada paso de FFmpeg; si se pasa, se reintenta. Los reintentos son los de «Orquestación» | 900 | `VIDEO_PROCESSING_JOB_TIMEOUT_SECONDS`; `VIDEO_PROCESSING_MAX_ATTEMPTS` deja de leerse (1.8a) |
+| Miniaturas | Instante por defecto, segundos (0–3600): fotograma al procesar un clip y al restablecer su miniatura; si el clip es más corto, su último fotograma | 0 | nuevo; antes, el segundo 1 fijo (B-128) |
+| Miniaturas | Tamaño máximo de una imagen subida como miniatura, MB (1–50) | 5 | nuevo |
 | Interacciones | Máximo de reacciones por usuario (1–20) | 2 | `MAX_VIDEO_REACTIONS_PER_USER` |
 | Interacciones | Longitud máxima de un comentario, en caracteres sin los espacios de los extremos (1–10000) | 2000 | nuevo |
 | Aviso en Discord | Activado; webhook 🔒; URL pública de los clips | no; vacío; vacío | `DISCORD_WEBHOOK_ENABLED`, `DISCORD_WEBHOOK_URL`, `PUBLIC_CLIP_BASE_URL` |

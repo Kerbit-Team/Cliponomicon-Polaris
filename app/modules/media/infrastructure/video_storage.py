@@ -13,10 +13,13 @@ from app.modules.media.application.errors import (
     VideoFileTooLargeError,
     VideoFileTooSmallError,
     VideoUnsupportedMimeTypeError,
+    ImageTooLargeError,
+    UnsupportedImageError,
 )
 from app.modules.media.public import UploadSettings
 from app.modules.media.domain.ports import VideoStorage
 from app.modules.media.domain.media import VideoVariantType
+from app.modules.media.domain.thumbnails import image_type, thumbnail_file
 from config.settings import settings
 
 
@@ -85,7 +88,7 @@ class LocalVideoStorage(VideoStorage):
         shutil.rmtree(self.root_path / "originals" / str(video_id), ignore_errors=True)
 
     def delete_video_files(self, video_id: UUID) -> None:
-        for folder in ("originals", "variants", "thumbnails", "processing_tmp"):
+        for folder in ("originals", "variants", "thumbnails", "processing_tmp", "thumbnail_uploads", "thumbnail_tmp"):
             path = self.root_path / folder / str(video_id)
             if path.exists():
                 shutil.rmtree(path)
@@ -113,6 +116,56 @@ class LocalVideoStorage(VideoStorage):
             return thumbnail_path
 
         return None
+
+    def save_thumbnail_upload(self, video_id: UUID, request_id: UUID, file: BinaryIO, max_bytes: int) -> str:
+        head = file.read(16)
+        if image_type(head) is None:
+            raise UnsupportedImageError()
+        folder = self.root_path / "thumbnail_uploads" / str(video_id)
+        folder.mkdir(parents=True, exist_ok=True)
+        target = folder / str(request_id)
+        written = len(head)
+        try:
+            with target.open("wb") as output:
+                output.write(head)
+                while chunk := file.read(self.chunk_size):
+                    written += len(chunk)
+                    if written > max_bytes:
+                        raise ImageTooLargeError(max_bytes)
+                    output.write(chunk)
+            if written > max_bytes:
+                raise ImageTooLargeError(max_bytes)
+        except Exception:
+            target.unlink(missing_ok=True)
+            raise
+        return self._relative(target)
+
+    def upload_path(self, upload: str) -> Path | None:
+        path = (self.root_path / upload).resolve()
+        uploads = (self.root_path / "thumbnail_uploads").resolve()
+        if uploads not in path.parents or not path.is_file():
+            return None  # never a file outside the uploads folder
+        return path
+
+    def thumbnail_work_path(self, video_id: UUID, request_id: UUID) -> Path:
+        folder = self.root_path / "thumbnail_tmp" / str(video_id) / str(request_id)
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir(parents=True)
+        return folder / "thumbnail.jpg"
+
+    def install_thumbnail(self, video_id: UUID, made: Path) -> str:
+        target = self.root_path / thumbnail_file(video_id)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        made.replace(target)  # one rename: a request for the thumbnail sees the old file or the new one
+        return self._relative(target)
+
+    def discard_thumbnail_work(self, video_id: UUID, request_id: UUID, upload: str | None) -> None:
+        shutil.rmtree(self.root_path / "thumbnail_tmp" / str(video_id) / str(request_id), ignore_errors=True)
+        if upload is not None and (path := self.upload_path(upload)) is not None:
+            path.unlink(missing_ok=True)
+
+    def _relative(self, path: Path) -> str:
+        return path.relative_to(self.root_path).as_posix()
 
     def _validate_content_type(self, content_type: str | None) -> None:
         if content_type not in self.limits.allowed_mime_types:

@@ -8,6 +8,7 @@ from pathlib import Path
 from uuid import UUID
 
 from app.modules.media.domain.ports import VideoTranscoder
+from app.modules.media.domain.thumbnails import MAX_THUMBNAIL_WIDTH, ThumbnailError, frame_instant
 from app.modules.media.domain.media import (
     OriginalMissingError,
     OriginalUnreadableError,
@@ -37,10 +38,17 @@ class _OutputGeometry:
 
 
 class FfmpegVideoTranscoder(VideoTranscoder):
-    def __init__(self, root_path: str | None = None, timeout_seconds: Callable[[], float] | None = None) -> None:
+    def __init__(
+        self,
+        root_path: str | None = None,
+        timeout_seconds: Callable[[], float] | None = None,
+        default_thumbnail_at: Callable[[], float] | None = None,
+    ) -> None:
         self.root_path = Path(root_path or settings.video_storage_path)
         # Read before each FFmpeg run («Procesado» settings); None: no limit.
         self.timeout_seconds = timeout_seconds
+        # The instant of the processing's thumbnail («Miniaturas» settings); None: the first frame.
+        self.default_thumbnail_at = default_thumbnail_at
 
     def transcode(self, video_id: UUID) -> VideoProcessingResult:
         source = self._probe_source(video_id)
@@ -109,21 +117,8 @@ class FfmpegVideoTranscoder(VideoTranscoder):
                     str(tmp_h264_path),
                 ]
             )
-            self._run_ffmpeg(
-                [
-                    "ffmpeg",
-                    "-y",
-                    "-i",
-                    str(source.path),
-                    "-ss",
-                    "00:00:01",
-                    "-frames:v",
-                    "1",
-                    "-vf",
-                    self._scale_pad_filter(low_geometry),
-                    str(tmp_thumbnail_path),
-                ]
-            )
+            default_at = self.default_thumbnail_at() if self.default_thumbnail_at is not None else 0.0
+            self._frame(source, low_geometry, default_at, tmp_thumbnail_path)
             if tmp_original_h264_path.exists():
                 tmp_original_h264_path.replace(original_h264_path)
             tmp_h264_path.replace(h264_path)
@@ -161,6 +156,55 @@ class FfmpegVideoTranscoder(VideoTranscoder):
             thumbnail_path=self._relative_path(thumbnail_path),
             variants=variants,
         )
+
+    def extract_thumbnail(self, video_id: UUID, at_seconds: float, output: Path) -> None:
+        source = self._probe_source(video_id)
+        self._frame(source, self._low_geometry(self._target_geometry(source.width, source.height)), at_seconds, output)
+
+    def normalize_image(self, source: Path, output: Path) -> None:
+        """Decode the image and write it again as JPEG.
+
+        Why it exists:
+            An uploaded file is not trusted (decision 36): writing a new JPEG from
+            the decoded pixels drops EXIF, GPS and anything hidden in the file.
+            ffprobe first checks it is one still image, so a video or a script
+            renamed as an image is refused instead of having a frame taken.
+
+        Raises:
+            ThumbnailError: it is not a JPEG, PNG or WebP image that FFmpeg can read.
+        """
+        try:
+            probe = subprocess.run(
+                ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name",
+                 "-of", "json", str(source)],
+                capture_output=True, check=True, text=True, timeout=30,
+            )
+            streams = json.loads(probe.stdout).get("streams") or []
+        except (subprocess.CalledProcessError, json.JSONDecodeError):
+            streams = []
+        if not streams or streams[0].get("codec_name") not in {"mjpeg", "png", "webp"}:
+            raise ThumbnailError("La imagen no se puede leer.")
+        try:
+            self._run_ffmpeg(
+                [
+                    "ffmpeg", "-y", "-i", str(source), "-map_metadata", "-1", "-frames:v", "1",
+                    "-vf", f"scale='min({MAX_THUMBNAIL_WIDTH},iw)':-2", "-q:v", "3", str(output),
+                ]
+            )
+        except subprocess.CalledProcessError as error:
+            raise ThumbnailError("La imagen no se puede leer.") from error
+
+    def _frame(self, source: "_SourceMetadata", geometry: "_OutputGeometry", at_seconds: float, output: Path) -> None:
+        """One frame at ``at_seconds``, kept inside the clip (B-128: a clip of 1 s has no frame at second 1)."""
+        instant = frame_instant(at_seconds, source.duration_seconds)
+        self._run_ffmpeg(
+            [
+                "ffmpeg", "-y", "-i", str(source.path), "-ss", f"{instant:.3f}", "-frames:v", "1",
+                "-vf", self._scale_pad_filter(geometry), str(output),
+            ]
+        )
+        if not output.exists():
+            raise ThumbnailError("No hay ningún fotograma en ese instante.")
 
     def _probe_source(self, video_id: UUID) -> _SourceMetadata:
         original_dir = self.root_path / "originals" / str(video_id)

@@ -60,6 +60,11 @@ class Video(RecordsEvents):
     updated_at: datetime
     # Comments not deleted (B-071); computed by the query, not stored on the clip.
     comment_count: int = 0
+    # A thumbnail change (B-074); the value of media's ThumbnailStatus, a plain string like processing filters.
+    thumbnail_status: str = "ready"
+    thumbnail_error: str | None = None
+    thumbnail_request_id: UUID | None = None
+    thumbnail_version: int = 0
 
     def announce_created(self) -> None:
         self.record_event(
