@@ -35,6 +35,22 @@ backoffice → `RetryVideoProcessing`: solo si está `failed` (409 si no); borra
 `media.processing.requested` para los clips `pending` o `processing` sin flujo en marcha (clips de V1, flujos
 muertos a medias). El flujo es «uno en marcha por clip», así que repetirlo no duplica nada.
 
+## Cambio de miniatura (B-074, decisión 36)
+
+- `PUT`/`DELETE /videos/{id}/thumbnail` → `RequestThumbnail`: dueño o admin, clip `ready`. Deja la miniatura
+  `pending` con un `request_id` nuevo y escribe `media.thumbnail.requested`, en un solo `commit`. Una imagen subida se
+  guarda antes en `thumbnail_uploads/<id>/<request_id>`, comprobada por sus primeros bytes (JPEG, PNG o WebP).
+- Flujo `media.thumbnail.change`, un flujo por petición, con un paso: `jobs.media.thumbnail.extract` (un fotograma)
+  o `jobs.media.thumbnail.normalize` (la imagen a JPEG de 1280 px de ancho como mucho, sin metadatos). Los dos los
+  ejecuta `ChangeThumbnailHandler`.
+- **Gana la última petición:** el manejador no hace nada si el `request_id` ya no es el del clip. Lo comprueba al
+  empezar y otra vez, con un `UPDATE` condicional, antes de mover el fichero nuevo a su sitio. Al terminar cierra la
+  petición, así que la misma orden repetida no hace nada.
+- La nueva se hace en `thumbnail_tmp/`, entra con un `rename` y sube `thumbnail_version` (`?v=` de la URL). Un fallo
+  permanente la deja `failed` al momento; uno temporal, en el último intento. La anterior se queda siempre.
+- El procesado usa el instante de Configuración › Miniaturas (0 s), siempre dentro del clip (`frame_instant`): un clip
+  de 1 s ya no falla (B-128).
+
 ## Entrega de ficheros
 
 Rutas del módulo `media` (`media/entrypoints/routes.py`); comprueban el permiso de ver con `GetVideo` de `videos`.
@@ -54,6 +70,8 @@ $VIDEO_STORAGE_PATH/
   variants/<video_id>/original_h264.mp4, low_h264.mp4
   thumbnails/<video_id>/thumbnail.jpg
   processing_tmp/<video_id>/          (temporal durante el transcode)
+  thumbnail_uploads/<video_id>/<request_id>   (imagen subida, hasta que el worker la normaliza)
+  thumbnail_tmp/<video_id>/<request_id>/      (temporal de un cambio de miniatura)
 ```
 
 Avatares de usuario e imágenes de categorías se guardan como BLOB en MySQL.

@@ -1,18 +1,18 @@
 # Vistos, comentarios y miniatura
 
-**Estado:** Fases A y B HECHAS 2026-11-29
+**Estado:** HECHO 2026-11-29, archivado
 **Backlog:** B-070, B-071, B-074 · **Requisitos:** RF-02, RNF-02, RF-06.2, RNF-11 · **Conduce:** SrSpooderman
 
 | Fase | Se ocupa de | Necesita | Estado |
 |---|---|---|---|
 | A | Vistos: tabla, rutas, campos y filtro en los listados | — | `HECHA (2026-11-29)` |
 | B | Comentarios: tabla, rutas, contador y pantalla del backoffice | — | `HECHA (2026-11-29)` |
-| C | Miniatura: instante o imagen propia, flujo del orquestador y estado | — | `PENDIENTE` |
+| C | Miniatura: instante o imagen propia, flujo del orquestador y estado | — | `HECHA (2026-11-29)` |
 
 ## El encargo
 
 > «haz la mr y seguimos» (SrSpooderman, 2026-11-29), tras cerrar los enlaces temporales. Lo siguiente de la fase 2 de
-> [2026-11-24-fases-v2.md](2026-11-24-fases-v2.md) es «vistos, comentarios y miniatura».
+> [2026-11-24-fases-v2.md](../2026-11-24-fases-v2.md) es «vistos, comentarios y miniatura».
 
 ### Respondido al escribir el plan (2026-11-29)
 
@@ -90,6 +90,10 @@
   - editar un comentario propio pide «interactuar», como comentar; borrarlo solo pide ser su autor;
   - un admin que borra un comentario ajeno en un clip ajeno queda en la auditoría (`interactions.comment.delete`);
     el dueño del clip que modera el suyo, no, como con las reglas y los enlaces.
+- **Fase C (2026-11-29):**
+  - `thumbnail_url` lleva una versión (`?v=<n>`, columna `thumbnail_version`) que sube con cada cambio, para que el
+    navegador no enseñe la anterior de su caché; la ruta ignora `?v`;
+  - un admin que cambia o restablece la miniatura de un clip ajeno queda en la auditoría (`media.thumbnail.change`).
 
 ## Contra qué corre
 
@@ -111,13 +115,13 @@
   - instante por defecto de 0 s, configurable;
   - trabajos `jobs.media.thumbnail.extract` y `jobs.media.thumbnail.normalize` en un flujo «cambio de miniatura»,
     con los eventos `media.thumbnail.updated` y `media.thumbnail.failed`, ya listados en
-    [events.md](../notes/events.md).
+    [events.md](../../notes/events.md).
 - **Decisión 40 (fusión de cuentas):** el modelo debe permitir quedarse con un visto, con su primera y su última
   fecha, y reasignar los comentarios. La fusión en sí no es de este plan.
 - **ACL** (decisión 27) y **enlaces temporales** (decisión 28): todo lo nuevo pregunta a `CheckAccess`, o a un
   `LinkGrant` en las rutas `/links/{code}`.
 - **Contrato con el frontend:** los campos nuevos se añaden sin quitar ninguno, y cada cambio se anuncia en
-  [release-v2.md](../notes/release-v2.md).
+  [release-v2.md](../../notes/release-v2.md).
 - **Módulos:** vistos y comentarios son de `interactions` (decisión 2); la miniatura, de `media`.
 
 ## Lo que se encontró
@@ -184,21 +188,33 @@ Cómo quedó la fase B:
 
 ## Fase C: miniatura
 
-- [ ] Ajustes en `media`: instante por defecto (0 s) y tamaño máximo de una imagen subida (5 MB).
-- [ ] El procesado normal usa el instante por defecto, con un test de regresión de B-128 (un clip de 1 s).
-- [ ] Estado de la miniatura en el clip: `thumbnail_status` y `thumbnail_error`, con su migración.
-- [ ] `PUT /videos/{id}/thumbnail` (JSON o multipart) y `DELETE /videos/{id}/thumbnail`, para el dueño y los admins.
+- [x] Ajustes en `media`: instante por defecto (0 s) y tamaño máximo de una imagen subida (5 MB).
+- [x] El procesado normal usa el instante por defecto, con un test de regresión de B-128 (un clip de 1 s).
+- [x] Estado de la miniatura en el clip: `thumbnail_status` y `thumbnail_error`, con su migración.
+- [x] `PUT /videos/{id}/thumbnail` (JSON o multipart) y `DELETE /videos/{id}/thumbnail`, para el dueño y los admins.
   La imagen subida se guarda aparte, sin tocar la miniatura actual.
-- [ ] Flujo «cambio de miniatura» en el orquestador, con los trabajos `jobs.media.thumbnail.extract` (FFmpeg en
+- [x] Flujo «cambio de miniatura» en el orquestador, con los trabajos `jobs.media.thumbnail.extract` (FFmpeg en
   `at_seconds`) y `jobs.media.thumbnail.normalize` (FFmpeg a JPEG de 1280 px de ancho como mucho, sin metadatos). Al
   final, la nueva miniatura sustituye a la anterior y se emiten `media.thumbnail.updated` o `media.thumbnail.failed`.
   Gana el último cambio pedido.
-- [ ] Tests:
+- [x] Tests:
   - de los casos de uso y del flujo, con fakes;
   - del transcoder con FFmpeg real: un instante con decimales, y una imagen con EXIF que sale sin él;
   - HTTP: 202, 403, 413, 415 y 422.
-- [ ] `api.md`, `events.md` (campos de los trabajos y eventos), README (ajustes), `release-v2.md` y `AGENTS.md` de
+- [x] `api.md`, `events.md` (campos de los trabajos y eventos), README (ajustes), `release-v2.md` y `AGENTS.md` de
   `media`. B-128 se cierra en el backlog.
+
+Cómo quedó la fase C:
+- Un flujo por petición (`media.thumbnail.change`) con un solo paso, que manda `extract` o `normalize` según la
+  petición. Gana la última: cada petición lleva un `request_id`, y solo el último del clip se pone en su sitio.
+- Columnas nuevas en `videos`: `thumbnail_status`, `thumbnail_error`, `thumbnail_request_id` y `thumbnail_version`.
+  La versión va en `thumbnail_url` (`?v=`), por la respuesta a mitad de trabajo.
+- `media.thumbnail.requested` es un evento nuevo, el que arranca el flujo; `updated` y `failed` se emiten sin
+  consumidor todavía.
+- Un instante se mantiene dentro del clip (`frame_instant`): el por defecto puede ser más largo que un clip corto, y
+  FFmpeg no encuentra fotograma en el final exacto.
+- El tipo de una imagen se decide por sus primeros bytes y ffprobe lo vuelve a comprobar en el worker; el tipo que
+  declara el cliente no se mira.
 
 ## Cómo se verá
 
@@ -226,7 +242,14 @@ Nada: todo lo preguntado al escribir el plan está respondido en *El encargo*.
 
 ## Cómo quedó
 
-Se rellena al terminar cada fase.
+- **Fase A, vistos (B-070):** tabla `video_views`, rutas de la decisión 33 y `seen`/`seen_at` con el filtro `?seen=`.
+  Se añadió `seen_at` para marcar a mano con fecha.
+- **Fase B, comentarios (B-071):** tabla `video_comments`, rutas, `comment_count` en la consulta y la pantalla
+  «Comentarios». Cada comentario trae `can_edit` y `can_delete`.
+- **Fase C, miniatura (B-074, B-128):** `PUT`/`DELETE /videos/{id}/thumbnail`, el flujo `media.thumbnail.change`, el
+  estado en el detalle y la sección «Miniaturas» de Configuración. El procesado usa el instante por defecto, 0 s.
+- Lo aprendido está en los `AGENTS.md` de `interactions` y `media`, en [api.md](../../notes/api.md) y en
+  [events.md](../../notes/events.md).
 
 ## Al terminar
 

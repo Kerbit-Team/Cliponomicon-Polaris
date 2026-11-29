@@ -31,3 +31,18 @@ class VideoDurationTooShortError(VideoUploadError):
 
 class VideoUnsupportedMimeTypeError(VideoUploadError):
     pass
+
+
+class ImageTooLargeError(Exception):
+    """An uploaded thumbnail is over the maximum of «Configuración» › Miniaturas."""
+
+    def __init__(self, limit_bytes: int) -> None:
+        super().__init__(f"Image is too large (max {limit_bytes} bytes)")
+        self.limit_bytes = limit_bytes
+
+
+class UnsupportedImageError(Exception):
+    """An uploaded thumbnail is not JPEG, PNG or WebP by its first bytes."""
+
+    def __init__(self) -> None:
+        super().__init__("Image must be JPEG, PNG or WebP")

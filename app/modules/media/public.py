@@ -22,8 +22,14 @@ from app.modules.media.domain.operations import (  # noqa: F401 (public: worker-
     WorkerEventLog,
     WorkerEventPage,
 )
-from app.modules.media.domain.events import ProcessingRequested  # noqa: F401 (public: events media writes)
-from app.modules.media.domain.jobs import DeleteClipFiles, NotifyClipReady, ProcessClip  # noqa: F401 (public: orders media runs)
+from app.modules.media.domain.events import ProcessingRequested, ThumbnailChangeRequested  # noqa: F401 (public: events media writes)
+from app.modules.media.domain.jobs import (  # noqa: F401 (public: orders media runs)
+    DeleteClipFiles,
+    ExtractThumbnail,
+    NormalizeThumbnail,
+    NotifyClipReady,
+    ProcessClip,
+)
 from app.modules.settings.public import Field, SecretStr, SettingsSection
 
 MB = 1024 * 1024
@@ -105,6 +111,27 @@ class ProcessingSettings(SettingsSection):
         le=14400,
         title="Tiempo máximo por trabajo (segundos)",
         description="Límite de cada paso de FFmpeg; si se pasa, se corta y se reintenta. Los reintentos son los de «Orquestación».",
+    )
+
+
+class ThumbnailSettings(SettingsSection):
+    """The default thumbnail and the images people upload as one (decision 36, B-074). Before: second 1, fixed (B-128)."""
+
+    section_key = "thumbnails"
+    section_title = "Miniaturas"
+
+    default_at_seconds: float = Field(
+        0.0,
+        ge=0,
+        le=3600,
+        title="Instante por defecto (segundos)",
+        description=(
+            "Fotograma que se usa al procesar un clip y al restablecer su miniatura. Si el clip es más corto, se usa "
+            "su último fotograma. No cambia las miniaturas que ya existen."
+        ),
+    )
+    max_image_mb: int = Field(
+        5, ge=1, le=50, title="Tamaño máximo de una imagen subida (MB)", description="JPEG, PNG o WebP."
     )
 
 

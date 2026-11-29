@@ -54,6 +54,12 @@ class VideoModel(Base):
     duration_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
     source_created_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     thumbnail_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # A thumbnail change (B-074): its state, the last request (the only one whose result is kept) and a version
+    # that goes up with each change, for the thumbnail URL. Written by media, like the processing columns.
+    thumbnail_status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="ready")
+    thumbnail_error: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    thumbnail_request_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    thumbnail_version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     favorite_count: Mapped[int] = mapped_column(
         Integer,
         nullable=False,

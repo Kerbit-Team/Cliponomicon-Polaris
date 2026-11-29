@@ -57,8 +57,9 @@ La columna «Consumidores previstos» indica a qué módulos acaba llegando el e
 | `media.processing.started` | `media` | registro operativo | por definir |
 | `media.processing.completed` | `media` | `videos` (marca listo), `notifications` (Discord), registro operativo | por definir |
 | `media.processing.failed` | `media` | `videos` (marca fallido), registro operativo | por definir |
-| `media.thumbnail.updated` | `media` | orquestador (cierra el flujo de cambio de miniatura) | por definir |
-| `media.thumbnail.failed` | `media` | orquestador | por definir |
+| `media.thumbnail.requested` | `media` (`PUT`/`DELETE /videos/{id}/thumbnail`, B-074) | orquestador (flujo `media.thumbnail.change`) | `clip_id`, `request_id`, `at_seconds` (un fotograma) o `upload` (ruta de la imagen subida, bajo el almacenamiento) |
+| `media.thumbnail.updated` | `media` (la nueva miniatura está en su sitio) | registro; sin consumidor todavía | `clip_id`, `request_id`, `version` |
+| `media.thumbnail.failed` | `media` (el cambio falló del todo; la anterior se queda) | registro; sin consumidor todavía | `clip_id`, `request_id`, `error` |
 | `accounts.user.updated` | `accounts` | módulos con copia local del nombre o avatar | por definir |
 | `accounts.user.deleted` | `accounts` | `videos`, `interactions`, `clippers` | por definir |
 | `accounts.users.merged` | `accounts` | orquestador (flujo de fusión: `videos`, `interactions`, `access`, `clippers`) | `survivor_id`, `removed_id` |
@@ -95,8 +96,8 @@ y cada una es un paso de un flujo.
 | `jobs.access.clip_rules.delete` | `access` | orquestador (flujo `videos.clip.deletion`, segundo paso; B-068). Borra las reglas y los enlaces temporales del clip (B-069) | `clip_id` |
 | `jobs.media.clip.process` | `media` | orquestador (flujo `media.clip.processing`, 1.8a) | `clip_id`, `attempt`, `last_attempt` |
 | `jobs.media.discord.notify` | `media` | orquestador (flujo `media.clip.processing`, segundo paso) | `clip_id` |
-| `jobs.media.thumbnail.extract` | `media` | orquestador (flujo de cambio de miniatura) | `clip_id`, `at_seconds` |
-| `jobs.media.thumbnail.normalize` | `media` | orquestador (flujo de cambio de miniatura) | `clip_id`, referencia a la imagen subida |
+| `jobs.media.thumbnail.extract` | `media` | orquestador (flujo `media.thumbnail.change`, su único paso si se pidió un instante; B-074) | `clip_id`, `request_id`, `at_seconds`, `last_attempt` |
+| `jobs.media.thumbnail.normalize` | `media` | orquestador (flujo `media.thumbnail.change`, su único paso si se subió una imagen) | `clip_id`, `request_id`, `upload`, `last_attempt` |
 
 Las órdenes de backups, carrusel, etc. se añaden al implementar cada requisito de V2.
 

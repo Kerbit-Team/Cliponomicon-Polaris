@@ -36,3 +36,28 @@ class NotifyClipReady(JobOrder):
     module = "media"
 
     clip_id: UUID
+
+
+
+class ExtractThumbnail(JobOrder):
+    """A frame of the clip at ``at_seconds`` as its new thumbnail, if the request is still the last one (B-074)."""
+
+    job_type = "media.thumbnail.extract"
+    module = "media"
+
+    clip_id: UUID
+    request_id: UUID
+    at_seconds: float
+    last_attempt: bool = True
+
+
+class NormalizeThumbnail(JobOrder):
+    """An uploaded image (``upload``, a path under the storage) to JPEG, at most 1280 px wide, without metadata."""
+
+    job_type = "media.thumbnail.normalize"
+    module = "media"
+
+    clip_id: UUID
+    request_id: UUID
+    upload: str
+    last_attempt: bool = True

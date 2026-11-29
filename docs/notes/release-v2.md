@@ -183,3 +183,19 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
 - **Backoffice:** pantalla «Comentarios» (admins), con búsqueda y «Borrar». Ajuste nuevo en Configuración ›
   Interacciones: longitud máxima de un comentario (2000).
 - **Devops:** migración nueva `b7e1c4a9d2f5` (tabla `video_comments`), con `downgrade`.
+
+## Vistos, comentarios y miniatura, fase C (B-074, B-128, 2026-11-29)
+
+- **Frontend:** cambiar la miniatura ([api.md](api.md) › Vídeos):
+  - `PUT /videos/{id}/thumbnail` con JSON `{at_seconds}` o multipart con `image`; `DELETE` vuelve a la de por defecto;
+  - responden 202: el cambio lo hace el worker. Mientras, el detalle trae `thumbnail_status: "pending"` y la miniatura
+    anterior; al acabar, `ready` o `failed` con `thumbnail_error`;
+  - `thumbnail_url` lleva ahora `?v=<n>`, que sube con cada cambio: hay que usarla tal como llega para no ver la
+    anterior de la caché.
+- **Backoffice:** sección nueva «Miniaturas» en Configuración: instante por defecto (0 s) y tamaño máximo de una imagen
+  subida (5 MB).
+- **Devops:** migración nueva `c2d9f5b8e4a1` (columnas de miniatura en `videos`), con `downgrade`. Carpetas nuevas en
+  el almacenamiento de vídeos: `thumbnail_uploads/` y `thumbnail_tmp/`. Hay que reiniciar el worker para que tenga los
+  trabajos nuevos.
+- **Changelog:** la miniatura del procesado es ahora el primer fotograma (antes, el segundo 1), y un clip de 1 s o
+  menos ya no falla al procesarse (B-128). Las miniaturas que ya existen no cambian.
