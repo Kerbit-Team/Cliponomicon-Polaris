@@ -137,3 +137,13 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
   primera petición tras la caída puede tardar lo que tarde en fallar la conexión (en el stack de desarrollo, unos 7 s,
   porque el nombre `redis` deja de resolverse).
 - **Tests:** test de integración nuevo con `REDIS_INTEGRATION_URL`, opcional como los de MySQL y NATS.
+
+## Enlaces temporales, fase A (B-069, 2026-11-29)
+
+- **Frontend:** rutas nuevas para que el dueño de un clip (o un admin) gestione sus enlaces temporales:
+  `POST`, `GET /videos/{id}/links`, `DELETE /videos/{id}/links/{link_id}` y `GET /me/links` ([api.md](api.md) ›
+  Vídeos). El código del enlace llega solo en la respuesta del `POST`: hay que enseñarlo o copiarlo entonces, porque
+  después no se puede recuperar. Las rutas para abrir un enlace (`/links/{code}`) llegan después.
+- **Backoffice:** sección nueva «Acceso» en Configuración, con la duración por defecto y la máxima de los enlaces, y
+  los días que se guardan los caducados o revocados.
+- **Devops:** migración nueva `f3c9a1d7b5e2` (tabla `temporary_links`), con `downgrade`.

@@ -13,6 +13,9 @@ from app.modules.access.domain.ports import AccessDecisionCache, AccessRuleRepos
 from app.modules.access.infrastructure.decision_cache import RedisAccessDecisionCache
 from app.modules.access.domain.rules import ScopeType
 from app.modules.access.infrastructure.repository import SqlAlchemyAccessRuleRepository
+from app.modules.access.infrastructure.link_repository import SqlAlchemyTemporaryLinkRepository
+from app.modules.access.application.links import LinkLimits, ManageLinks
+from app.modules.access.domain.ports import TemporaryLinkRepository
 from app.shared.domain.audit import AuditLog
 from app.shared.domain.jobs import JobRoute
 from app.shared.domain.unit_of_work import UnitOfWork
@@ -22,6 +25,31 @@ from app.shared.infrastructure.db.types import utc_now
 from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
 from app.shared.infrastructure.redis_client import get_redis
 from app.shared.wiring import get_audit_log, get_unit_of_work
+from app.modules.settings.public import Field, SettingsSection, read_settings
+
+
+class AccessSettings(SettingsSection):
+    """Durations of the temporary links (B-069, decision 28).
+
+    Here and not in ``public.py``: other modules' ``domain`` imports that file,
+    and must not pull in the settings module (which uses SQLAlchemy).
+    """
+
+    section_key = "access"
+    section_title = "Acceso"
+
+    link_default_days: int = Field(
+        7, ge=1, le=365, title="Duración por defecto de un enlace (días)",
+        description="Si se crea un enlace sin duración. Si supera el máximo, se usa el máximo.",
+    )
+    link_max_days: int = Field(
+        30, ge=1, le=365, title="Duración máxima de un enlace (días)",
+        description="Ningún enlace temporal dura más.",
+    )
+    link_retention_days: int = Field(
+        30, ge=1, le=365, title="Días que se guardan los enlaces caducados o revocados",
+        description="Pasado este tiempo, se borran.",
+    )
 
 
 def get_access_rule_repository(db: Session = Depends(get_db)) -> AccessRuleRepository:
@@ -125,6 +153,23 @@ def get_manage_rules(
     return ManageRules(rules, unit_of_work, audit, utc_now, users, cache)
 
 
+def get_link_repository(db: Session = Depends(get_db)) -> TemporaryLinkRepository:
+    return SqlAlchemyTemporaryLinkRepository(db)
+
+
+def _link_limits() -> LinkLimits:
+    settings = read_settings(AccessSettings)
+    return LinkLimits(default_days=settings.link_default_days, max_days=settings.link_max_days)
+
+
+def get_manage_links(
+    links: TemporaryLinkRepository = Depends(get_link_repository),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
+    audit: AuditLog = Depends(get_audit_log),
+) -> ManageLinks:
+    return ManageLinks(links, unit_of_work, audit, utc_now, _link_limits)
+
+
 def open_check_access(session: Session) -> CheckAccess:
     """For code outside FastAPI's ``Depends`` that already has a session (backoffice, worker)."""
     return CheckAccess(SqlAlchemyAccessRuleRepository(session), get_decision_cache())
@@ -133,7 +178,10 @@ def open_check_access(session: Session) -> CheckAccess:
 def _delete_clip_rules(order: DeleteClipRulesOrder) -> None:
     with SessionLocal() as session:
         DeleteClipRules(
-            SqlAlchemyAccessRuleRepository(session), SqlAlchemyUnitOfWork(session), get_decision_cache()
+            SqlAlchemyAccessRuleRepository(session),
+            SqlAlchemyUnitOfWork(session),
+            get_decision_cache(),
+            SqlAlchemyTemporaryLinkRepository(session),
         ).execute(order.clip_id)
 
 

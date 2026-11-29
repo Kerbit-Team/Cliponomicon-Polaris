@@ -1708,3 +1708,42 @@ class CountingAccessRuleRepository(FakeAccessRuleRepository):
     def for_listing(self, subjects):
         self.reads += 1
         return super().for_listing(subjects)
+
+
+class FakeTemporaryLinkRepository:
+    """In-memory ``TemporaryLinkRepository`` (access, B-069)."""
+
+    def __init__(self, links=()) -> None:
+        self.links: dict = {}
+        for link in links:
+            self.add(link)
+
+    def add(self, link):
+        from dataclasses import replace
+        from uuid import uuid4
+
+        stored = replace(link, id=link.id or uuid4(), code=None)
+        self.links[stored.id] = stored
+        return stored
+
+    def get(self, link_id):
+        return self.links.get(link_id)
+
+    def save(self, link) -> None:
+        self.links[link.id] = link
+
+    def _newest_first(self, links):
+        return sorted(links, key=lambda link: link.created_at, reverse=True)
+
+    def of_clip(self, clip_id):
+        return self._newest_first(link for link in self.links.values() if link.clip_id == clip_id)
+
+    def of_creator(self, user_id, limit, offset):
+        mine = self._newest_first(link for link in self.links.values() if link.created_by == user_id)
+        return mine[offset : offset + limit], len(mine)
+
+    def remove_of_clip(self, clip_id) -> int:
+        gone = [link_id for link_id, link in self.links.items() if link.clip_id == clip_id]
+        for link_id in gone:
+            del self.links[link_id]
+        return len(gone)

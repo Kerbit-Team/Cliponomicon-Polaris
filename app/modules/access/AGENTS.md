@@ -34,6 +34,15 @@ desde la fase B; la gestión por API y backoffice es de la fase C.
   regla queda en una generación vieja y nadie la lee. Si Redis falla, se decide con MySQL, se avisa en el log y no se
   vuelve a probar Redis en 30 s.
 
+- **Enlaces temporales (B-069, decisión 28; plan
+  [docs/plans/2026-11-29-enlaces-temporales.md](../../../docs/plans/2026-11-29-enlaces-temporales.md)):** un enlace
+  (`domain/links.py`) abre un solo clip a cualquiera que tenga su código, o solo a registrados, con las acciones que
+  elige quien lo crea (siempre «ver»). «Interactuar» pide sesión aunque el enlace sea para cualquiera. `ManageLinks`
+  los crea, lista y revoca con los permisos de las reglas (`can_manage`). La API vive en `videos` (`ClipLinks`,
+  `entrypoints/link_routes.py`), que carga el clip, como con las reglas. Las duraciones salen de `AccessSettings`, que
+  está en `wiring.py` y no en `public.py`: el `domain` de otros módulos importa `public.py` y no debe arrastrar el
+  módulo de ajustes.
+
 ## Invariantes
 
 - `access_rules` no tiene claves ajenas: `scope_id` puede ser un clip, una categoría o un tag, y `subject_id` un
@@ -43,7 +52,10 @@ desde la fase B; la gestión por API y backoffice es de la fase C.
   una regla solo se borra a través de su propio clip. Se audita (`access.rule.create`, `access.rule.delete`) salvo
   cuando el dueño cambia su propio clip.
 - Al borrar un clip, el flujo `videos.clip.deletion` manda `access.clip_rules.delete`, y `DeleteClipRules` borra sus
-  reglas. Repetirla no borra nada más.
+  reglas y sus enlaces temporales. Repetirla no borra nada más.
+- De un enlace solo se guarda el hash (SHA-256) de su código; el código sale una vez, en la respuesta que lo crea, y
+  nunca va a los logs ni a la auditoría. Un SHA-256 simple basta porque el código son 128 bits al azar. Revocar no
+  borra: marca `revoked_at`, y la limpieza de los viejos es una tarea programada.
 
 ## Pendiente
 

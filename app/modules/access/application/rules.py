@@ -10,6 +10,7 @@ from app.modules.access.domain.ports import (
     AccessDecisionCache,
     AccessRuleRepository,
     DecisionCacheUnavailable,
+    TemporaryLinkRepository,
     UserDirectory,
 )
 from app.modules.access.domain.rules import (
@@ -255,19 +256,27 @@ class ManageRules:
 
 
 class DeleteClipRules:
+    """Forget the rules and the temporary links of a deleted clip (order ``access.clip_rules.delete``)."""
+
     def __init__(
-        self, rules: AccessRuleRepository, unit_of_work: UnitOfWork, cache: AccessDecisionCache | None = None
+        self,
+        rules: AccessRuleRepository,
+        unit_of_work: UnitOfWork,
+        cache: AccessDecisionCache | None = None,
+        links: TemporaryLinkRepository | None = None,
     ) -> None:
         self.rules = rules
         self.unit_of_work = unit_of_work
         self.cache = cache
+        self.links = links
 
     def execute(self, clip_id: UUID) -> int:
-        """Forget the rules of a deleted clip. Repeating it deletes nothing more (the job may run twice)."""
+        """Repeating it deletes nothing more (the job may run twice). Returns the rules removed."""
         removed = self.rules.remove_of_clip(clip_id)
+        links = self.links.remove_of_clip(clip_id) if self.links is not None else 0
         self.unit_of_work.commit()
         if removed:
             forget_cached_decisions(self.cache)
-        if removed:
-            logger.info("Access rules of a deleted clip removed clip_id=%s rules=%s", clip_id, removed)
+        if removed or links:
+            logger.info("Access rules and links of a deleted clip removed clip_id=%s rules=%s links=%s", clip_id, removed, links)
         return removed

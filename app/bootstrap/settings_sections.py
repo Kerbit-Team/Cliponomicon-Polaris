@@ -2,6 +2,7 @@
 
 from app.bootstrap.messaging import MessagingSettings
 from app.bootstrap.workers import SupervisorSettings
+from app.modules.access.wiring import AccessSettings
 from app.modules.accounts.public import CorsSettings, OidcSettings, SessionSettings
 from app.modules.interactions.public import InteractionsSettings
 from app.modules.media.public import DiscordSettings, ProcessingSettings, UploadSettings
@@ -16,6 +17,7 @@ SETTINGS_SECTIONS = (
     OidcSettings,
     CorsSettings,
     VideosSettings,
+    AccessSettings,
     UploadSettings,
     ProcessingSettings,
     InteractionsSettings,
