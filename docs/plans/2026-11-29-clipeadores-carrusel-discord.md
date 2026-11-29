@@ -1,12 +1,12 @@
 # Clipeadores, carrusel y Discord
 
-**Estado:** Fase A HECHA 2026-11-29
+**Estado:** Fases A y B HECHAS 2026-11-29
 **Backlog:** B-073, B-078, B-079, B-102, B-046 · **Requisitos:** RF-05, RNF-07, RNF-09 · **Conduce:** SrSpooderman
 
 | Fase | Se ocupa de | Necesita | Estado |
 |---|---|---|---|
 | A | Clipeadores: módulo `clippers`, proyección, rutas y reconstrucción al cambiar la ACL | — | `HECHA (2026-11-29)` |
-| B | Carrusel: módulo `discovery`, tarea diaria, caché en Redis y `GET /carousel` | — | `PENDIENTE` |
+| B | Carrusel: módulo `discovery`, tarea diaria, caché en Redis y `GET /carousel` | — | `HECHA (2026-11-29)` |
 | C | Discord: módulo `notifications`, `GET /share/{id}`, prueba real y avisos | B (aviso del carrusel) | `PENDIENTE` |
 
 ## El encargo
@@ -82,6 +82,19 @@ Al abrir la fase A (2026-11-29):
   mientras ese usuario es un clipeador visible; si no, 404. Sin avatar, `avatar_url` es `null`. Los avatares de los
   demás usuarios siguen privados.
 
+Al abrir la fase B (2026-11-29):
+
+- **Dónde vive la ruta:** `GET /carousel` está en las rutas de `videos`, que pinta cada clip como en `/videos`. Pide
+  los ids del día a `discovery` desde `videos/wiring.py`. `discovery` guarda la selección, Redis y la tarea diaria. Así
+  no hace falta una excepción de import nueva, aunque `videos` pasa a depender de `discovery` en su `wiring.py`.
+- **Sin Redis:** la selección sale de un generador con la fecha local como semilla, así que es la misma todo el día. Se
+  calcula en cada petición y se avisa en el log. La decisión 37 dice «sin semilla» para la elección normal; esto es
+  solo el plan B.
+- **`discovery.carousel.selected`:** solo lo emite la tarea diaria, no un recálculo a mitad de día, así que Discord
+  recibe un mensaje al día.
+- **Respuesta:** `{date, items}`. `date` es el día local de la selección (`AAAA-MM-DD`) e `items`, hasta 5 clips como
+  en `/videos`, en el orden elegido. Sin paginación.
+
 ## Contra qué corre
 
 - Decisiones 2 y 4 (propiedad de las tablas; `clippers`, `discovery` y `notifications` son proyecciones de las que nadie
@@ -123,14 +136,14 @@ Al abrir la fase A (2026-11-29):
 
 ## Fase B: carrusel
 
-- [ ] Módulo `app/modules/discovery`, con `public.py`, `AGENTS.md` y contrato en `.importlinter`.
-- [ ] Tarea programada `discovery.carousel.daily` (cron `0 0 * * *`) y su trabajo, que elige hasta 5 clips públicos al
+- [x] Módulo `app/modules/discovery`, con `public.py`, `AGENTS.md` y contrato en `.importlinter`.
+- [x] Tarea programada `discovery.carousel.daily` (cron `0 0 * * *`) y su trabajo, que elige hasta 5 clips públicos al
   azar y los guarda en Redis con la fecha local como clave.
-- [ ] El valor por defecto de la zona del planificador pasa a Europe/Madrid; se corrige lo que hablaba de «UTC».
-- [ ] `GET /carousel`: lee la caché; si no está, recalcula (decisión 37) y filtra los que ya no son públicos.
-- [ ] Emite `discovery.carousel.selected` con los ids, para el aviso de Discord de la fase C.
-- [ ] Tests: selección con menos de 5 y con 0, caché perdida, filtro al leer, cambio de día en la zona, HTTP.
-- [ ] Notas: `api.md`, `events.md`, `release-v2.md`, README (zona por defecto) y el `AGENTS.md` del módulo.
+- [x] El valor por defecto de la zona del planificador pasa a Europe/Madrid; se corrige lo que hablaba de «UTC».
+- [x] `GET /carousel`: lee la caché; si no está, recalcula (decisión 37) y filtra los que ya no son públicos.
+- [x] Emite `discovery.carousel.selected` con los ids, para el aviso de Discord de la fase C.
+- [x] Tests: selección con menos de 5 y con 0, caché perdida, filtro al leer, cambio de día en la zona, HTTP.
+- [x] Notas: `api.md`, `events.md`, `release-v2.md`, README (zona por defecto) y el `AGENTS.md` del módulo.
 
 ## Fase C: Discord
 
@@ -181,6 +194,12 @@ Al abrir la fase A (2026-11-29):
     perfil espera a la reconstrucción de la noche.
   - Una regla de un solo clip recuenta solo a su dueño (flujo `clippers.profile.refresh`); las demás, a todos.
   - La tabla nace vacía: la llena la reconstrucción de esa noche o «Ejecutar ahora» en el backoffice.
+- **Fase B, carrusel (B-078):**
+  - `discovery` no tiene rutas: `GET /carousel` está en `videos` (respuesta a mitad de trabajo). Cada clip pasa además
+    por `GetVideo`, así que una regla que oculta un clip a ese usuario también lo quita de su carrusel.
+  - La primera selección guardada del día gana (`SET NX`): la tarea de medianoche anuncia la que ya eligiera una
+    petición, en vez de elegir otra.
+  - Sin migración: la zona por defecto es un ajuste y la selección vive en Redis.
 
 ## Al terminar
 

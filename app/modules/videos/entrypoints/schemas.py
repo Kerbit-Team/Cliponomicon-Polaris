@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date as calendar_date, datetime
 from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -229,6 +229,13 @@ class VideoDetailResponse(VideoSummaryResponse):
             seen=(video.id in seen_at_by_video) if seen_at_by_video is not None else None,
             seen_at=seen_at_by_video.get(video.id) if seen_at_by_video is not None else None,
         )
+
+
+class CarouselResponse(BaseModel):
+    """Today's carousel (B-078): the local day of the selection and its clips, as in ``/videos``, in order."""
+
+    date: calendar_date
+    items: list[VideoDetailResponse]
 
 
 class VideoListResponse(BaseModel):

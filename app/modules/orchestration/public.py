@@ -38,7 +38,7 @@ class OrchestrationSettings(SettingsSection):
         30, ge=0, le=3650, title="Días que se guardan los flujos terminados", description="0: no se borran nunca."
     )
     timezone: str = Field(
-        "UTC",
+        "Europe/Madrid",  # the carousel's day starts at midnight in Madrid (B-078, plan answer); before: UTC
         min_length=1,
         max_length=64,
         title="Zona horaria de las tareas programadas",

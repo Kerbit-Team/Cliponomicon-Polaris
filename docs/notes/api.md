@@ -30,6 +30,7 @@ Si la API se sirve con `APP_ROOT_PATH` (p. ej. `/api` detrás de Nginx), todas l
 | `/links/{code}/favorite`, `/links/{code}/reactions`, `/links/{code}/views`, `/links/{code}/comments` | `interactions` | `interactions/entrypoints/interactions_routes.py` (`unprefixed_router`) |
 | `/videos/{id}/views`, `/videos/{id}/seen`, `/videos/seen`, `/videos/{id}/comments` | `interactions` | `interactions/entrypoints/interactions_routes.py` (`unprefixed_router`) |
 | `/clippers/*`, `/me/clipper/*` | `clippers` | `clippers/entrypoints/routes.py` |
+| `/carousel` | `videos` (los clips los elige `discovery`) | `videos/entrypoints/routes.py` |
 
 En el OpenAPI, el enum de roles se llama `Role` desde el paso 0.6 (antes `UserRole`); los valores no cambian.
 
@@ -182,6 +183,19 @@ no da. Así no se sabe si el clip existe.
 | GET | `/interactions/videos/{video_id}/reactions` | Opcional | Conteos por tipo. |
 | POST | `/interactions/videos/{video_id}/reactions` | Auth | 409 al superar el máximo de reacciones (configuración «Interacciones», por defecto 2); el `detail` dice el límite. |
 | DELETE | `/interactions/videos/{video_id}/reactions` | Auth | 204. |
+
+## Carrusel (`/carousel`, B-078)
+
+| Método | Ruta | Acceso | Notas |
+| --- | --- | --- | --- |
+| GET | `/carousel` | Opcional | El carrusel del día: `{date, items}`. `date` es el día local (zona de Configuración › Orquestación, Europe/Madrid por defecto) e `items`, hasta 5 clips como en `/videos` (con `seen` y `seen_at` si hay sesión), en el orden elegido. Sin paginación. |
+
+- Cada día a las 00:00 se eligen al azar hasta 5 clips `ready` que puede ver un visitante sin cuenta. Con menos, salen
+  los que haya; sin ninguno, `items` va vacío (decisión 37).
+- Al leer se quitan los que ya no son públicos, se han borrado o una regla oculta a ese usuario. No se eligen otros
+  hasta el día siguiente.
+- Si se pierde la selección guardada, se elige otra; puede cambiar a mitad del día. Sin Redis, la elección sale de la
+  fecha: es la misma todo el día.
 
 ## Clipeadores (`/clippers`, B-073)
 

@@ -27,6 +27,8 @@ from app.modules.media.domain.ports import VideoStorage
 from app.modules.videos.domain.ports import VideoRepository
 from app.modules.videos.infrastructure.repository import SqlAlchemyVideoRepository
 from app.modules.media.public import RetryVideoProcessing
+from app.modules.discovery.public import DailyCarousel
+from app.modules.discovery.wiring import build_daily_carousel, get_carousel_store
 from app.modules.media.wiring import get_media_processing_repository, get_video_storage
 from app.shared.infrastructure.audit import SqlAlchemyAuditLog
 from app.shared.infrastructure.db.session import SessionLocal, get_db
@@ -153,3 +155,12 @@ def open_videos_services(session_factory: Callable[[], Session] | None = None) -
                 audit_log,
             ),
         )
+
+
+def get_daily_carousel(
+    videos: VideoRepository = Depends(get_video_repository),
+    check_access: CheckAccess = Depends(get_check_access),
+    store=Depends(get_carousel_store),
+) -> DailyCarousel:
+    """``GET /carousel`` lives in videos, which renders the clips; discovery chooses them (B-078, plan answer)."""
+    return build_daily_carousel(videos, check_access, store)
