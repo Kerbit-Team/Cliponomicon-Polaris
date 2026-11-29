@@ -14,6 +14,8 @@ clip↔categoría y clip↔tag. Emite `videos.clip.created` y `videos.clip.delet
   total ya salen filtrados. Ese SQL tiene que dar lo mismo que `ViewFilter.admits`:
   `tests/db/test_video_access_listing.py` lo compara con reglas al azar.
 - `clip_facts(video)` (en `public.py`) da a la ACL lo que necesita del clip: id, dueño, categorías y tags.
+- Las reglas de un clip (`ClipAccessRules`) y sus enlaces temporales (`ClipLinks`, rutas en
+  `entrypoints/link_routes.py`, B-069) cargan el clip y pasan su `ClipFacts` a `access`, que decide quién puede.
 - Editar metadata: propietario, admin o super_admin. Borrar: propietario o super_admin
   (`videos/domain/video.py`; no son de la ACL).
 

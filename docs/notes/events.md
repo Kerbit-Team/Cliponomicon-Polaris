@@ -91,7 +91,7 @@ y cada una es un paso de un flujo.
 | `jobs.orchestration.flows.purge` | `orchestration` | orquestador (tarea programada de purga) | sin campos |
 | `jobs.accounts.sessions.purge` | `accounts` | orquestador (tarea programada `accounts.sessions.purge`, 1.9c) | sin campos |
 | `jobs.media.files.delete` | `media` | orquestador (flujo `videos.clip.deletion`) | `clip_id` |
-| `jobs.access.clip_rules.delete` | `access` | orquestador (flujo `videos.clip.deletion`, segundo paso; B-068) | `clip_id` |
+| `jobs.access.clip_rules.delete` | `access` | orquestador (flujo `videos.clip.deletion`, segundo paso; B-068). Borra las reglas y los enlaces temporales del clip (B-069) | `clip_id` |
 | `jobs.media.clip.process` | `media` | orquestador (flujo `media.clip.processing`, 1.8a) | `clip_id`, `attempt`, `last_attempt` |
 | `jobs.media.discord.notify` | `media` | orquestador (flujo `media.clip.processing`, segundo paso) | `clip_id` |
 | `jobs.media.thumbnail.extract` | `media` | orquestador (flujo de cambio de miniatura) | `clip_id`, `at_seconds` |

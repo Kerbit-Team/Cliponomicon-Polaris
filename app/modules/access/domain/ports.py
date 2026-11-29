@@ -1,6 +1,7 @@
 from abc import ABC, abstractmethod
 from uuid import UUID
 
+from app.modules.access.domain.links import TemporaryLink
 from app.modules.access.domain.rules import AccessRule, Action, ClipFacts, Scope, ScopeType, Subject, ViewFilter
 
 
@@ -115,3 +116,31 @@ class AccessDecisionCache(ABC):
     @abstractmethod
     def forget_all(self) -> None:
         pass
+
+
+class TemporaryLinkRepository(ABC):
+    """The temporary links (decision 28, B-069). Like every repository, it never commits."""
+
+    @abstractmethod
+    def add(self, link: TemporaryLink) -> TemporaryLink:
+        """Store a new link; it comes back with its id."""
+
+    @abstractmethod
+    def get(self, link_id: UUID) -> TemporaryLink | None:
+        pass
+
+    @abstractmethod
+    def save(self, link: TemporaryLink) -> None:
+        """Write back a link already stored (its revocation, its uses)."""
+
+    @abstractmethod
+    def of_clip(self, clip_id: UUID) -> list[TemporaryLink]:
+        """The links of a clip, newest first."""
+
+    @abstractmethod
+    def of_creator(self, user_id: UUID, limit: int, offset: int) -> tuple[list[TemporaryLink], int]:
+        """A page of the links ``user_id`` created, newest first, and how many there are."""
+
+    @abstractmethod
+    def remove_of_clip(self, clip_id: UUID) -> int:
+        """Delete the links of a clip; returns how many."""

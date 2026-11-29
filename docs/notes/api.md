@@ -108,6 +108,10 @@ borrado de un clip ajeno por un super admin (`video.delete`). Las respuestas no 
 | GET | `/videos/{video_id}/access-rules` | Auth | Reglas de la ACL del clip (B-068). Dueño, admin o super_admin; otro usuario, 403. Cada una: `id`, `subject` (`anonymous`, `registered`, `user`), `user_id`, `effect` (`allow`, `block`), `action` (`view`, `download`, `interact`, `embed`), `created_by`, `created_at`. |
 | POST | `/videos/{video_id}/access-rules` | Auth | Añade una regla `{subject, user_id?, effect, action}` al clip. 201. 409 si ese sujeto ya tiene regla para esa acción; 422 si `user_id` falta, sobra o no es un usuario. Auditada si no es el dueño. |
 | DELETE | `/videos/{video_id}/access-rules/{rule_id}` | Auth | 204. 404 si la regla no es de ese clip. |
+| POST | `/videos/{video_id}/links` | Auth | Crea un enlace temporal (B-069) `{audience, actions, expires_in_hours?}`. Dueño, admin o super_admin; otro usuario, 403. `audience`: `anyone` o `registered`. `actions`: de `view`, `download`, `interact`, `embed`, sin repetir y siempre con `view`. `expires_in_hours`: de 1 al máximo de Configuración › Acceso (30 días); sin él, el valor por defecto (7 días). 201 con el enlace y su `code` (22 caracteres), **la única vez que se ve**. 422 si algo no cumple. Auditado si no es el dueño. |
+| GET | `/videos/{video_id}/links` | Auth | Enlaces del clip, el más nuevo primero, también caducados y revocados. Mismos permisos. Cada uno: `id`, `video_id`, `code` (siempre `null`), `code_prefix` (sus 6 primeros caracteres), `audience`, `actions`, `status` (`active`, `expired`, `revoked`), `expires_at`, `revoked_at`, `uses`, `last_used_at`, `created_by`, `created_at`. |
+| DELETE | `/videos/{video_id}/links/{link_id}` | Auth | Revoca el enlace: 204 y sigue en las listas, marcado. Revocarlo otra vez no cambia la fecha. 404 si el enlace no es de ese clip. |
+| GET | `/me/links` | Auth | Enlaces que creó quien llama, el más nuevo primero. Paginado (`limit`, `offset`), con `total`. |
 | GET | `/clip/{video_id}` | Opcional | Mejor variante H.264 disponible (enlace para compartir). |
 | GET | `/clip/{video_id}/h264` | Opcional | Siempre `low_h264` (usado en Discord). |
 

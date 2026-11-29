@@ -25,6 +25,7 @@ from app.modules.catalog.entrypoints.catalog_routes import router as catalog_rou
 from app.modules.interactions.entrypoints.interactions_routes import router as interactions_router
 from app.modules.media.entrypoints.routes import router as media_router
 from app.modules.videos.entrypoints.routes import router as videos_router
+from app.modules.videos.entrypoints.link_routes import router as video_links_router
 from app.modules.catalog.entrypoints.tag_routes import router as tags_router
 from app.shared.infrastructure.logging import (
     configure_logging,
@@ -204,6 +205,7 @@ def create_app() -> FastAPI:
     app.include_router(users_router)
     app.include_router(steam_router)
     app.include_router(videos_router)
+    app.include_router(video_links_router)
     app.include_router(media_router)
     app.include_router(catalog_router)
     app.include_router(tags_router)

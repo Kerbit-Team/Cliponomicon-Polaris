@@ -3,7 +3,18 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.modules.access.public import AccessRule, Action, Effect, RuleSpec, Subject, SubjectType
+from app.modules.access.public import (
+    AccessRule,
+    Action,
+    Effect,
+    LinkAudience,
+    LinkStatus,
+    NewLink,
+    RuleSpec,
+    Subject,
+    SubjectType,
+    TemporaryLink,
+)
 from app.shared.domain.actor import Actor
 from app.modules.catalog.entrypoints.schemas import VideoCategoryResponse, VideoTagResponse
 from app.modules.interactions.entrypoints.schemas import VideoReactionCountResponse
@@ -342,3 +353,66 @@ class AccessRuleResponse(BaseModel):
             created_by=rule.created_by,
             created_at=rule.created_at,
         )
+
+
+class TemporaryLinkRequest(BaseModel):
+    """A new temporary link of a clip (B-069): who may use it, what it allows and for how long."""
+
+    audience: LinkAudience
+    actions: list[Action] = Field(min_length=1)
+    expires_in_hours: int | None = Field(default=None, ge=1)  # None: the default of «Configuración»
+
+    @field_validator("actions")
+    @classmethod
+    def view_and_no_repeats(cls, actions: list[Action]) -> list[Action]:
+        if len(set(actions)) != len(actions):
+            raise ValueError("actions must not repeat")
+        if Action.VIEW not in actions:
+            raise ValueError("actions must include view: without it, no other action works")
+        return actions
+
+    def to_new_link(self) -> NewLink:
+        return NewLink(self.audience, frozenset(self.actions), self.expires_in_hours)
+
+
+class TemporaryLinkResponse(BaseModel):
+    """A temporary link as the API shows it. ``code`` comes only in the answer that creates it."""
+
+    id: UUID
+    video_id: UUID
+    code: str | None = None
+    code_prefix: str
+    audience: LinkAudience
+    actions: list[Action]
+    status: LinkStatus
+    expires_at: datetime
+    revoked_at: datetime | None
+    uses: int
+    last_used_at: datetime | None
+    created_by: UUID
+    created_at: datetime
+
+    @classmethod
+    def from_domain(cls, link: TemporaryLink, now: datetime) -> "TemporaryLinkResponse":
+        return cls(
+            id=link.id,
+            video_id=link.clip_id,
+            code=link.code,
+            code_prefix=link.code_prefix,
+            audience=link.audience,
+            actions=sorted(link.actions, key=list(Action).index),
+            status=link.status(now),
+            expires_at=link.expires_at,
+            revoked_at=link.revoked_at,
+            uses=link.uses,
+            last_used_at=link.last_used_at,
+            created_by=link.created_by,
+            created_at=link.created_at,
+        )
+
+
+class TemporaryLinkListResponse(BaseModel):
+    items: list[TemporaryLinkResponse]
+    total: int
+    limit: int
+    offset: int

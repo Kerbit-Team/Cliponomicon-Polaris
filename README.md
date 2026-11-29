@@ -395,6 +395,8 @@ Ajustes disponibles:
 | Inicio de sesión OIDC | Grupo de admins | vacío | `OIDC_ADMIN_GROUP` |
 | Acceso desde navegadores (CORS) | Orígenes permitidos, uno por línea, con `http://` o `https://` (vacío: sin CORS) | vacío | `CORS_ALLOWED_ORIGINS` |
 | Vídeos | Máximo de etiquetas por vídeo (0–50) | 6 | `MAX_VIDEO_TAGS` |
+| Acceso | Duración por defecto y máxima de un enlace temporal, en días (1–365) | 7 y 30 | nuevo |
+| Acceso | Días que se guardan los enlaces caducados o revocados (1–365) | 30 | nuevo |
 | Subidas | Tamaño mínimo y máximo, en MB (vacío: sin límite en ese lado) | sin mínimo, máximo 500 | `MAX_VIDEO_SIZE_BYTES` (en bytes); el mínimo es nuevo |
 | Subidas | Duración mínima y máxima, en segundos (vacío: sin límite en ese lado) | sin mínimo, máximo 300 | `MAX_VIDEO_DURATION_SECONDS`; el mínimo es nuevo |
 | Subidas | Tipos de vídeo admitidos, uno por línea (`video/...`) | `video/mp4`, `video/webm` | `VIDEO_ALLOWED_MIME_TYPES` |

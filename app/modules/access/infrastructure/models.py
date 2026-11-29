@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import String, UniqueConstraint
+from sqlalchemy import Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.shared.infrastructure.db.base import Base
@@ -32,3 +32,27 @@ class AccessRuleModel(Base):
     scope_id: Mapped[str] = mapped_column(String(36), nullable=False, default=NO_ID, index=True)
     created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
     created_at: Mapped[datetime] = mapped_column(PreciseDateTime, nullable=False)
+
+
+class TemporaryLinkModel(Base):
+    """A temporary link (decision 28, B-069). Only the hash of its code is kept.
+
+    No foreign keys, like ``access_rules``: the clip and the creator belong to
+    other modules. The clip deletion flow deletes the links of its clip.
+    """
+
+    __tablename__ = "temporary_links"
+    __table_args__ = (UniqueConstraint("code_hash", name="uq_temporary_links_code_hash"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    clip_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    code_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    code_prefix: Mapped[str] = mapped_column(String(8), nullable=False)
+    audience: Mapped[str] = mapped_column(String(16), nullable=False)
+    actions: Mapped[str] = mapped_column(String(64), nullable=False)  # comma separated, sorted
+    expires_at: Mapped[datetime] = mapped_column(PreciseDateTime, nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(PreciseDateTime, nullable=True)
+    created_by: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(PreciseDateTime, nullable=False)
+    uses: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_used_at: Mapped[datetime | None] = mapped_column(PreciseDateTime, nullable=True)

@@ -1,11 +1,11 @@
 # Enlaces temporales
 
-**Estado:** SIN EMPEZAR
+**Estado:** Fase A HECHA 2026-11-29
 **Backlog:** B-069 · **Requisitos:** RF-12 · **Conduce:** SrSpooderman
 
 | Fase | Se ocupa de | Necesita | Estado |
 |---|---|---|---|
-| A | Tabla, dominio del enlace en `access` y rutas para crear, listar y revocar | — | `PENDIENTE` |
+| A | Tabla, dominio del enlace en `access` y rutas para crear, listar y revocar | — | `HECHA (2026-11-29)` |
 | B | Rutas `/links/{code}`: detalle, ficheros, MP4 para incrustar, reacciones y favoritos | A | `PENDIENTE` |
 | C | Pantalla del backoffice, ajustes y tarea que borra los enlaces viejos | A | `PENDIENTE` |
 
@@ -78,20 +78,20 @@ Es lo siguiente de la fase 2 de [2026-11-24-fases-v2.md](2026-11-24-fases-v2.md)
 
 ## Fase A: enlaces y su gestión
 
-- [ ] Dominio en `access/domain/links.py`: `TemporaryLink` (id, clip, `code_hash`, prefijo visible, audiencia
+- [x] Dominio en `access/domain/links.py`: `TemporaryLink` (id, clip, `code_hash`, prefijo visible, audiencia
   «cualquiera» o «registrados», acciones, caducidad, `revoked_at`, `created_by`, `created_at`, usos y último uso),
   `admits(actor, action, now)` y el generador del código con `secrets`.
-- [ ] Puerto `TemporaryLinkRepository` y su fake en `tests/fakes.py`; repositorio SQLAlchemy, modelo y migración con
+- [x] Puerto `TemporaryLinkRepository` y su fake en `tests/fakes.py`; repositorio SQLAlchemy, modelo y migración con
   `downgrade`, registrada en `app/bootstrap/models.py`.
-- [ ] Casos de uso `ManageLinks`: crear (valida la caducidad contra el máximo, aplica el valor por defecto), listar los
+- [x] Casos de uso `ManageLinks`: crear (valida la caducidad contra el máximo, aplica el valor por defecto), listar los
   míos, listar los de un clip y revocar. Permisos con `can_manage`; auditoría como `ManageRules`.
-- [ ] `AccessSettings` con `link_default_days`, `link_max_days` y `link_retention_days`; la fase C los enseña en
+- [x] `AccessSettings` con `link_default_days`, `link_max_days` y `link_retention_days`; la fase C los enseña en
   Configuración, pero se leen desde ya.
-- [ ] Rutas `POST`/`GET /videos/{id}/links`, `DELETE /videos/{id}/links/{link_id}` y `GET /me/links`, con sus schemas.
+- [x] Rutas `POST`/`GET /videos/{id}/links`, `DELETE /videos/{id}/links/{link_id}` y `GET /me/links`, con sus schemas.
   La respuesta de `POST` es la única que lleva la URL completa.
-- [ ] Al borrar un clip se borran sus enlaces, en el trabajo `access.clip_rules.delete`.
-- [ ] Tests: dominio, casos de uso, repositorio contra MySQL (`tests/db`) y HTTP (401, 403, 404, 422, 201, 204).
-- [ ] `api.md`, `release-v2.md`, `AGENTS.md` de `access` y README (ajustes).
+- [x] Al borrar un clip se borran sus enlaces, en el trabajo `access.clip_rules.delete`.
+- [x] Tests: dominio, casos de uso, repositorio contra MySQL (`tests/db`) y HTTP (401, 403, 404, 422, 201, 204).
+- [x] `api.md`, `release-v2.md`, `AGENTS.md` de `access` y README (ajustes).
 
 ## Fase B: usar un enlace
 
@@ -141,7 +141,30 @@ Nada: todo lo preguntado al escribir el plan está respondido en *El encargo*.
 
 ## Cómo quedó
 
-Se rellena al terminar cada fase.
+- **Fase A (2026-11-29):**
+  - Lo construido:
+    - `TemporaryLink` en `access/domain/links.py`;
+    - `ManageLinks` en `access/application/links.py`;
+    - la tabla `temporary_links` (migración `f3c9a1d7b5e2`);
+    - las rutas en `videos/entrypoints/link_routes.py`, con `ClipLinks`, que carga el clip.
+  - El código son 22 caracteres de `secrets.token_urlsafe(16)`. Se guarda su SHA-256 y sus 6 primeros caracteres.
+  - **`AccessSettings` está en `access/wiring.py`, no en `public.py`.** El `domain` de `videos` e `interactions`
+    importa `access/public.py`. Con la sección allí, arrastraba el módulo de ajustes, que usa SQLAlchemy, y
+    `lint-imports` rompía «domain sin FastAPI ni SQLAlchemy».
+  - **La sección «Acceso» ya sale en Configuración.** Al registrarla para leerla, el backoffice la enseña sola. En la
+    fase C queda comprobar la pantalla.
+  - `GET /me/links` va paginado (`limit`, `offset`, `total`), como `/interactions/me/video-favorites`. La lista de un
+    clip no se pagina, como sus reglas.
+  - Si el valor por defecto supera el máximo, se usa el máximo.
+  - Revocar un enlace ya revocado responde 204 y conserva la primera fecha.
+  - Probado en el stack de desarrollo:
+    - migración arriba, abajo y arriba en MySQL;
+    - con un admin y un usuario de prueba: 401 sin sesión, 403 para otro usuario, 422 con una duración de más,
+      y 201 con un código de 22 caracteres;
+    - en MySQL, el hash y el prefijo coinciden con el código, y el código no está guardado;
+    - `/me/links` sin código, revocación con el estado `revoked`, y auditoría `access.link.create` y
+      `access.link.revoke`.
+    - Los usuarios, sesiones, enlaces y auditoría de prueba se borraron.
 
 ## Al terminar
 

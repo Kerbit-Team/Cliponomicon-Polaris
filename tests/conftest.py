@@ -196,12 +196,23 @@ def known_users():
 
 
 @pytest.fixture
-def app(outbox, idempotency_repository, unit_of_work, audit_log, session_repository, access_rules, known_users):
-    from app.modules.access.wiring import get_access_rule_repository, get_user_directory
+def temporary_links():
+    """The temporary links the test app sees (B-069)."""
+    from tests.fakes import FakeTemporaryLinkRepository
+
+    return FakeTemporaryLinkRepository()
+
+
+@pytest.fixture
+def app(
+    outbox, idempotency_repository, unit_of_work, audit_log, session_repository, access_rules, known_users, temporary_links
+):
+    from app.modules.access.wiring import get_access_rule_repository, get_link_repository, get_user_directory
 
     app = create_app()
     app.dependency_overrides[get_access_rule_repository] = lambda: access_rules
     app.dependency_overrides[get_user_directory] = lambda: known_users
+    app.dependency_overrides[get_link_repository] = lambda: temporary_links
     # Keyed by the real function: no_decision_cache has already replaced the module's name by then.
     app.dependency_overrides[_real_get_decision_cache] = lambda: None  # no Redis in tests: answers come from the rules
     set_outbox_notifier(None)  # create_app installs the real NATS signal; tests must not reach NATS
