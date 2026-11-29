@@ -58,6 +58,8 @@ class Video(RecordsEvents):
     tags: list[VideoTag]
     created_at: datetime
     updated_at: datetime
+    # Comments not deleted (B-071); computed by the query, not stored on the clip.
+    comment_count: int = 0
 
     def announce_created(self) -> None:
         self.record_event(

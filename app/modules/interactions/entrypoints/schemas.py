@@ -74,3 +74,49 @@ class MarkSeenRequest(BaseModel):
 class MarkSeenResponse(BaseModel):
     marked: int
     skipped: int  # ids that do not exist or that the user may not see
+
+
+class CommentRequest(BaseModel):
+    """The text of a comment; its maximum is a setting, checked by the use case (B-071)."""
+
+    text: str = Field(max_length=10000)
+
+
+class CommentAuthorResponse(BaseModel):
+    id: UUID
+    username: str | None  # None if the account is gone
+
+
+class CommentResponse(BaseModel):
+    id: UUID
+    video_id: UUID
+    author: CommentAuthorResponse
+    text: str | None  # None once deleted: it keeps its place as «comentario eliminado»
+    created_at: datetime
+    edited_at: datetime | None
+    deleted: bool
+    deleted_at: datetime | None
+    can_edit: bool
+    can_delete: bool
+
+    @classmethod
+    def from_domain(cls, comment, *, usernames: dict, actor, clip_owner_id) -> "CommentResponse":
+        return cls(
+            id=comment.id,
+            video_id=comment.video_id,
+            author=CommentAuthorResponse(id=comment.author_id, username=usernames.get(comment.author_id)),
+            text=None if comment.deleted else comment.text,
+            created_at=comment.created_at,
+            edited_at=comment.edited_at,
+            deleted=comment.deleted,
+            deleted_at=comment.deleted_at,
+            can_edit=actor is not None and comment.can_edit(actor),
+            can_delete=actor is not None and not comment.deleted and comment.can_delete(actor, clip_owner_id),
+        )
+
+
+class CommentListResponse(BaseModel):
+    items: list[CommentResponse]
+    total: int
+    limit: int
+    offset: int

@@ -171,3 +171,15 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
   - `seen` y `seen_at` en `GET /videos`, `GET /videos/{id}`, `GET /links/{code}` y «Mis favoritos», `null` sin sesión;
   - filtro `GET /videos?seen=false` para «sin ver» (401 sin sesión).
 - **Devops:** migración nueva `a4d8e2f6c1b3` (tabla `video_views`), con `downgrade`.
+
+## Vistos, comentarios y miniatura, fase B (B-071, 2026-11-29)
+
+- **Frontend:** comentarios lineales ([api.md](api.md) › Vídeos):
+  - `GET`/`POST /videos/{id}/comments`, `PATCH`/`DELETE /videos/{id}/comments/{comment_id}`, y `GET`/`POST
+    /links/{code}/comments` desde un enlace;
+  - cada comentario trae `can_edit` y `can_delete` para quien llama; un borrado llega con `deleted: true` y
+    `text: null`, en su sitio, para mostrar «comentario eliminado»;
+  - `comment_count` en `GET /videos`, `GET /videos/{id}`, `GET /links/{code}` y «Mis favoritos».
+- **Backoffice:** pantalla «Comentarios» (admins), con búsqueda y «Borrar». Ajuste nuevo en Configuración ›
+  Interacciones: longitud máxima de un comentario (2000).
+- **Devops:** migración nueva `b7e1c4a9d2f5` (tabla `video_comments`), con `downgrade`.

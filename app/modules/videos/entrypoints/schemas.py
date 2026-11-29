@@ -111,6 +111,7 @@ class VideoSummaryResponse(BaseModel):
     processing_status: VideoProcessingStatus
     latest_processing_error: VideoProcessingErrorResponse | None
     favorite_count: int
+    comment_count: int = 0
     popularity_score: int
     categories: list[VideoCategoryResponse]
     tags: list[VideoTagResponse]
@@ -140,6 +141,7 @@ class VideoSummaryResponse(BaseModel):
                 else None
             ),
             favorite_count=video.favorite_count,
+            comment_count=video.comment_count,
             popularity_score=video_popularity_score(video),
             categories=[
                 VideoCategoryResponse.from_domain(category)

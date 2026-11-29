@@ -1,7 +1,9 @@
 # interactions — notas
 
-Favoritos (`video_favorites`), reacciones (`video_reactions`) y vistos (`video_views`) sobre un clip. Rutas
-`/interactions/*` y, sin prefijo, las de enlaces y vistos; casos de uso `FavoriteVideo`, `ReactToVideo` y `TrackViews`.
+Favoritos (`video_favorites`), reacciones (`video_reactions`), vistos (`video_views`) y comentarios (`video_comments`)
+sobre un clip. Rutas
+`/interactions/*` y, sin prefijo, las de enlaces y vistos; casos de uso `FavoriteVideo`, `ReactToVideo`, `TrackViews` y
+`Comments`. Pantalla «Comentarios» en `entrypoints/backoffice.py`.
 
 ## Lo que ya está decidido
 
@@ -26,6 +28,14 @@ Favoritos (`video_favorites`), reacciones (`video_reactions`) y vistos (`video_v
   - Marcar a mano no suma visualización ni cambia `seen_at` si ya estaba visto; desmarcar deja la fila con sus fechas.
   - No importa `videos`: recibe un `ClipLookup` que monta `wiring.py`. El filtro `?seen=` de `/videos` une
     `video_views` desde el repositorio de `videos`, con una excepción B-099 (acordado 2026-11-29).
+- **Comentarios (B-071, decisión 34): lineales**, con `parent_id` preparado y sin usar.
+  - Leer pide «ver»; comentar y editar, «interactuar» (ACL o `LinkGrant`). Editar, solo el autor. Borrar: el autor
+    sin mirar la ACL, el dueño del clip o un admin (acordado 2026-11-29).
+  - El borrado es lógico (`deleted_at`, `deleted_by`): el comentario sigue en la lista sin texto. Un admin que borra
+    uno ajeno en un clip ajeno queda en la auditoría.
+  - El autor llega por `AuthorNames`, que `wiring.py` responde con una consulta a `users` por página.
+  - `comment_count` no se guarda: lo calcula la consulta del listado de `videos` (subconsulta, excepción B-099) y la
+    de «Mis favoritos».
 
 ## Pendiente
 

@@ -402,6 +402,7 @@ Ajustes disponibles:
 | Subidas | Tipos de vídeo admitidos, uno por línea (`video/...`) | `video/mp4`, `video/webm` | `VIDEO_ALLOWED_MIME_TYPES` |
 | Procesado | Tiempo máximo por trabajo, segundos (60–14400): límite de cada paso de FFmpeg; si se pasa, se reintenta. Los reintentos son los de «Orquestación» | 900 | `VIDEO_PROCESSING_JOB_TIMEOUT_SECONDS`; `VIDEO_PROCESSING_MAX_ATTEMPTS` deja de leerse (1.8a) |
 | Interacciones | Máximo de reacciones por usuario (1–20) | 2 | `MAX_VIDEO_REACTIONS_PER_USER` |
+| Interacciones | Longitud máxima de un comentario, en caracteres sin los espacios de los extremos (1–10000) | 2000 | nuevo |
 | Aviso en Discord | Activado; webhook 🔒; URL pública de los clips | no; vacío; vacío | `DISCORD_WEBHOOK_ENABLED`, `DISCORD_WEBHOOK_URL`, `PUBLIC_CLIP_BASE_URL` |
 | Mensajería | Revisión del outbox, segundos (1–60); días que se guardan los mensajes publicados y los ya procesados (0: nunca se borran); días de los eventos en NATS; tamaño máximo de eventos y de la cola de trabajos en NATS, MB; aviso de trabajo en marcha, segundos (5–600) | 5; 7 y 14; 7; 1024 y 1024; 30 | nuevo |
 | Supervisor | Mínimo y máximo de procesos de trabajo (0: automático, núcleos − 1); minutos sin trabajo antes de quitar uno; tope de memoria, %; espera entre cambios, segundos; espera del apagado, minutos; prioridad de los procesos (nice); latido del supervisor, segundos; sin latido para darlo por caído, segundos; horas que se guardan los workers parados o caídos | 1 y 0; 2; 85; 15; 5; 10; 10; 30; 24 | nuevo |

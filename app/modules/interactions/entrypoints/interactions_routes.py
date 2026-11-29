@@ -10,10 +10,15 @@ from app.modules.interactions.application.errors import VideoReactionLimitError
 from app.modules.interactions.application.favorite_video import FavoriteVideo
 from app.modules.interactions.application.react_to_video import ReactToVideo
 from app.modules.interactions.application.views import TrackViews
+from app.modules.interactions.application.comments import Comments, CommentNotFoundError, CommentPermissionError
+from app.modules.interactions.domain.comments import CommentLengthError
 from app.modules.interactions.application.errors import ClipNotFoundError, ClipNotVisibleError
 from app.modules.interactions.domain.views import ViewOrigin
 from app.modules.videos.entrypoints.schemas import VideoListResponse
 from app.modules.interactions.entrypoints.schemas import (
+    CommentListResponse,
+    CommentRequest,
+    CommentResponse,
     LinkViewRequest,
     MarkSeenRequest,
     MarkSeenResponse,
@@ -24,6 +29,8 @@ from app.modules.interactions.entrypoints.schemas import (
 )
 from app.modules.access.public import LinkGrant
 from app.modules.interactions.wiring import (
+    get_comments,
+    get_comments_by_link,
     get_favorite_video,
     get_favorite_video_by_link,
     get_grant_of_link,
@@ -193,15 +200,20 @@ def delete_linked_video_reaction(
 # Seen and not seen (B-070, decision 33). The paths are those of the decision, outside /interactions.
 
 
+def _clip_error(error: Exception, through_link: bool) -> HTTPException:
+    """404 or 403 for the clip; through a link, the one 404 of a link that does not work (decision 28b)."""
+    if through_link:
+        return _link_unavailable()
+    if isinstance(error, ClipNotFoundError):
+        return HTTPException(status.HTTP_404_NOT_FOUND, "Video not found")
+    return HTTPException(status.HTTP_403_FORBIDDEN, "Not allowed to access that video")
+
+
 def _view_errors(call, *, through_link: bool = False):
     try:
         return call()
-    except ClipNotFoundError:
-        raise (_link_unavailable() if through_link else HTTPException(status.HTTP_404_NOT_FOUND, "Video not found")) from None
-    except ClipNotVisibleError:
-        if through_link:
-            raise _link_unavailable() from None
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Not allowed to access that video") from None
+    except (ClipNotFoundError, ClipNotVisibleError) as error:
+        raise _clip_error(error, through_link) from None
 
 
 @unprefixed_router.post("/videos/{video_id}/views", status_code=status.HTTP_204_NO_CONTENT)
@@ -258,3 +270,109 @@ def record_linked_video_view(
         lambda: track_views.record(_linked_clip(grant), current_user, ViewOrigin.LINK, request.device), through_link=True
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# Comments (B-071, decision 34).
+
+
+def _comment_errors(call, *, through_link: bool = False):
+    try:
+        return call()
+    except CommentLengthError as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from None
+    except CommentNotFoundError:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found") from None
+    except CommentPermissionError:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Not allowed to change that comment") from None
+    except (ClipNotFoundError, ClipNotVisibleError) as error:
+        raise _clip_error(error, through_link) from None
+
+
+def _own_comment(comments: Comments, comment, actor: Actor) -> CommentResponse:
+    # The author of a comment just written or edited may always edit and delete it.
+    return CommentResponse.from_domain(
+        comment, usernames={actor.id: comments.username(actor.id)}, actor=actor, clip_owner_id=None
+    )
+
+
+def _comment_list(comments: Comments, video_id, actor, limit, offset, through_link=False) -> CommentListResponse:
+    result = _comment_errors(lambda: comments.list(video_id, actor, limit, offset), through_link=through_link)
+    return CommentListResponse(
+        items=[
+            CommentResponse.from_domain(comment, usernames=result.authors, actor=actor, clip_owner_id=result.clip_owner_id)
+            for comment in result.page.items
+        ],
+        total=result.page.total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@unprefixed_router.get("/videos/{video_id}/comments", response_model=CommentListResponse)
+def list_video_comments(
+    video_id: UUID,
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    current_user: Actor | None = Depends(get_optional_current_actor),
+    comments: Comments = Depends(get_comments),
+) -> CommentListResponse:
+    """Oldest first, like a conversation; deleted ones keep their place without text."""
+    return _comment_list(comments, video_id, current_user, limit, offset)
+
+
+@unprefixed_router.post("/videos/{video_id}/comments", response_model=CommentResponse, status_code=status.HTTP_201_CREATED)
+def post_video_comment(
+    video_id: UUID,
+    request: CommentRequest,
+    current_user: Actor = Depends(get_current_actor),
+    comments: Comments = Depends(get_comments),
+) -> CommentResponse:
+    comment = _comment_errors(lambda: comments.post(video_id, current_user, request.text))
+    return _own_comment(comments, comment, current_user)
+
+
+@unprefixed_router.patch("/videos/{video_id}/comments/{comment_id}", response_model=CommentResponse)
+def edit_video_comment(
+    video_id: UUID,
+    comment_id: UUID,
+    request: CommentRequest,
+    current_user: Actor = Depends(get_current_actor),
+    comments: Comments = Depends(get_comments),
+) -> CommentResponse:
+    comment = _comment_errors(lambda: comments.edit(video_id, comment_id, current_user, request.text))
+    return _own_comment(comments, comment, current_user)
+
+
+@unprefixed_router.delete("/videos/{video_id}/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_video_comment(
+    video_id: UUID,
+    comment_id: UUID,
+    current_user: Actor = Depends(get_current_actor),
+    comments: Comments = Depends(get_comments),
+) -> Response:
+    _comment_errors(lambda: comments.delete(video_id, comment_id, current_user))
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@unprefixed_router.get("/links/{code}/comments", response_model=CommentListResponse)
+def list_linked_video_comments(
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    current_user: Actor | None = Depends(get_optional_current_actor),
+    grant: LinkGrant = Depends(get_grant_of_link),
+    comments: Comments = Depends(get_comments_by_link),
+) -> CommentListResponse:
+    """Needs «ver» in the link. Every failure of the link is the same 404."""
+    return _comment_list(comments, _linked_clip(grant), current_user, limit, offset, through_link=True)
+
+
+@unprefixed_router.post("/links/{code}/comments", response_model=CommentResponse, status_code=status.HTTP_201_CREATED)
+def post_linked_video_comment(
+    request: CommentRequest,
+    current_user: Actor = Depends(get_current_actor),
+    grant: LinkGrant = Depends(get_grant_of_link),
+    comments: Comments = Depends(get_comments_by_link),
+) -> CommentResponse:
+    """Needs «interactuar» in the link and a session (401 before looking at the link)."""
+    comment = _comment_errors(lambda: comments.post(_linked_clip(grant), current_user, request.text), through_link=True)
+    return _own_comment(comments, comment, current_user)

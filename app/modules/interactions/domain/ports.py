@@ -6,6 +6,7 @@ from uuid import UUID
 
 from app.modules.access.public import ClipFacts, ViewFilter
 from app.modules.interactions.domain.interaction import VideoReaction
+from app.modules.interactions.domain.comments import CommentPage, VideoComment
 from app.modules.interactions.domain.views import VideoView, ViewOrigin
 from app.modules.videos.domain.ports import VideoListResult
 
@@ -98,4 +99,40 @@ class ClipLookup(ABC):
 
     @abstractmethod
     def facts(self, video_id: UUID) -> ClipFacts | None:
+        pass
+
+
+class CommentRepository(ABC):
+    """Comments on a clip (B-071). It never commits."""
+
+    @abstractmethod
+    def add(self, comment: VideoComment) -> VideoComment:
+        pass
+
+    @abstractmethod
+    def get(self, comment_id: UUID) -> VideoComment | None:
+        pass
+
+    @abstractmethod
+    def save(self, comment: VideoComment) -> None:
+        """Write the text, ``edited_at`` and the deletion of an existing comment."""
+
+    @abstractmethod
+    def of_clip(self, video_id: UUID, limit: int, offset: int) -> CommentPage:
+        """Oldest first, deleted ones included, so the conversation keeps its place."""
+
+    @abstractmethod
+    def counts(self, video_ids: list[UUID]) -> dict[UUID, int]:
+        """Comments not deleted, per clip; a clip without any is left out."""
+
+    @abstractmethod
+    def all_with_titles(self) -> list[tuple[VideoComment, str]]:
+        """Every comment with its clip's title, newest first, for the backoffice."""
+
+
+class AuthorNames(ABC):
+    """Usernames of comment authors, from ``accounts`` (wired in ``wiring.py``)."""
+
+    @abstractmethod
+    def usernames(self, user_ids: list[UUID]) -> dict[UUID, str]:
         pass

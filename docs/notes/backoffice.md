@@ -78,6 +78,11 @@ sequenceDiagram
   revocado), caducidad y usos. Filtro por estado y búsqueda por vídeo o creador. «Revocar» (con confirmación) marca los
   enlaces elegidos; no los borra. La tarea nocturna `access.links.purge` borra los caducados o revocados hace más de
   los días de Configuración › Acceso.
+- **Comentarios** (B-071, `interactions/entrypoints/backoffice.py`, ruta `comments`): admins. Todos los comentarios,
+  el más nuevo primero, con vídeo, autor, texto (cortado a 200 caracteres), estado (visible, editado, eliminado),
+  fecha y quién lo eliminó. El admin ve también el texto de los eliminados, para moderar. Filtro por estado y búsqueda
+  por vídeo, autor o texto. «Borrar» (con confirmación) es un borrado lógico y queda en la auditoría
+  (`interactions.comment.delete`).
 - **Cola** y **Eventos del worker** (1.3c-3, `media/entrypoints/backoffice.py`, rutas `queue` y `worker-events`).
 - **Auditoría** (1.3c-4, `app/shared/entrypoints/audit_backoffice.py`, ruta `audit`): solo lectura, paginada, búsqueda por
   usuario o id, filtros por acción, tipo y resultado; el detalle muestra los metadatos (antes y después de un cambio).
