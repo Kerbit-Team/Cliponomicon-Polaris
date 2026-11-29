@@ -69,10 +69,13 @@ def job_routes() -> tuple:
     """Every order the instance knows how to run: each module lists its own in its ``wiring.py`` (``JOB_ROUTES``)."""
     from app.modules.access.wiring import JOB_ROUTES as ACCESS_JOB_ROUTES
     from app.modules.accounts.wiring import JOB_ROUTES as ACCOUNTS_JOB_ROUTES
+    from app.modules.clippers.wiring import JOB_ROUTES as CLIPPERS_JOB_ROUTES
     from app.modules.media.wiring import JOB_ROUTES as MEDIA_JOB_ROUTES
     from app.modules.orchestration.wiring import JOB_ROUTES as ORCHESTRATION_JOB_ROUTES
 
-    return (*ACCESS_JOB_ROUTES, *ACCOUNTS_JOB_ROUTES, *MEDIA_JOB_ROUTES, *ORCHESTRATION_JOB_ROUTES)
+    return (
+        *ACCESS_JOB_ROUTES, *ACCOUNTS_JOB_ROUTES, *CLIPPERS_JOB_ROUTES, *MEDIA_JOB_ROUTES, *ORCHESTRATION_JOB_ROUTES
+    )
 
 
 def signal_relay() -> None:

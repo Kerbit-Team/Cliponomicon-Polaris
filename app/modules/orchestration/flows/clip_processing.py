@@ -1,5 +1,7 @@
-"""A clip is processed when it is uploaded, or again when someone asks for it; then Discord hears about it (B-089)."""
+"""A clip is processed when it is uploaded, or again when someone asks for it; then Discord hears about it (B-089) and
+its owner's clipper profile is recounted (B-073)."""
 
+from app.modules.clippers.public import RefreshClipperProfile
 from app.modules.media.public import NotifyClipReady, ProcessClip, ProcessingRequested
 from app.modules.orchestration.domain.flows import FlowDefinition, StepDefinition
 from app.modules.videos.public import ClipCreated
@@ -20,5 +22,8 @@ CLIP_PROCESSING = FlowDefinition(
         ),
         # Its own step, so a failed notice is retried without transcoding the clip again.
         StepDefinition("notify_discord", lambda context, attempt: NotifyClipReady(clip_id=context["clip_id"])),
+        # A ready clip may be a new public one; a failed one changes nothing, and the recount says so. Last, because
+        # the engine finds a step by its position: a flow already running when this step came keeps its two steps.
+        StepDefinition("refresh_clipper", lambda context, attempt: RefreshClipperProfile(clip_id=context["clip_id"])),
     ),
 )

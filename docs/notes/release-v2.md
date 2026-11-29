@@ -199,3 +199,17 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
   trabajos nuevos.
 - **Changelog:** la miniatura del procesado es ahora el primer fotograma (antes, el segundo 1), y un clip de 1 s o
   menos ya no falla al procesarse (B-128). Las miniaturas que ya existen no cambian.
+
+## Clipeadores, carrusel y Discord, fase A (B-073, 2026-11-29)
+
+- **Frontend:** perfiles de clipeador ([api.md](api.md) › Clipeadores):
+  - `GET /clippers` y `GET /clippers/{user_id}`, sin sesión; `?q=` busca por nombre. Solo cuentan los clips `ready`
+    que puede ver un visitante sin cuenta;
+  - `GET /clippers/{user_id}/avatar`, sin sesión, mientras el usuario es clipeador;
+  - `PUT`/`DELETE /me/clipper/star-clip` para el clip estrella;
+  - los números se ponen al día en segundo plano, unos segundos después de cada cambio.
+- **Devops:** migración nueva `d5a8c3e1f7b2` (tabla `clipper_profiles`), con `downgrade`. La tabla nace vacía: la
+  llena la tarea `clippers.profiles.rebuild` esa noche, o «Ejecutar ahora» en «Tareas programadas» del backoffice.
+  Hay que reiniciar el worker para que tenga los trabajos nuevos.
+- **Backoffice:** tarea programada nueva, «Reconstrucción de los perfiles de clipeador», cada noche a las 03:45.
+- **Changelog:** perfiles de clipeador con número de clips, categoría estrella y clip estrella.

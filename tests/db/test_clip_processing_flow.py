@@ -1,7 +1,7 @@
 """The clip processing flow end to end, on the fake bus (B-089).
 
 upload → outbox → relay → orchestrator → ``media.clip.process`` → runner → result →
-``media.discord.notify`` → runner → result → flow completed.
+``media.discord.notify`` → runner → result → ``clippers.profile.refresh`` → runner → result → flow completed.
 """
 
 from contextlib import contextmanager
@@ -10,6 +10,10 @@ from uuid import UUID
 import pytest
 from sqlalchemy import select
 
+from app.modules.clippers.application.profiles import RefreshClippers
+from app.modules.clippers.infrastructure.repository import SqlAlchemyClipperProfileRepository
+from app.modules.clippers.public import RefreshClipperProfile
+from app.modules.clippers.wiring import _AccountsClipperUsers, _VideosPublicClips
 from app.modules.media.application.notify_clip_ready import NotifyClipReadyHandler
 from app.modules.media.application.process_clip import ProcessClipHandler
 from app.modules.media.application.process_video import ProcessVideo
@@ -30,6 +34,7 @@ from app.shared.infrastructure.messaging.outbox import OutboxMessageModel
 from app.shared.infrastructure.messaging.relay import OutboxRelay, RelayConfig
 from tests.db.builders import sql_check_access
 from tests.db.test_unit_of_work import _upload
+from app.modules.videos.infrastructure.repository import SqlAlchemyVideoRepository
 from tests.fakes import FakeDistributedLock, FakeEventBus, FakeVideoTranscoder
 
 
@@ -59,6 +64,15 @@ class Stack:
                     SqlAlchemyMediaProcessingRepository(session), self.notifier, sql_check_access(session)
                 ).execute(order.clip_id)
 
+        def refresh(order: RefreshClipperProfile) -> None:
+            with session_factory() as session:
+                RefreshClippers(
+                    SqlAlchemyClipperProfileRepository(session),
+                    _VideosPublicClips(SqlAlchemyVideoRepository(session), sql_check_access(session)),
+                    _AccountsClipperUsers(session),
+                    SqlAlchemyUnitOfWork(session),
+                ).refresh(user_id=order.user_id, clip_id=order.clip_id)
+
         self.relay = OutboxRelay(session_factory, bus, FakeDistributedLock(), lambda: RelayConfig())
         self.orchestrator = OrchestratorService(
             session_factory, bus, FakeDistributedLock(), build_orchestrator, SqlAlchemyUnitOfWork
@@ -66,7 +80,8 @@ class Stack:
         self.runner = JobRunner(
             session_factory,
             bus,
-            [JobRoute(ProcessClip, ProcessClipHandler(open_process).execute), JobRoute(NotifyClipReady, notify)],
+            [JobRoute(ProcessClip, ProcessClipHandler(open_process).execute), JobRoute(NotifyClipReady, notify),
+             JobRoute(RefreshClipperProfile, refresh)],
             SqlAlchemyUnitOfWork,
             lambda: 30,
         )
@@ -99,7 +114,7 @@ def test_an_upload_is_processed_announced_and_its_flow_completed(session_factory
     with session_factory() as session:
         clip = _upload(session, UUID(owner.id))
 
-    stack.drive()
+    stack.drive(hops=4)
 
     assert transcoder.transcoded == [clip.id]
     assert stack.notifier.notified == [clip.id]
@@ -110,7 +125,10 @@ def test_an_upload_is_processed_announced_and_its_flow_completed(session_factory
         assert [(step.name, step.status, step.attempts) for step in steps] == [
             ("process", "succeeded", 1),
             ("notify_discord", "succeeded", 1),
+            ("refresh_clipper", "succeeded", 1),
         ]
+        profile = SqlAlchemyClipperProfileRepository(session).get(UUID(owner.id))
+        assert (profile.clip_count, profile.last_clip_at is not None) == (1, True)  # a new public clip counts
         orders = [
             row.envelope["data"]
             for row in session.scalars(select(OutboxMessageModel).order_by(OutboxMessageModel.sequence))
@@ -129,7 +147,7 @@ def test_a_temporary_failure_leaves_the_clip_pending_while_a_retry_will_come(ses
 
     with session_factory() as session:
         assert _status(session, clip.id) == VideoProcessingStatus.PENDING
-        flow, [process, notify] = _flow(session, clip.id)
+        flow, [process, notify, _] = _flow(session, clip.id)
         assert (flow.status, process.status, process.attempts) == (FlowStatus.RUNNING.value, "waiting", 1)
         assert "ffmpeg crashed" in process.last_error and notify.status == "pending"
         error = SqlAlchemyMediaProcessingRepository(session).get_by_id(clip.id).latest_processing_error
@@ -147,7 +165,7 @@ def test_the_last_attempt_leaves_the_clip_failed(session_factory, owner, configu
 
     with session_factory() as session:
         assert _status(session, clip.id) == VideoProcessingStatus.FAILED
-        flow, [process, _] = _flow(session, clip.id)
+        flow, [process, *_] = _flow(session, clip.id)
         assert (flow.status, process.status) == (FlowStatus.DEAD.value, "dead")
 
 
@@ -163,7 +181,7 @@ def test_a_missing_original_fails_at_once_without_retries(session_factory, owner
     assert transcoder.transcoded == [clip.id] and stack.notifier.notified == []
     with session_factory() as session:
         assert _status(session, clip.id) == VideoProcessingStatus.FAILED
-        flow, [process, _] = _flow(session, clip.id)
+        flow, [process, *_] = _flow(session, clip.id)
         assert (flow.status, process.status, process.attempts) == (FlowStatus.DEAD.value, "dead", 1)
 
 
@@ -190,7 +208,7 @@ def test_reprocessing_a_failed_clip_starts_the_same_flow_again(session_factory, 
             SqlAlchemyUnitOfWork(session),
             SqlAlchemyAuditLog(session),
         ).execute(clip.id, Actor(id=UUID(owner.id), role=Role.SUPER_ADMIN, name="root"))
-    stack.drive()
+    stack.drive(hops=4)
 
     with session_factory() as session:
         assert _status(session, clip.id) == VideoProcessingStatus.READY

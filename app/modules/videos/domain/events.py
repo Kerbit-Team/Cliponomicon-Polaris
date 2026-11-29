@@ -28,3 +28,13 @@ class ClipDeleted(DomainEvent):
     clip_id: UUID
     owner_id: UUID
     title: str
+
+
+class ClipUpdated(DomainEvent):
+    """A clip's metadata was edited (title, description, categories, tags): what counts it may recount (B-073)."""
+
+    event_type = "videos.clip.updated"
+    module = "videos"
+
+    clip_id: UUID
+    owner_id: UUID

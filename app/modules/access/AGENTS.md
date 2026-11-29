@@ -60,6 +60,8 @@ desde la fase B; la gestión por API y backoffice es de la fase C.
 - `ManageRules`: el dueño gestiona las reglas de su clip; los admins, todas. Un alcance de clip exige su `ClipFacts`, y
   una regla solo se borra a través de su propio clip. Se audita (`access.rule.create`, `access.rule.delete`) salvo
   cuando el dueño cambia su propio clip.
+- Cada regla creada o borrada escribe `access.rules.changed` en la misma transacción (B-073), con su alcance y, si es
+  de un clip, su dueño: `clippers` recuenta a partir de él.
 - Al borrar un clip, el flujo `videos.clip.deletion` manda `access.clip_rules.delete`, y `DeleteClipRules` borra sus
   reglas y sus enlaces temporales. Repetirla no borra nada más.
 - De un enlace solo se guarda el hash (SHA-256) de su código; el código sale una vez, en la respuesta que lo crea, y

@@ -2,9 +2,9 @@
 
 from app.modules.settings.public import Field, SettingsSection
 from app.modules.videos.application.access import clip_facts
-from app.modules.videos.domain.events import ClipCreated, ClipDeleted
+from app.modules.videos.domain.events import ClipCreated, ClipDeleted, ClipUpdated
 
-__all__ = ["ClipCreated", "ClipDeleted", "VideosSettings", "clip_facts"]
+__all__ = ["ClipCreated", "ClipDeleted", "ClipUpdated", "VideosSettings", "clip_facts"]
 
 
 class VideosSettings(SettingsSection):

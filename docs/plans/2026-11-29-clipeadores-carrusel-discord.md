@@ -1,11 +1,11 @@
 # Clipeadores, carrusel y Discord
 
-**Estado:** SIN EMPEZAR
+**Estado:** Fase A HECHA 2026-11-29
 **Backlog:** B-073, B-078, B-079, B-102, B-046 · **Requisitos:** RF-05, RNF-07, RNF-09 · **Conduce:** SrSpooderman
 
 | Fase | Se ocupa de | Necesita | Estado |
 |---|---|---|---|
-| A | Clipeadores: módulo `clippers`, proyección, rutas y reconstrucción al cambiar la ACL | — | `PENDIENTE` |
+| A | Clipeadores: módulo `clippers`, proyección, rutas y reconstrucción al cambiar la ACL | — | `HECHA (2026-11-29)` |
 | B | Carrusel: módulo `discovery`, tarea diaria, caché en Redis y `GET /carousel` | — | `PENDIENTE` |
 | C | Discord: módulo `notifications`, `GET /share/{id}`, prueba real y avisos | B (aviso del carrusel) | `PENDIENTE` |
 
@@ -62,6 +62,26 @@
 - **Aviso del carrusel:** un mensaje tras la selección de cada día, con un enlace `/share/{id}` por clip, y solo los
   clips que además se pueden insertar. Si no queda ninguno, no se publica nada.
 
+### Respondido a mitad de trabajo
+
+Al abrir la fase A (2026-11-29):
+
+- **Qué clips cuentan:** solo los procesados (`ready`) y públicos. El perfil aparece cuando el primer clip queda listo,
+  no al subirlo; un clip fallido no cuenta nunca.
+- **Un cambio de la ACL durante una reconstrucción:** se pierde, porque solo corre una a la vez. Lo cubre una
+  reconstrucción programada cada noche a las 03:45, que también arregla lo que ningún evento alcanza (una categoría
+  borrada). Una regla de un solo clip recuenta solo a su dueño, así que las reconstrucciones enteras son raras.
+- **`GET /clippers`:** primero los que más clips públicos tienen y después por nombre. `?q=` busca en el nombre de
+  usuario y en el nombre visible. Paginado con `limit`/`offset` y `total`, como `/videos`.
+- **Campos:** `user_id`, `username`, `display_name`, `avatar_url`, `clip_count`, `star_category` (`{id, name}` o
+  `null`), `star_clip` (`{id, title, thumbnail_url}` o `null`, solo si ahora es público) y `last_clip_at`.
+- **Nombres:** el perfil guarda una copia del nombre de usuario y del visible, que se refresca en cada recuento y en la
+  reconstrucción nocturna. Con ella se ordena y se busca en SQL. Tras un cambio de nombre, el orden y la búsqueda pueden
+  ir atrasados hasta esa noche; el nombre que se muestra se lee al momento de `accounts`.
+- **Avatar:** `avatar_url` apunta a una ruta nueva, `GET /clippers/{user_id}/avatar`, sin sesión. Sirve el avatar solo
+  mientras ese usuario es un clipeador visible; si no, 404. Sin avatar, `avatar_url` es `null`. Los avatares de los
+  demás usuarios siguen privados.
+
 ## Contra qué corre
 
 - Decisiones 2 y 4 (propiedad de las tablas; `clippers`, `discovery` y `notifications` son proyecciones de las que nadie
@@ -87,19 +107,19 @@
 
 ## Fase A: clipeadores
 
-- [ ] Módulo `app/modules/clippers` con sus capas, `public.py`, `AGENTS.md` y contrato en `.importlinter`.
-- [ ] Tabla `clipper_profiles` (usuario, número de clips públicos, categoría estrella, clip estrella elegido, visible) y
+- [x] Módulo `app/modules/clippers` con sus capas, `public.py`, `AGENTS.md` y contrato en `.importlinter`.
+- [x] Tabla `clipper_profiles` (usuario, número de clips públicos, categoría estrella, clip estrella elegido, visible) y
   la cuenta por categoría que la mantiene, con su migración y `downgrade`.
-- [ ] `videos` emite `videos.clip.updated` al editar un clip (cambian categorías o título); `access` emite
+- [x] `videos` emite `videos.clip.updated` al editar un clip (cambian categorías o título); `access` emite
   `access.rules.changed` al crear o borrar una regla.
-- [ ] Recuento de un dueño (`jobs.clippers.profile.refresh`): al quedar listo un clip, al editarlo y al borrarlo.
-- [ ] Reconstrucción entera (`jobs.clippers.profiles.rebuild`) con `access.rules.changed`, una a la vez.
-- [ ] Rutas: `GET /clippers` (paginado), `GET /clippers/{user_id}` y `PUT`/`DELETE /me/clipper/star-clip`. Los clips
+- [x] Recuento de un dueño (`jobs.clippers.profile.refresh`): al quedar listo un clip, al editarlo y al borrarlo.
+- [x] Reconstrucción entera (`jobs.clippers.profiles.rebuild`) con `access.rules.changed`, una a la vez.
+- [x] Rutas: `GET /clippers` (paginado), `GET /clippers/{user_id}` y `PUT`/`DELETE /me/clipper/star-clip`. Los clips
   de un clipeador siguen siendo `GET /videos?owner_id=`.
-- [ ] Empate de categoría (gana la del clip más reciente), perfil oculto sin clips y clip estrella borrado
+- [x] Empate de categoría (gana la del clip más reciente), perfil oculto sin clips y clip estrella borrado
   (decisión 35).
-- [ ] Tests: dominio del recuento, casos de uso con fakes, repositorio contra SQLite y MySQL, HTTP y los flujos.
-- [ ] Notas: `api.md`, `events.md`, `release-v2.md` y el `AGENTS.md` del módulo.
+- [x] Tests: dominio del recuento, casos de uso con fakes, repositorio contra SQLite y MySQL, HTTP y los flujos.
+- [x] Notas: `api.md`, `events.md`, `release-v2.md` y el `AGENTS.md` del módulo.
 
 ## Fase B: carrusel
 
@@ -152,7 +172,15 @@
 
 ## Cómo quedó
 
-Se rellena al terminar cada fase.
+- **Fase A, clipeadores (B-073):**
+  - La tabla guarda el resultado del recuento (número, categoría estrella, último clip y clip estrella), no una cuenta
+    por categoría: cada recuento parte de cero con lo que `videos` y la ACL dicen ahora, así que repetir una orden da
+    lo mismo.
+  - El paso `refresh_clipper` va el último del flujo de procesado, después del aviso a Discord: el motor busca los
+    pasos por su posición, y un flujo que ya corría al desplegar conserva los suyos. Si el aviso a Discord muere, el
+    perfil espera a la reconstrucción de la noche.
+  - Una regla de un solo clip recuenta solo a su dueño (flujo `clippers.profile.refresh`); las demás, a todos.
+  - La tabla nace vacía: la llena la reconstrucción de esa noche o «Ejecutar ahora» en el backoffice.
 
 ## Al terminar
 

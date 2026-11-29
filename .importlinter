@@ -68,6 +68,20 @@ ignore_imports =
     app.modules.videos.infrastructure.mappers -> app.modules.catalog.infrastructure.mappers
     app.modules.videos.infrastructure.models -> app.modules.catalog.infrastructure.models
 
+[importlinter:contract:boundary-clippers]
+name = clippers: desde fuera solo se usa su public.py
+type = protected
+protected_modules =
+    app.modules.clippers.domain
+    app.modules.clippers.application
+    app.modules.clippers.entrypoints
+    app.modules.clippers.infrastructure
+    app.modules.clippers.wiring
+allowed_importers =
+    app.modules.clippers
+    app.modules.*.wiring
+    app.bootstrap
+
 [importlinter:contract:boundary-interactions]
 name = interactions: desde fuera solo se usa su public.py
 type = protected
@@ -212,6 +226,7 @@ containers =
     app.modules.access
     app.modules.accounts
     app.modules.catalog
+    app.modules.clippers
     app.modules.interactions
     app.modules.media
     app.modules.orchestration
