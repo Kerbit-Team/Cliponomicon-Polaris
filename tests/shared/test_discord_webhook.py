@@ -33,25 +33,6 @@ def test_discord_webhook_skips_when_disabled(video_factory) -> None:
 
 
 @pytest.mark.unit
-def test_discord_webhook_skips_registered_only_video(video_factory) -> None:
-    notifier = DiscordWebhookNotifier(
-        enabled=True,
-        webhook_url="https://discord.example/webhook",
-        public_clip_base_url="https://clips.example.com",
-    )
-
-    result = notifier.notify_video_ready(
-        video_factory(
-            processing_status=VideoProcessingStatus.READY,
-            is_registered_only=True,
-        )
-    )
-
-    assert result.sent is False
-    assert result.reason == "registered_only"
-
-
-@pytest.mark.unit
 def test_discord_webhook_posts_public_clip_url(monkeypatch, video_factory) -> None:
     requests = []
 

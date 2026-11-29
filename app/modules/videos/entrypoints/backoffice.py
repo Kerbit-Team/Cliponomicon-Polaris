@@ -22,6 +22,7 @@ from mateu_ui.uidl import (
     ui,
 )
 
+from app.modules.access.public import describe_rule
 from app.modules.media.public import (
     RetryProcessingError,
     VideoAlreadyProcessedError,
@@ -64,21 +65,12 @@ class StatusChoice(Enum):
         return STATUS_LABELS[VideoProcessingStatus(self.value)]
 
 
-class VisibilityChoice(Enum):
-    PUBLIC = "public"
-    REGISTERED = "registered"
-
-    def __str__(self) -> str:
-        return "Pública" if self is VisibilityChoice.PUBLIC else "Solo registrados"
-
-
 @dataclass
 class VideoRow:
     id: str = ""
     title: Annotated[str, Label("Título")] = ""
     owner: Annotated[str, Label("Dueño")] = ""
     status: Annotated[str, Label("Estado")] = ""
-    visibility: Annotated[str, Label("Visibilidad")] = ""
     duration: Annotated[str, Label("Duración")] = ""
     favorites: Annotated[int, Label("Favoritos")] = 0
     uploaded: Annotated[str, Label("Subido")] = ""
@@ -87,7 +79,13 @@ class VideoRow:
 @dataclass
 class VideoFilters:
     status: Annotated[StatusChoice | None, Label("Estado")] = None
-    visibility: Annotated[VisibilityChoice | None, Label("Visibilidad")] = None
+
+
+@dataclass
+class ClipRuleRow:
+    subject: Annotated[str, Label("Quién")] = ""
+    effect: Annotated[str, Label("Efecto")] = ""
+    action: Annotated[str, Label("Acción")] = ""
 
 
 @dataclass
@@ -105,7 +103,6 @@ class VideoDetail:
     description: Annotated[str, Label("Descripción")] = ""
     owner: Annotated[str, Label("Dueño")] = ""
     status: Annotated[str, Label("Estado")] = ""
-    visibility: Annotated[str, Label("Visibilidad")] = ""
     original_filename: Annotated[str, Label("Fichero original")] = ""
     resolution: Annotated[str, Label("Resolución")] = ""
     duration: Annotated[str, Label("Duración")] = ""
@@ -115,6 +112,8 @@ class VideoDetail:
     uploaded: Annotated[str, Label("Subido")] = ""
     last_error: Annotated[str, Label("Último error de procesado")] = ""
     variants: Annotated[list[VariantRow], Label("Variantes")] = field(default_factory=list)
+    # Read only: they are managed in «Reglas de acceso» (finding 2026-11-28-mateu-boton-detalle).
+    access_rules: Annotated[list[ClipRuleRow], Label("Reglas de acceso del vídeo")] = field(default_factory=list)
 
 
 def _when(value) -> str:
@@ -132,10 +131,6 @@ def _size(size_bytes: int) -> str:
     return f"{size_bytes / (1024 * 1024):.1f} MB"
 
 
-def _visibility(video: Video) -> str:
-    return str(VisibilityChoice.REGISTERED if video.is_registered_only else VisibilityChoice.PUBLIC)
-
-
 def _owner(video: Video) -> str:
     return video.owner.username if video.owner is not None else str(video.owner_id)
 
@@ -146,7 +141,6 @@ def _row(video: Video) -> VideoRow:
         title=video.title,
         owner=_owner(video),
         status=STATUS_LABELS[video.processing_status],
-        visibility=_visibility(video),
         duration=_duration(video.duration_seconds),
         favorites=video.favorite_count,
         uploaded=_when(video.created_at),
@@ -160,7 +154,6 @@ def _detail(video: Video) -> VideoDetail:
         description=video.description,
         owner=_owner(video),
         status=STATUS_LABELS[video.processing_status],
-        visibility=_visibility(video),
         original_filename=video.original_filename,
         resolution=f"{video.width}×{video.height}" if video.width and video.height else "",
         duration=_duration(video.duration_seconds),
@@ -205,12 +198,10 @@ class VideosListing(
         """One page straight from the database (there can be many clips)."""
         filters = self.filters(request)
         status = getattr(filters, "status", None)
-        visibility = getattr(filters, "visibility", None)
         pageable = request.pageable
         query = ListVideosQuery(
             title=(request.search_text or "").strip() or None,
             processing_status=VideoProcessingStatus(StatusChoice(status).value) if status else None,
-            registered_only=None if not visibility else VisibilityChoice(visibility) is VisibilityChoice.REGISTERED,
             limit=pageable.size,
             offset=pageable.page * pageable.size,
         )
@@ -226,7 +217,13 @@ class VideosListing(
                 video = services.get_video.execute(UUID(str(id)), actor)
             except (VideoNotFoundError, VideoPermissionError, ValueError):
                 raise UserFacingException("Ese vídeo ya no existe.") from None
-        return _detail(video)
+            rules = services.rules.of_clip(actor, video.id)
+        detail = _detail(video)
+        detail.access_rules = [
+            ClipRuleRow(subject=text.subject, effect=text.effect, action=text.action)
+            for text in map(describe_rule, rules)
+        ]
+        return detail
 
     @list_toolbar_button("Reprocesar", confirmation_required=True)
     def retry_processing(self, rows: list[VideoRow]):

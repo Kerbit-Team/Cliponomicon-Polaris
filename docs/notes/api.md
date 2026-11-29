@@ -6,7 +6,7 @@ generada en `/docs`. Este inventario refleja el código de la rama `develop`.
 Niveles de acceso:
 
 - **Público**: sin token.
-- **Opcional**: sin token funciona; con token válido amplía la visibilidad (vídeos `is_registered_only`).
+- **Opcional**: sin token funciona; con token válido, la ACL decide con las reglas de ese usuario y de los registrados (B-068).
 - **Auth**: cualquier usuario autenticado y activo.
 - **Admin** / **Super admin**: `require_admin` / `require_super_admin` (rango mínimo). Fuera de `accounts`, sus equivalentes de `app/shared/wiring.py`: `require_admin_actor` / `require_super_admin_actor`.
 
@@ -96,7 +96,7 @@ borrado de un clip ajeno por un super admin (`video.delete`). Las respuestas no 
 
 | Método | Ruta | Acceso | Notas |
 | --- | --- | --- | --- |
-| POST | `/videos` | Auth | multipart: `file`, `title`, `description?`, `is_registered_only`, `edited`, `source_created_at?`, `category_ids[]`, `tag_ids[]`. Cabecera opcional `Idempotency-Key`. 201 con estado `pending`. Límites en Configuración › Subidas: 400 `Video type is not allowed`, 400 `{message: "Video file is too small", size_bytes, limit_bytes}`, 400 `Video duration is too short` / `is too long`, 413 si es demasiado grande. Máximo de etiquetas en Configuración › Vídeos (422). |
+| POST | `/videos` | Auth | multipart: `file`, `title`, `description?`, `access_rules?`, `edited`, `source_created_at?`, `category_ids[]`, `tag_ids[]`. Cabecera opcional `Idempotency-Key`. 201 con estado `pending`. Límites en Configuración › Subidas: 400 `Video type is not allowed`, 400 `{message: "Video file is too small", size_bytes, limit_bytes}`, 400 `Video duration is too short` / `is too long`, 413 si es demasiado grande. Máximo de etiquetas en Configuración › Vídeos (422). `access_rules`: lista JSON de `{subject, user_id?, effect, action}`, guardada con el clip; 422 si no es válida, repite sujeto y acción o nombra un usuario que no existe. |
 | GET | `/videos` | Opcional | Filtros: `title`, `category_ids`, `tag_ids`, `owner_id`, `created_date` / `created_from` / `created_to` (`dd/mm/aaaa`), `edited`, `sort_by` (`created_at`, `source_created_at`, `updated_at`, `title`, `favorite_count`, `duration_seconds`), `sort_direction` (`asc`/`desc`), `limit` 1..100 (20), `offset`. |
 | GET | `/videos/{video_id}` | Opcional | Incluye `is_owner`, `can_edit`, `can_delete`, `is_favorite`, `reactions`. |
 | PATCH | `/videos/{video_id}` | Auth | Propietario, admin o super_admin. |
@@ -105,6 +105,9 @@ borrado de un clip ajeno por un super admin (`video.delete`). Las respuestas no 
 | GET | `/videos/{video_id}/stream` | Opcional | `variant_type` (`low_h264` por defecto, `original_h264`, `original`). 409 si no está `ready` (salvo `original`). |
 | GET | `/videos/{video_id}/thumbnail` | Opcional | JPEG. |
 | POST | `/videos/{video_id}/processing/retry` | Super admin | Solo vídeos `failed`: 409 `Video processing is already complete` si está `ready` y `Video processing is still in progress` si está `pending` o `processing` (1.8a). Arranca el flujo de procesado otra vez. |
+| GET | `/videos/{video_id}/access-rules` | Auth | Reglas de la ACL del clip (B-068). Dueño, admin o super_admin; otro usuario, 403. Cada una: `id`, `subject` (`anonymous`, `registered`, `user`), `user_id`, `effect` (`allow`, `block`), `action` (`view`, `download`, `interact`, `embed`), `created_by`, `created_at`. |
+| POST | `/videos/{video_id}/access-rules` | Auth | Añade una regla `{subject, user_id?, effect, action}` al clip. 201. 409 si ese sujeto ya tiene regla para esa acción; 422 si `user_id` falta, sobra o no es un usuario. Auditada si no es el dueño. |
+| DELETE | `/videos/{video_id}/access-rules/{rule_id}` | Auth | 204. 404 si la regla no es de ese clip. |
 | GET | `/clip/{video_id}` | Opcional | Mejor variante H.264 disponible (enlace para compartir). |
 | GET | `/clip/{video_id}/h264` | Opcional | Siempre `low_h264` (usado en Discord). |
 

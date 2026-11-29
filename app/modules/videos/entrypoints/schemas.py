@@ -1,8 +1,9 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.modules.access.public import AccessRule, Action, Effect, RuleSpec, Subject, SubjectType
 from app.shared.domain.actor import Actor
 from app.modules.catalog.entrypoints.schemas import VideoCategoryResponse, VideoTagResponse
 from app.modules.interactions.entrypoints.schemas import VideoReactionCountResponse
@@ -94,7 +95,6 @@ class VideoSummaryResponse(BaseModel):
     title: str
     description: str
     owner: VideoOwnerResponse
-    is_registered_only: bool
     edited: bool
     edited_at: datetime | None
     processing_status: VideoProcessingStatus
@@ -120,7 +120,6 @@ class VideoSummaryResponse(BaseModel):
                     display_name=None,
                 )
             ),
-            is_registered_only=video.is_registered_only,
             edited=video.edited,
             edited_at=video.edited_at,
             processing_status=video.processing_status,
@@ -245,7 +244,6 @@ class VideoListResponse(BaseModel):
 class BulkVideoUploadItemRequest(BaseModel):
     title: str = Field(min_length=1, max_length=255)
     description: str | None = Field(default=None, max_length=5000)
-    is_registered_only: bool = False
     category_ids: list[UUID] = Field(default_factory=list)
     tag_ids: list[UUID] = Field(default_factory=list)
 
@@ -274,7 +272,6 @@ class BulkVideoUploadResponse(BaseModel):
 class VideoUpdateRequest(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = Field(default=None, min_length=1, max_length=5000)
-    is_registered_only: bool | None = None
     edited: bool | None = None
     category_ids: list[UUID] | None = None
     tag_ids: list[UUID] | None = None
@@ -303,3 +300,45 @@ class VideoUpdateRequest(BaseModel):
         return tag_ids
 
 
+
+
+class AccessRuleRequest(BaseModel):
+    """One rule of a clip (the ACL, B-068): who, allow or block, and which action."""
+
+    subject: SubjectType
+    user_id: UUID | None = None  # only with ``subject: user``
+    effect: Effect
+    action: Action
+
+    @model_validator(mode="after")
+    def user_id_goes_with_a_user(self) -> "AccessRuleRequest":
+        if (self.subject == SubjectType.USER) != (self.user_id is not None):
+            raise ValueError("user_id is required with subject user, and only then")
+        return self
+
+    def to_spec(self) -> RuleSpec:
+        return RuleSpec(Subject(self.subject, self.user_id), self.effect, self.action)
+
+
+class AccessRuleResponse(BaseModel):
+    """A rule of a clip as the API shows it (B-068, phase C)."""
+
+    id: UUID
+    subject: SubjectType
+    user_id: UUID | None
+    effect: Effect
+    action: Action
+    created_by: UUID | None
+    created_at: datetime | None
+
+    @classmethod
+    def from_domain(cls, rule: AccessRule) -> "AccessRuleResponse":
+        return cls(
+            id=rule.id,
+            subject=rule.subject.type,
+            user_id=rule.subject.user_id,
+            effect=rule.effect,
+            action=rule.action,
+            created_by=rule.created_by,
+            created_at=rule.created_at,
+        )

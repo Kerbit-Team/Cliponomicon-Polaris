@@ -28,7 +28,7 @@ La API incluye:
 - SQLAlchemy + Alembic.
 - MySQL 8.4.
 - NATS JetStream (eventos y órdenes).
-- Redis 7: en el stack, sin uso por ahora; lo usarán las cachés de V2 (decisión 24).
+- Redis 7: caché de las decisiones de la ACL (decisión 27c). Si no está, la API decide con MySQL (decisión 26).
 - FFmpeg para transcodificacion y miniaturas.
 - python-jose para JWT.
 - bcrypt para passwords.
@@ -170,7 +170,7 @@ Variables principales:
 | `ENCRYPTION_KEY` | Llave que cifra los ajustes secretos guardados desde el backoffice. Se crea con `app generate-key`. Ver [Configuración desde el backoffice](#configuración-desde-el-backoffice). |
 | `VIDEO_STORAGE_PATH` | Carpeta/volumen donde se guardan originales, variantes y miniaturas. |
 | `MAX_BULK_VIDEO_UPLOADS` | Numero maximo de videos en subida bulk. Por defecto `5`. |
-| `REDIS_URL` | URL de Redis. Sin uso por ahora; lo usarán las cachés de V2. |
+| `REDIS_URL` | URL de Redis: caché de las decisiones de la ACL. Si no responde, la API sigue con MySQL y lo anota en el log. |
 | `NATS_URL` | URL de NATS JetStream (bus de eventos y cola de trabajos). Por defecto `nats://nats:4222`. |
 
 Ejemplo minimo:
@@ -616,7 +616,7 @@ Campos relevantes:
 - `file`: `video/mp4` o `video/webm` por defecto; tipos, tamaño y duración se configuran en Configuración › Subidas.
 - `title`: requerido, maximo 255.
 - `description`: opcional, maximo 5000.
-- `is_registered_only`: boolean.
+- `access_rules`: opcional, lista JSON de reglas del clip (`subject`, `user_id` si `subject` es `user`, `effect`, `action`). Ver [api.md](docs/notes/api.md).
 - `category_ids`: lista de UUID.
 - `tags`: lista de strings, máximo configurado en Configuración › Vídeos.
 
@@ -784,6 +784,12 @@ Test de integracion del bus de eventos (NATS JetStream), opt-in. Usa un NATS pro
 ```bash
 docker compose -f docker-compose.dev.yml --profile test up -d nats-test
 NATS_INTEGRATION_URL=nats://localhost:4223 ./run test -m integration tests/integration/test_nats_event_bus.py
+```
+
+Test de integracion de la caché de la ACL (Redis), opt-in. Usa una base de Redis que el stack no use (la vacía):
+
+```bash
+REDIS_INTEGRATION_URL=redis://host:6379/15 ./run test -m integration tests/integration/test_redis_decision_cache.py
 ```
 
 ## CI/CD

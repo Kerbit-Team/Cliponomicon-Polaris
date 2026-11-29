@@ -28,7 +28,6 @@ class VideoCreate:
     description: str
     original_filename: str
     id: UUID | None = None
-    is_registered_only: bool = False
     edited: bool = False
     source_created_at: datetime | None = None
     category_ids: list[UUID] = field(default_factory=list)
@@ -43,7 +42,6 @@ class Video(RecordsEvents):
     title: str
     description: str
     original_filename: str
-    is_registered_only: bool
     edited: bool
     edited_at: datetime | None
     processing_status: VideoProcessingStatus
@@ -68,20 +66,12 @@ class Video(RecordsEvents):
                 owner_id=self.owner_id,
                 title=self.title,
                 original_filename=self.original_filename,
-                is_registered_only=self.is_registered_only,
                 created_at=self.created_at,
             )
         )
 
     def announce_deleted(self) -> None:
         self.record_event(ClipDeleted(clip_id=self.id, owner_id=self.owner_id, title=self.title))
-
-
-def can_view_video(video: Video, current_user: Actor | None) -> bool:
-    if not video.is_registered_only:
-        return True
-
-    return current_user is not None
 
 
 def can_edit_video(video: Video, current_user: Actor | None) -> bool:
@@ -99,10 +89,6 @@ def can_delete_video(video: Video, current_user: Actor | None) -> bool:
         return False
 
     return current_user.id == video.owner_id or current_user.role == Role.SUPER_ADMIN
-
-
-def can_favorite_or_react_to_video(video: Video, current_user: Actor | None) -> bool:
-    return current_user is not None and can_view_video(video, current_user)
 
 
 def video_popularity_score(video: Video) -> int:

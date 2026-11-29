@@ -9,6 +9,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 
 from app.bootstrap.backoffice.shell import build_shell
+from app.modules.access.entrypoints import backoffice as access_backoffice
 from app.modules.accounts.entrypoints import backoffice as accounts_backoffice
 from app.modules.accounts.entrypoints.backoffice_auth import (
     BACKOFFICE_PATH,
@@ -113,6 +114,7 @@ def mount_backoffice(app: FastAPI) -> None:
         build_shell([(label, form) for label, (form, _) in settings_views.items()]),
         accounts_backoffice,
         videos_backoffice,
+        access_backoffice,
         media_backoffice,
         orchestration_backoffice,
         audit_backoffice,

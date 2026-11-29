@@ -16,6 +16,7 @@ from tests.fakes import FakeSteamGridDbClient
 from app.modules.videos.domain.video import VideoOwner
 from tests.fakes import FakeInteractionRepository
 from tests.fakes import FakeVideoStorage
+from app.modules.access.public import ANONYMOUS, REGISTERED, AccessRule, Action, Effect, Scope, Subject
 
 
 
@@ -1037,43 +1038,65 @@ def test_original_stream_works_for_pending_video(
     assert response.headers["content-type"].startswith("video/webm")
 
 
-@pytest.mark.http
-def test_registered_only_video_files_require_login(
-    app,
-    client,
-    tmp_path,
-    user_factory,
-    video_factory,
-    video_repository,
-    video_storage,
-) -> None:
-    user = user_factory()
+def _ready_clip_with_files(tmp_path, video_factory, video_repository, video_storage, app):
     video = video_repository.add(
-        video_factory(
-            is_registered_only=True,
-            processing_status=VideoProcessingStatus.READY,
-            variants=[make_video_variant()],
-        )
+        video_factory(processing_status=VideoProcessingStatus.READY, variants=[make_video_variant()])
     )
-    original_path = tmp_path / "original.mp4"
-    original_path.write_bytes(b"original-video")
-    video_storage.original_paths[video.id] = original_path
+    for name, paths in (("original.mp4", video_storage.original_paths), ("thumb.jpg", video_storage.thumbnail_paths)):
+        path = tmp_path / name
+        path.write_bytes(b"bytes")
+        paths[video.id] = path
     app.dependency_overrides[get_video_repository] = lambda: video_repository
     app.dependency_overrides[get_video_storage] = lambda: video_storage
+    return video
+
+
+@pytest.mark.http
+def test_a_clip_blocked_for_anonymous_visitors_is_hidden_from_them_everywhere(
+    app, client, tmp_path, user_factory, video_factory, video_repository, video_storage, access_rules
+) -> None:
+    # Was is_registered_only (B-068): now the rule «anonymous, block, view, this clip».
+    video = _ready_clip_with_files(tmp_path, video_factory, video_repository, video_storage, app)
+    access_rules.add(AccessRule(ANONYMOUS, Effect.BLOCK, Action.VIEW, Scope.clip(video.id)))
     app.dependency_overrides[get_optional_current_user] = lambda: None
 
-    response = client.get(f"/videos/{video.id}/download")
+    for path in ("", "/download", "/stream", "/thumbnail"):
+        assert client.get(f"/videos/{video.id}{path}").status_code == 403, path
+    assert client.get(f"/interactions/videos/{video.id}/reactions").status_code == 403
+    assert client.get(f"/clip/{video.id}").status_code == 403
+    assert client.get("/videos").json()["total"] == 0
 
-    assert response.status_code == 403
+    app.dependency_overrides[get_optional_current_user] = lambda: user_factory()
+    assert client.get(f"/videos/{video.id}/download").status_code == 200
+    assert client.get("/videos").json()["total"] == 1
 
-    response = client.get(f"/clip/{video.id}")
 
-    assert response.status_code == 403
+@pytest.mark.http
+def test_blocking_the_download_leaves_the_clip_watchable(
+    app, client, tmp_path, video_factory, video_repository, video_storage, access_rules
+) -> None:
+    video = _ready_clip_with_files(tmp_path, video_factory, video_repository, video_storage, app)
+    access_rules.add(AccessRule(ANONYMOUS, Effect.BLOCK, Action.DOWNLOAD, Scope.clip(video.id)))
+    app.dependency_overrides[get_optional_current_user] = lambda: None
 
-    app.dependency_overrides[get_optional_current_user] = lambda: user
-    response = client.get(f"/videos/{video.id}/download")
+    assert client.get(f"/videos/{video.id}/download").status_code == 403
+    assert client.get(f"/videos/{video.id}/stream", params={"variant_type": "original"}).status_code == 200
+    assert client.get(f"/videos/{video.id}").status_code == 200
 
-    assert response.status_code == 200
+
+@pytest.mark.http
+def test_a_named_user_blocked_on_a_clip_cannot_react_or_favorite(
+    app, client, user_factory, video_factory, video_repository, access_rules
+) -> None:
+    user = user_factory()
+    video = video_repository.add(video_factory())
+    access_rules.add(AccessRule(Subject.user(user.id), Effect.BLOCK, Action.INTERACT, Scope.clip(video.id)))
+    app.dependency_overrides[get_video_repository] = lambda: video_repository
+    app.dependency_overrides[get_current_user] = lambda: user
+
+    assert client.post(f"/interactions/videos/{video.id}/favorite").status_code == 403
+    assert client.post(f"/interactions/videos/{video.id}/reactions", json={"reaction_type": "like"}).status_code == 403
+    assert client.get(f"/videos/{video.id}").status_code == 200
 
 
 @pytest.mark.http
@@ -1116,13 +1139,12 @@ def test_patch_video_updates_metadata_and_only_sets_edited_when_requested(
 
     response = client.patch(
         f"/videos/{video.id}",
-        json={"title": "New title", "is_registered_only": True},
+        json={"title": "New title"},
     )
 
     assert response.status_code == 200
     body = response.json()
     assert body["title"] == "New title"
-    assert body["is_registered_only"] is True
     assert body["edited"] is False
     assert body["edited_at"] is None
 
@@ -1390,3 +1412,112 @@ def test_reaction_routes_set_list_and_delete_reaction(
 
     assert response.status_code == 204
     assert FakeInteractionRepository(video_repository).get_reaction_counts(video.id) == {}
+
+
+@pytest.mark.http
+def test_my_favorites_hide_a_clip_the_user_can_no_longer_see(
+    app, client, user_factory, video_factory, video_repository, access_rules
+) -> None:
+    # Plan answer: hidden in the query, the favorite stays (B-068).
+    user = user_factory()
+    kept, hidden = video_repository.add(video_factory(title="Kept")), video_repository.add(video_factory(title="Hidden"))
+    app.dependency_overrides[get_video_repository] = lambda: video_repository
+    app.dependency_overrides[get_current_user] = lambda: user
+    for video in (kept, hidden):
+        assert client.post(f"/interactions/videos/{video.id}/favorite").status_code == 204
+    access_rules.add(AccessRule(Subject.user(user.id), Effect.BLOCK, Action.VIEW, Scope.clip(hidden.id)))
+
+    body = client.get("/interactions/me/video-favorites").json()
+
+    assert (body["total"], [item["title"] for item in body["items"]]) == (1, ["Kept"])
+    assert FakeInteractionRepository(video_repository).is_favorite(hidden.id, user.id)
+
+
+def _upload_with_rules(client, rules, **headers):
+    import json
+
+    return client.post(
+        "/videos",
+        headers=headers,
+        data={"title": "Boss clip", "access_rules": rules if isinstance(rules, str) else json.dumps(rules)},
+        files={"file": ("clip.mp4", b"video-bytes", "video/mp4")},
+    )
+
+
+@pytest.mark.http
+def test_the_upload_saves_its_access_rules_on_the_new_clip(
+    app, client, user_factory, video_repository, video_storage, access_rules, audit_log
+) -> None:
+    user, friend = user_factory(), user_factory()
+    app.dependency_overrides[get_video_repository] = lambda: video_repository
+    app.dependency_overrides[get_video_storage] = lambda: video_storage
+    app.dependency_overrides[get_current_user] = lambda: user
+
+    response = _upload_with_rules(
+        client,
+        [
+            {"subject": "registered", "effect": "block", "action": "view"},
+            {"subject": "user", "user_id": str(friend.id), "effect": "allow", "action": "view"},
+        ],
+    )
+
+    assert response.status_code == 201
+    clip = Scope.clip(video_repository.created[0].id)
+    assert {(rule.subject, rule.effect, rule.scope) for rule in access_rules.rules.values()} == {
+        (REGISTERED, Effect.BLOCK, clip),
+        (Subject.user(friend.id), Effect.ALLOW, clip),
+    }
+    assert audit_log.entries == []  # the owner's own clip (plan answer)
+
+
+@pytest.mark.http
+@pytest.mark.parametrize(
+    "rules",
+    [
+        "not json",
+        [{"subject": "user", "effect": "block", "action": "view"}],
+        [{"subject": "anonymous", "user_id": "00000000-0000-0000-0000-000000000001", "effect": "block", "action": "view"}],
+        [{"subject": "anonymous", "effect": "maybe", "action": "view"}],
+        [{"subject": "anonymous", "effect": "block", "action": "view"}, {"subject": "anonymous", "effect": "allow", "action": "view"}],
+    ],
+)
+def test_the_upload_rejects_bad_access_rules_before_storing_anything(
+    app, client, user_factory, video_repository, video_storage, access_rules, rules
+) -> None:
+    app.dependency_overrides[get_video_repository] = lambda: video_repository
+    app.dependency_overrides[get_video_storage] = lambda: video_storage
+    app.dependency_overrides[get_current_user] = lambda: user_factory()
+
+    assert _upload_with_rules(client, rules).status_code == 422
+    assert (video_repository.created, video_storage.saved, access_rules.rules) == ([], [], {})
+
+
+@pytest.mark.http
+def test_the_access_rules_are_part_of_the_idempotent_request(
+    app, client, user_factory, video_repository, video_storage
+) -> None:
+    app.dependency_overrides[get_video_repository] = lambda: video_repository
+    app.dependency_overrides[get_video_storage] = lambda: video_storage
+    user = user_factory()
+    app.dependency_overrides[get_current_user] = lambda: user
+
+    first = _upload_with_rules(client, [], **{"Idempotency-Key": "k"})
+    second = _upload_with_rules(client, [{"subject": "anonymous", "effect": "block", "action": "view"}], **{"Idempotency-Key": "k"})
+
+    assert (first.status_code, second.status_code) == (201, 409)
+
+
+@pytest.mark.http
+def test_the_upload_rejects_a_rule_for_a_user_that_does_not_exist(
+    app, client, user_factory, video_repository, video_storage, access_rules, known_users
+) -> None:
+    user = user_factory()
+    known_users.known = {user.id}
+    app.dependency_overrides[get_video_repository] = lambda: video_repository
+    app.dependency_overrides[get_video_storage] = lambda: video_storage
+    app.dependency_overrides[get_current_user] = lambda: user
+
+    response = _upload_with_rules(client, [{"subject": "user", "user_id": str(uuid4()), "effect": "allow", "action": "view"}])
+
+    assert (response.status_code, response.json()["detail"]) == (422, "access_rules names a user that does not exist")
+    assert access_rules.rules == {} and video_storage.deleted == [video_storage.saved[0]["video_id"]]

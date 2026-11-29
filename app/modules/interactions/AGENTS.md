@@ -5,8 +5,11 @@ Favoritos (`video_favorites`) y reacciones (`video_reactions`) sobre un clip. Ru
 
 ## Lo que ya está decidido
 
-- **Favorito o reacción exigen estar autenticado y poder ver el clip**
-  ([videos](../videos/AGENTS.md) › Visibilidad).
+- **Favorito o reacción exigen estar autenticado y que la ACL permita «interactuar»**, que a su vez
+  exige «ver» ([access](../access/AGENTS.md)). Ver las reacciones de un clip pide solo «ver».
+- **«Mis favoritos» oculta, en la consulta, los clips que el usuario ya no puede ver**, con el mismo
+  filtro SQL que `/videos`. El favorito no se borra: vuelve si la regla cambia. Ese filtro se
+  importa de `videos.infrastructure.access_filter` con una excepción B-086 marcada con B-099.
 - **Varias reacciones por usuario y clip, hasta un máximo de tipos distintos**: ajuste
   `InteractionsSettings.max_reactions_per_user` (2 por defecto), el piloto de la configuración
   persistida.

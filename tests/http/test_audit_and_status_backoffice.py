@@ -18,7 +18,7 @@ from app.shared.domain.audit import AuditRecord
 from app.shared.domain.workers import WorkerNode
 from app.shared.entrypoints import audit_backoffice
 from tests.factories import make_user, make_video
-from tests.fakes import FakeAuditTrail, FakeUserRepository, FakeVideoRepository
+from tests.fakes import open_access, FakeAuditTrail, FakeUserRepository, FakeVideoRepository
 
 ADMIN = make_user(username="boss", role=UserRole.ADMIN)
 
@@ -104,7 +104,7 @@ def test_status_panel_joins_the_figures_of_every_module(monkeypatch) -> None:
     users = FakeUserRepository([owner, ADMIN])
 
     def load(actor):
-        return status_backoffice.gather_overview(actor, users, ListVideos(videos))
+        return status_backoffice.gather_overview(actor, users, ListVideos(videos, open_access()))
 
     monkeypatch.setattr(status_backoffice, "_load_overview", load)
     nats = {"up": True}

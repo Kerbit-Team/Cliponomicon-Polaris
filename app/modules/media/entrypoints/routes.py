@@ -8,6 +8,7 @@ from app.shared.wiring import (
     get_optional_current_actor,
     require_super_admin_actor,
 )
+from app.modules.access.public import Action
 from app.modules.media.domain.media import VideoProcessingStatus, VideoVariantType
 from app.modules.media.domain.ports import (
     VideoStorage,
@@ -40,9 +41,11 @@ router = APIRouter(tags=["videos"])
 logger = get_logger(__name__)
 
 
-def _get_accessible_video(video_id: UUID, current_user: Actor | None, get_video_use_case: GetVideo):
+def _get_accessible_video(
+    video_id: UUID, current_user: Actor | None, get_video_use_case: GetVideo, action: Action = Action.VIEW
+):
     try:
-        return get_video_use_case.execute(video_id, current_user)
+        return get_video_use_case.execute(video_id, current_user, action)
     except VideoNotFoundError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Video not found")
     except VideoPermissionError:
@@ -67,7 +70,7 @@ def download_video(
     get_video_use_case: GetVideo = Depends(get_get_video),
     video_storage: VideoStorage = Depends(get_video_storage),
 ) -> FileResponse:
-    video = _get_accessible_video(video_id, current_user, get_video_use_case)
+    video = _get_accessible_video(video_id, current_user, get_video_use_case, Action.DOWNLOAD)
     original_path = video_storage.get_original_path(video_id)
     _ensure_file_exists(original_path)
 

@@ -6,12 +6,14 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from app.modules.access.public import ViewFilter
 from app.modules.interactions.domain.interaction import VideoReaction
 from app.modules.interactions.domain.ports import InteractionRepository
 from app.modules.interactions.infrastructure.mappers import video_reaction_model_to_domain
 from app.modules.interactions.infrastructure.models import VideoFavoriteModel, VideoReactionModel
 from app.modules.videos.domain.ports import VideoListResult
 from app.modules.videos.infrastructure.mappers import video_model_to_domain
+from app.modules.videos.infrastructure.access_filter import access_condition  # B-099, see .importlinter
 from app.modules.videos.infrastructure.models import (
     VideoCategoryAssignmentModel,
     VideoModel,
@@ -64,13 +66,17 @@ class SqlAlchemyInteractionRepository(InteractionRepository):
         self,
         *,
         user_id: UUID,
+        access: ViewFilter | None,
         limit: int,
         offset: int,
     ) -> VideoListResult:
+        conditions = [VideoFavoriteModel.user_id == str(user_id)]
+        if access is not None:
+            conditions.append(access_condition(access))
         statement = (
             select(VideoModel)
             .join(VideoFavoriteModel, VideoFavoriteModel.video_id == VideoModel.id)
-            .where(VideoFavoriteModel.user_id == str(user_id))
+            .where(*conditions)
             .options(
                 selectinload(VideoModel.category_assignments).selectinload(
                     VideoCategoryAssignmentModel.category,
@@ -86,8 +92,10 @@ class SqlAlchemyInteractionRepository(InteractionRepository):
             .limit(limit)
             .offset(offset)
         )
-        count_statement = select(func.count(VideoFavoriteModel.id)).where(
-            VideoFavoriteModel.user_id == str(user_id)
+        count_statement = (
+            select(func.count(VideoFavoriteModel.id))
+            .join(VideoModel, VideoFavoriteModel.video_id == VideoModel.id)
+            .where(*conditions)
         )
         models = self.session.scalars(statement).all()
         total = self.session.scalar(count_statement) or 0

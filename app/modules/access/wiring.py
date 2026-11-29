@@ -1,0 +1,141 @@
+"""Builds the access use cases; other modules' wiring and app.bootstrap may import it."""
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+
+from fastapi import Depends
+from sqlalchemy.orm import Session
+
+from app.modules.access.application.rules import CheckAccess, DeleteClipRules, ManageRules
+from app.modules.access.domain.jobs import DeleteClipRules as DeleteClipRulesOrder
+from app.modules.access.application.console import RulesConsole
+from app.modules.access.domain.ports import AccessDecisionCache, AccessRuleRepository, RuleTargets, UserDirectory
+from app.modules.access.infrastructure.decision_cache import RedisAccessDecisionCache
+from app.modules.access.domain.rules import ScopeType
+from app.modules.access.infrastructure.repository import SqlAlchemyAccessRuleRepository
+from app.shared.domain.audit import AuditLog
+from app.shared.domain.jobs import JobRoute
+from app.shared.domain.unit_of_work import UnitOfWork
+from app.shared.infrastructure.audit import SqlAlchemyAuditLog
+from app.shared.infrastructure.db.session import SessionLocal, get_db
+from app.shared.infrastructure.db.types import utc_now
+from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
+from app.shared.infrastructure.redis_client import get_redis
+from app.shared.wiring import get_audit_log, get_unit_of_work
+
+
+def get_access_rule_repository(db: Session = Depends(get_db)) -> AccessRuleRepository:
+    return SqlAlchemyAccessRuleRepository(db)
+
+
+class _AccountsUserDirectory(UserDirectory):
+    """``UserDirectory`` over the accounts repository (wiring may use any module)."""
+
+    def __init__(self, users) -> None:
+        self.users = users
+
+    def exists(self, user_id) -> bool:
+        return self.users.get_by_id(user_id) is not None
+
+
+def get_user_directory(db: Session = Depends(get_db)) -> UserDirectory:
+    from app.modules.accounts.wiring import get_user_repository
+
+    return _AccountsUserDirectory(get_user_repository(db))
+
+
+class _RuleTargets(RuleTargets):
+    """``RuleTargets`` over the repositories of accounts, catalog and videos, on one session."""
+
+    def __init__(self, session: Session) -> None:
+        from app.modules.accounts.wiring import get_user_repository
+        from app.modules.catalog.wiring import get_video_category_repository, get_video_tag_repository
+        from app.modules.videos.wiring import get_video_repository
+
+        self.users = get_user_repository(session)
+        self.categories = get_video_category_repository(session)
+        self.tags = get_video_tag_repository(session)
+        self.videos = get_video_repository(session)
+
+    def user_id(self, username):
+        user = self.users.get_by_username(username)
+        return user.id if user is not None else None
+
+    def username(self, user_id):
+        user = self.users.get_by_id(user_id)
+        return user.username if user is not None else None
+
+    def scope_id(self, scope_type, name):
+        wanted = name.strip().lower()
+        found = self.categories.search(name=name) if scope_type == ScopeType.CATEGORY else self.tags.search(name=name)
+        return next((item.id for item in found if item.name.lower() == wanted), None)
+
+    def scope_name(self, scope):
+        if scope.type == ScopeType.CLIP:
+            video = self.videos.get_by_id(scope.id)
+            return video.title if video is not None else None
+        repository = self.categories if scope.type == ScopeType.CATEGORY else self.tags
+        item = repository.get_by_id(scope.id)
+        return item.name if item is not None else None
+
+    def clip(self, clip_id):
+        from app.modules.videos.public import clip_facts
+
+        video = self.videos.get_by_id(clip_id)
+        return clip_facts(video) if video is not None else None
+
+
+def build_rules_console(session: Session) -> RulesConsole:
+    """For the backoffice, on a session it already has open."""
+    rules = SqlAlchemyAccessRuleRepository(session)
+    manage = ManageRules(
+        rules, SqlAlchemyUnitOfWork(session), SqlAlchemyAuditLog(session), utc_now, get_user_directory(session),
+        get_decision_cache(),
+    )
+    return RulesConsole(rules, manage, _RuleTargets(session))
+
+
+@contextmanager
+def open_rules_console() -> Iterator[RulesConsole]:
+    """The «Reglas de acceso» screen lives outside FastAPI's ``Depends``."""
+    with SessionLocal() as session:
+        yield build_rules_console(session)
+
+
+def get_decision_cache() -> AccessDecisionCache | None:
+    """The Redis cache of ACL answers (decision 27c); tests replace it with ``None`` (no cache)."""
+    return RedisAccessDecisionCache(get_redis())
+
+
+def get_check_access(
+    rules: AccessRuleRepository = Depends(get_access_rule_repository),
+    cache: AccessDecisionCache | None = Depends(get_decision_cache),
+) -> CheckAccess:
+    return CheckAccess(rules, cache)
+
+
+def get_manage_rules(
+    rules: AccessRuleRepository = Depends(get_access_rule_repository),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
+    audit: AuditLog = Depends(get_audit_log),
+    users: UserDirectory = Depends(get_user_directory),
+    cache: AccessDecisionCache | None = Depends(get_decision_cache),
+) -> ManageRules:
+    # The request's session for all three: an upload saves the clip, its rules and the audit in one commit.
+    return ManageRules(rules, unit_of_work, audit, utc_now, users, cache)
+
+
+def open_check_access(session: Session) -> CheckAccess:
+    """For code outside FastAPI's ``Depends`` that already has a session (backoffice, worker)."""
+    return CheckAccess(SqlAlchemyAccessRuleRepository(session), get_decision_cache())
+
+
+def _delete_clip_rules(order: DeleteClipRulesOrder) -> None:
+    with SessionLocal() as session:
+        DeleteClipRules(
+            SqlAlchemyAccessRuleRepository(session), SqlAlchemyUnitOfWork(session), get_decision_cache()
+        ).execute(order.clip_id)
+
+
+# The orders access runs; app.bootstrap gives them to the job runner.
+JOB_ROUTES = (JobRoute(DeleteClipRulesOrder, _delete_clip_rules),)

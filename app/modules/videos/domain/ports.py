@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from uuid import UUID
 
+from app.modules.access.public import ViewFilter
 from app.modules.videos.domain.video import Video, VideoCreate
 
 VIDEO_LIST_DEFAULT_SORT_BY = "created_at"
@@ -31,7 +32,8 @@ class VideoListFilters:
     edited: bool | None = None
     # The value of media's VideoProcessingStatus ("pending", "ready"…); a plain string keeps domain free of media.
     processing_status: str | None = None
-    registered_only: bool | None = None
+    # Who may see what (B-068); None lists every clip, as for code that is not answering a person.
+    access: ViewFilter | None = None
     sort_by: str = VIDEO_LIST_DEFAULT_SORT_BY
     sort_direction: str = VIDEO_LIST_DEFAULT_SORT_DIRECTION
 
@@ -51,7 +53,6 @@ class VideoRepository(ABC):
     def list_visible(
         self,
         *,
-        current_user_id: UUID | None,
         filters: VideoListFilters,
         limit: int,
         offset: int,
@@ -69,7 +70,6 @@ class VideoRepository(ABC):
         *,
         title: str | None = None,
         description: str | None = None,
-        is_registered_only: bool | None = None,
         edited: bool | None = None,
         category_ids: list[UUID] | None = None,
         tag_ids: list[UUID] | None = None,

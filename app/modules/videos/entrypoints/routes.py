@@ -17,6 +17,15 @@ from fastapi import (
 )
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
+from pydantic import TypeAdapter, ValidationError
+
+from app.modules.access.public import (
+    AccessPermissionError,
+    DuplicateRuleError,
+    RuleNotFoundError,
+    UnknownUserError,
+)
+from app.modules.videos.application.clip_access_rules import ClipAccessRules
 
 from app.shared.wiring import (
     get_current_actor,
@@ -49,11 +58,14 @@ from app.modules.videos.domain.ports import (
     VIDEO_LIST_SORT_FIELDS,
 )
 from app.modules.videos.entrypoints.schemas import (
+    AccessRuleRequest,
+    AccessRuleResponse,
     VideoDetailResponse,
     VideoListResponse,
     VideoUpdateRequest,
 )
 from app.modules.videos.wiring import (
+    get_clip_access_rules,
     get_delete_video,
     get_get_video,
     get_list_videos,
@@ -158,6 +170,29 @@ def _normalize_tag_ids(tag_ids: list[UUID]) -> list[UUID]:
     return normalized_tag_ids
 
 
+_ACCESS_RULES = TypeAdapter(list[AccessRuleRequest])
+
+
+def _parse_access_rules(raw: str | None) -> list[AccessRuleRequest]:
+    """The ``access_rules`` form field: a JSON list of rules for the new clip (B-068)."""
+    if raw is None or not raw.strip():
+        return []
+    try:
+        rules = _ACCESS_RULES.validate_json(raw)
+    except ValidationError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=jsonable_encoder(error.errors(include_url=False, include_context=False)),
+        ) from None
+    keys = [(rule.subject, rule.user_id, rule.action) for rule in rules]
+    if len(set(keys)) != len(keys):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="access_rules has two rules for the same subject and action",
+        )
+    return rules
+
+
 def _normalize_required_text(value: str, field_name: str) -> str:
     text = value.strip()
     if not text:
@@ -243,7 +278,7 @@ async def _video_upload_request_hash(
     file: UploadFile,
     title: str,
     description: str,
-    is_registered_only: bool,
+    access_rules: list[AccessRuleRequest],
     edited: bool,
     source_created_at: datetime | None,
     category_ids: list[UUID],
@@ -253,7 +288,7 @@ async def _video_upload_request_hash(
     metadata = {
         "title": title,
         "description": description,
-        "is_registered_only": is_registered_only,
+        "access_rules": [rule.model_dump(mode="json") for rule in access_rules],
         "edited": edited,
         "source_created_at": (
             source_created_at.isoformat() if source_created_at is not None else None
@@ -354,7 +389,7 @@ async def upload_video(
     file: UploadFile = File(...),
     title: str = Form(..., min_length=1, max_length=255),
     description: str | None = Form(default=None, max_length=5000),
-    is_registered_only: bool = Form(default=False),
+    access_rules: str | None = Form(default=None),
     edited: bool = Form(default=False),
     source_created_at: datetime | None = Form(default=None),
     category_ids: list[UUID] = Form(default=[]),
@@ -369,12 +404,13 @@ async def upload_video(
     normalized_title = _normalize_required_text(title, "title")
     normalized_description = _normalize_optional_text(description)
     normalized_tag_ids = _normalize_tag_ids(tag_ids)
+    parsed_access_rules = _parse_access_rules(access_rules)
 
     request_hash = await _video_upload_request_hash(
         file=file,
         title=normalized_title,
         description=normalized_description,
-        is_registered_only=is_registered_only,
+        access_rules=parsed_access_rules,
         edited=edited,
         source_created_at=source_created_at,
         category_ids=category_ids,
@@ -401,12 +437,13 @@ async def upload_video(
                 original_filename=original_filename,
                 content_type=file.content_type,
                 file=file.file,
-                is_registered_only=is_registered_only,
                 edited=edited,
                 source_created_at=source_created_at,
                 category_ids=category_ids,
                 tag_ids=normalized_tag_ids,
-            )
+                access_rules=[rule.to_spec() for rule in parsed_access_rules],
+            ),
+            current_user,
         )
         logger.info(
             "Video uploaded video_id=%s owner_id=%s filename=%s content_type=%s "
@@ -435,6 +472,14 @@ async def upload_video(
         if idempotency_record is not None:
             idempotency_repository.delete(idempotency_record)
         raise _map_video_upload_error(error)
+    except (UnknownUserError, DuplicateRuleError) as error:
+        # A rule of access_rules is rejected: nothing was saved (B-068).
+        if idempotency_record is not None:
+            idempotency_repository.delete(idempotency_record)
+        detail = "access_rules names a user that does not exist" if isinstance(error, UnknownUserError) else (
+            "access_rules has two rules for the same subject and action"
+        )
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=detail) from None
     except Exception as error:
         logger.exception(
             "Video upload failed owner_id=%s filename=%s content_type=%s "
@@ -585,11 +630,6 @@ def update_video(
                 description=(
                     request.description if "description" in fields_set else None
                 ),
-                is_registered_only=(
-                    request.is_registered_only
-                    if "is_registered_only" in fields_set
-                    else None
-                ),
                 edited=request.edited if "edited" in fields_set else None,
                 category_ids=(
                     request.category_ids if "category_ids" in fields_set else None
@@ -630,3 +670,58 @@ def delete_video(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+
+
+_RULE_ERRORS = {
+    VideoNotFoundError: (status.HTTP_404_NOT_FOUND, "Video not found"),
+    AccessPermissionError: (status.HTTP_403_FORBIDDEN, "Not allowed to manage the rules of that video"),
+    RuleNotFoundError: (status.HTTP_404_NOT_FOUND, "Access rule not found"),
+    DuplicateRuleError: (status.HTTP_409_CONFLICT, "That subject already has a rule for that action"),
+    UnknownUserError: (status.HTTP_422_UNPROCESSABLE_CONTENT, "user_id is not a user of this instance"),
+}
+
+
+def _rule_error(error: Exception) -> HTTPException:
+    code, detail = _RULE_ERRORS[type(error)]
+    return HTTPException(status_code=code, detail=detail)
+
+
+@router.get("/videos/{video_id}/access-rules", response_model=list[AccessRuleResponse])
+def list_video_access_rules(
+    video_id: UUID,
+    current_user: Actor = Depends(get_current_actor),
+    clip_rules: ClipAccessRules = Depends(get_clip_access_rules),
+) -> list[AccessRuleResponse]:
+    try:
+        rules = clip_rules.list(video_id, current_user)
+    except tuple(_RULE_ERRORS) as error:
+        raise _rule_error(error) from None
+    return [AccessRuleResponse.from_domain(rule) for rule in rules]
+
+
+@router.post("/videos/{video_id}/access-rules", response_model=AccessRuleResponse, status_code=status.HTTP_201_CREATED)
+def add_video_access_rule(
+    video_id: UUID,
+    request: AccessRuleRequest,
+    current_user: Actor = Depends(get_current_actor),
+    clip_rules: ClipAccessRules = Depends(get_clip_access_rules),
+) -> AccessRuleResponse:
+    try:
+        rule = clip_rules.add(video_id, request.to_spec(), current_user)
+    except tuple(_RULE_ERRORS) as error:
+        raise _rule_error(error) from None
+    return AccessRuleResponse.from_domain(rule)
+
+
+@router.delete("/videos/{video_id}/access-rules/{rule_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_video_access_rule(
+    video_id: UUID,
+    rule_id: UUID,
+    current_user: Actor = Depends(get_current_actor),
+    clip_rules: ClipAccessRules = Depends(get_clip_access_rules),
+) -> Response:
+    try:
+        clip_rules.remove(video_id, rule_id, current_user)
+    except tuple(_RULE_ERRORS) as error:
+        raise _rule_error(error) from None
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

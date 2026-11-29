@@ -29,7 +29,6 @@ def test_video_create_to_model_preserves_video_fields() -> None:
         title="Clip title",
         description="Clip context",
         original_filename="clip.mp4",
-        is_registered_only=True,
         edited=True,
     )
 
@@ -40,7 +39,6 @@ def test_video_create_to_model_preserves_video_fields() -> None:
     assert model.title == "Clip title"
     assert model.description == "Clip context"
     assert model.original_filename == "clip.mp4"
-    assert model.is_registered_only is True
     assert model.edited is True
 
 
@@ -58,7 +56,6 @@ def test_video_model_to_domain_preserves_video_fields() -> None:
         title="Clip title",
         description="Clip context",
         original_filename="clip.mp4",
-        is_registered_only=False,
         edited=True,
         edited_at=now,
         processing_status=VideoProcessingStatus.READY.value,

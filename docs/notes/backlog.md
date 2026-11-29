@@ -80,13 +80,17 @@ V2, bases técnicas (las necesitan muchos otros requisitos):
   - Al crear las sesiones, que `app reset-password` (paso 1.1) revoque todas las del usuario (decisión 31).
   - Hecho 1.9a (2026-11-28): tabla `auth_sessions`, refresh token opaco con rotación y detección de reutilización, «Recuérdame», modo `cookie`/`body`, `POST /auth/logout` y `reset-password` que revoca. Hecho 1.9c (2026-11-28): listado y cierre (API y pantalla «Sesiones»), sesión del backoffice con «Recuérdame» y purga diaria.
   - El backoffice (paso 1.2) guarda en su cookie el token de acceso, que caduca a los 15 minutos. Pasarlo a la sesión con renovación.
-- [ ] B-068 [SEC][V2 RF-03] ACL:
+- [x] B-068 [SEC][V2 RF-03] ACL:
   - Reglas en base de datos por usuario, con alcance de instancia, categoría, tag y clip.
   - Precedencia: la regla de clip gana a la de categoría o tag; entre categoría y tag gana el bloqueo; sin reglas, el clip es público.
   - El propietario configura las de sus clips; el admin, las de instancia, categoría y tag.
   - Aplicarlas en listados, detalle, ficheros (`/stream`, `/clip`, `/download`, `/thumbnail`) e interacciones.
   - Migrar `is_registered_only`.
-  - Tablas, precedencia y contratos: plan [2026-11-28-acl.md](../plans/2026-11-28-acl.md) (2026-11-28).
+  - Tablas, precedencia y contratos: plan [2026-11-28-acl.md](../plans/archive/2026-11-28-acl.md) (2026-11-28).
+  - Hecha la fase A (2026-11-28): módulo `access` con la tabla y la precedencia, sin consumidores aún.
+  - Hecha la fase B (2026-11-29): la ACL decide en listados, detalle, ficheros, interacciones, Discord y subida; `is_registered_only` migrado y retirado.
+  - Hecha la fase C (2026-11-29): rutas `/videos/{id}/access-rules`, pantalla «Reglas de acceso» y reglas del clip en el detalle de «Vídeos».
+  - Hecha la fase D (2026-11-29): caché de decisiones en Redis con plan B en MySQL. B-068 terminada.
 - [ ] B-069 [API][V2 RF-12] Enlaces temporales:
   - Tabla con código, clip, usuario que concede, ACL propia y caducidad.
   - La ACL del enlace prevalece sobre la del clip: puede permitir acceso anónimo o exigir registro.
@@ -173,14 +177,13 @@ el proyecto también sirve para aprender y enseñar arquitectura):
   - Controles contra la saturación acordados: tope automático según núcleos (ajustable), `max_ack_pending`, `nice` y límite de hilos de FFmpeg. Detalle en `docs/notes/decisions.md` › Ya decididas › (7).
   - Reglas de escalado, modelo de procesos y apagado ordenado: `docs/notes/decisions.md` › decisión 20.
   - Escalado acordado: procesos de procesamiento dentro del contenedor del worker, sin socket de Docker. Detrás de un puerto `WorkerScaler`, por si en el futuro se añade otro mecanismo.
-- [x] B-090 [BACKOFFICE] Backoffice metadata-driven:
+- [ ] B-090 [BACKOFFICE] Backoffice metadata-driven:
   - Sustituir el router `admin` y el backoffice actual por una SPA genérica que pinta vistas, formularios y acciones a partir de metadatos que expone el backend, al estilo de Mateu.
   - Cada módulo describiría sus propias vistas de administración.
   - Framework: Mateu, construido por el equipo de backend. Es solo para administración, pero incluye también las funciones comunes, para que un admin lo pueda usar y comprobar todo sin el frontend.
   - ~~Empezar con una prueba de concepto del servidor Python de Mateu.~~ Hecho en el paso 1.2 (2026-11-25): base con login, identidad, menú y la vista «Estado de la instancia». Configuración hecha en el 1.3. El backoffice viejo (React) se borró el 2026-11-25 por decisión del usuario; faltan las pantallas de operación (B-117, paso 1.3c).
   - Diseño aparte de la lógica del backend: `docs/notes/backoffice.md`.
   - Afecta a B-014–B-016, B-025, B-029–B-033, B-048 y B-056, que habrá que revisar cuando se diseñe.
-  - Hecho 1.10 (2026-11-28): se retira el router `admin`; todas sus funciones tienen pantalla en Mateu.
 - [x] B-089 [WORKER] Retirar RQ cuanto antes:
   - Hecho 1.8a (2026-11-27): el procesado es el flujo `media.clip.processing`. Hecho 1.8b (2026-11-28): fuera jaimito, «Cola», `/admin/queue/*`, el servicio `worker` y `rq`; `app media resume-processing` retoma, desde la base de datos, los clips sin flujo (no lee RQ).
   - Cola de trabajos sobre JetStream detrás de un puerto `JobQueue`: stream en modo work-queue, consumidor durable, redistribución por `ack_wait` si el worker cae, e `in_progress()` para no superar el `ack_wait` en transcodificaciones largas.
@@ -222,11 +225,11 @@ V2, interacciones y funcionalidades con pocas dependencias:
 - [ ] B-100 [ARQ] Hallazgo de 0.4: los listados y el detalle de `videos` consultan favoritos y reacciones de `interactions` por cada clip (N+1). Revisar al definir los `public.py`, con consultas por lote.
 - [ ] B-101 [ARQ] Hallazgo de 0.5: el estado de procesado (estado, ancho, alto, relación de aspecto, duración, miniatura) vive en columnas de `videos`, pero lo escribe `media` con `SqlAlchemyMediaProcessingRepository`, que reutiliza `get_video_model` de `videos`. Corregir en la fase 1: tabla propia de `media` y evento `media.processed` para que `videos` actualice su estado.
 - [ ] B-102 [ARQ] Hallazgo de 0.5: el aviso a Discord vive provisionalmente en `media/infrastructure/discord_webhook.py`. Pasarlo al módulo `notifications` cuando exista, reaccionando al evento de clip listo.
-- [ ] B-103 [ARQ] Hallazgo de 0.6: `UserRole` es otro nombre de `Role` (`accounts/domain/user.py`). Renombrar a `Role` en `accounts` y tests, y quitar el alias. En el OpenAPI el enum ya se llama `Role`.
+- [ ] B-103 [ARQ] Hallazgo de 0.6: `UserRole` es otro nombre de `Role` (`accounts/domain/user.py`). Renombrar a `Role` en `accounts`, `admin` y tests, y quitar el alias. En el OpenAPI el enum ya se llama `Role`.
 - [ ] B-104 [ARQ] Hallazgo de 0.6: `videos` carga el nombre del dueño con una relación a `UserModel` (tabla `users` de `accounts`), y el worker importa `UserModel` solo para registrar las tablas. Corregir con la proyección del dueño en `videos` (evento `accounts.user.updated`) o pidiéndolo a `accounts.public`.
 - [ ] B-105 [ARQ] Hallazgo de 0.7: ante un error de integridad, los repositorios de `accounts` e `interactions` hacen `session.rollback()`, que descarta toda la unidad de trabajo, no solo su escritura. Hoy no importa (cada caso de uso hace una sola escritura), pero al combinar escrituras usar `session.begin_nested()` (SAVEPOINT).
 - [ ] B-106 [ERROR] Hallazgo de 0.7 (ya existía): subir o editar un clip con un id de tag o categoría que no existe devuelve 500. Validar los ids y responder 400 (o 404) con un mensaje claro.
-- [x] B-107 [ARQ] Hallazgo de 0.7: la idempotencia y la auditoría de `admin` hacen `commit` sobre la misma sesión de la petición, así que también guardan lo que el caso de uso tenga pendiente. Darles su propia sesión cuando se rehagan (la auditoría desaparece con `admin`, 1.10). ✅ (2026-11-28, 1.10) Desaparece con el router `admin`; la idempotencia de las subidas sigue igual.
+- [ ] B-107 [ARQ] Hallazgo de 0.7: la idempotencia y la auditoría de `admin` hacen `commit` sobre la misma sesión de la petición, así que también guardan lo que el caso de uso tenga pendiente. Darles su propia sesión cuando se rehagan (la auditoría desaparece con `admin`, 1.10).
 - [ ] B-108 [MEJORA] Pendiente de la fase 0: en `videos`, `media`, `catalog` e `interactions` las variables siguen llamándose `current_user` aunque ahora son un `Actor`. Renombrarlas a `current_actor` (cosmético, sin cambio de contrato).
 - [ ] B-109 [TESTS] Pendiente de la fase 0: los tests de `catalog`, `interactions` y `media` siguen en `tests/videos/`, `tests/http/` y `tests/shared/`. Repartirlos en carpetas por módulo, como `tests/accounts/`.
 - [ ] B-110 [BACKOFFICE] Login del backoffice con OIDC: hoy `/backoffice/login` solo admite cuentas locales. Reutilizar el flujo de `/auth/oidc` para que acabe dejando la cookie del backoffice.

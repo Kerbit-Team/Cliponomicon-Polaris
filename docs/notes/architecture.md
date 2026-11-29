@@ -23,6 +23,7 @@ módulos. Lo propio de cada módulo, con sus flujos en Mermaid, está en su `AGE
 | Unidad de trabajo, auditoría, candado distribuido | [app/shared/AGENTS.md](../../app/shared/AGENTS.md) |
 | Eventos, outbox, bus NATS, relay, ejecutor de trabajos | [messaging/AGENTS.md](../../app/shared/infrastructure/messaging/AGENTS.md) |
 | Supervisor y escalado del rol worker | [workers/AGENTS.md](../../app/shared/infrastructure/workers/AGENTS.md) |
+| ACL: quién puede ver, descargar, interactuar o insertar cada clip | [access](../../app/modules/access/AGENTS.md) |
 | Autenticación, roles, OIDC | [accounts](../../app/modules/accounts/AGENTS.md) |
 | Visibilidad, subida, estados de un vídeo | [videos](../../app/modules/videos/AGENTS.md) |
 | Procesado, entrega y almacenamiento de ficheros | [media](../../app/modules/media/AGENTS.md) |
@@ -125,6 +126,7 @@ Detalle, login y diagrama en `docs/notes/backoffice.md` › Cómo está hecho.
 | Tabla | Contenido |
 | --- | --- |
 | `users` | Cuenta, rol, `auth_provider` (local/oidc), claims OIDC (`oidc_subject`, email, nombre, grupos JSON en texto), avatar BLOB, `last_login_at`. |
+| `access_rules` | Reglas de la ACL (B-068): sujeto, efecto, acción y alcance como tipo + id, quién la creó y cuándo. Una por sujeto, acción y alcance. Sin claves ajenas (`access/AGENTS.md`). |
 | `auth_sessions` | Una por inicio de sesión: usuario (se borra con él), user agent, «Recuérdame», hash del refresh token vigente y del anterior, espera de canje OIDC y hash del código canjeado, cliente (`api` o `backoffice`), creación, última renovación, último uso, caducidad, tope y revocación con su motivo (1.9a). |
 | `videos` | Metadata, propietario, `processing_status`, dimensiones, `aspect_ratio`, duración, `source_created_at`, `thumbnail_path`, `favorite_count` (denormalizado), `edited`/`edited_at`. |
 | `video_variants` | Salidas FFmpeg por vídeo (tipo, códec, contenedor, dimensiones, tamaño, ruta relativa). |
@@ -191,7 +193,7 @@ flowchart LR
         WK["supervisor (app worker)<br/>outbox, orquestador, trabajos + FFmpeg"]
         DB[("mysql 8.4")]
         NT[("nats<br/>JetStream")]
-        RD[("redis 7<br/>sin uso; cachés de V2")]
+        RD[("redis 7<br/>caché de la ACL")]
         VOL[["volumen video_storage"]]
     end
 

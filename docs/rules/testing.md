@@ -58,6 +58,7 @@ stack tiene el consumidor `jobs` real, que choca con el del test (B-129).
 |---|---|
 | Candado distribuido | `MYSQL_INTEGRATION_URL=mysql+pymysql://usuario:clave@host/base` (el usuario debe poder hacer `KILL` de sus propias conexiones) |
 | Bus de eventos | `NATS_INTEGRATION_URL=nats://localhost:4223`, tras `docker compose -f docker-compose.dev.yml --profile test up -d nats-test` (crea los streams si faltan y borra sus consumidores y mensajes al acabar) |
+| Caché de la ACL | `REDIS_INTEGRATION_URL=redis://host:6379/15`: una base que el stack no use, porque el test la vacía al empezar y al acabar |
 
 Se lanzan con `./run test -m integration`.
 

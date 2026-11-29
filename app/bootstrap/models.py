@@ -7,6 +7,7 @@ Why it exists:
     module; a test checks that it registers the same tables as the whole app.
 """
 
+import app.modules.access.infrastructure.models  # noqa: F401
 import app.modules.accounts.infrastructure.models  # noqa: F401
 import app.modules.accounts.infrastructure.sessions  # noqa: F401
 import app.modules.catalog.infrastructure.models  # noqa: F401

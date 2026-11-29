@@ -188,6 +188,7 @@ def test_the_instance_routes_each_order_to_its_module():
     from app.bootstrap.messaging import job_routes
 
     assert [route.order.job_type for route in job_routes()] == [
+        "access.clip_rules.delete",
         "accounts.sessions.purge",
         "media.files.delete",
         "media.clip.process",
@@ -208,7 +209,18 @@ def test_the_jobs_command_is_registered() -> None:
 
 @pytest.mark.db
 def test_deleting_a_clip_removes_its_files_through_the_flow(session_factory, owner):
-    """The pilot end to end: delete → outbox → relay → orchestrator → order → runner → result → flow completed."""
+    """The pilot end to end: delete → outbox → relay → orchestrator → order → runner → result → flow completed.
+
+    The flow has two steps: media removes the files, then access forgets the rules of the clip (B-068).
+    """
+    from app.modules.access.application.rules import DeleteClipRules as ForgetClipRules
+    from app.modules.access.infrastructure.repository import SqlAlchemyAccessRuleRepository
+    from app.modules.access.public import DeleteClipRules
+
+    def forget_rules(order):
+        with session_factory() as session:
+            ForgetClipRules(SqlAlchemyAccessRuleRepository(session), SqlAlchemyUnitOfWork(session)).execute(order.clip_id)
+
     bus, storage = _bus(), FakeVideoStorage()
     with session_factory() as session:
         video = _upload(session, UUID(owner.id))
@@ -230,7 +242,7 @@ def test_deleting_a_clip_removes_its_files_through_the_flow(session_factory, own
     runner = JobRunner(
         session_factory,
         bus,
-        [JobRoute(DeleteClipFiles, DeleteClipFilesHandler(storage).execute)],
+        [JobRoute(DeleteClipFiles, DeleteClipFilesHandler(storage).execute), JobRoute(DeleteClipRules, forget_rules)],
         SqlAlchemyUnitOfWork,
         lambda: 30,
     )
@@ -240,6 +252,10 @@ def test_deleting_a_clip_removes_its_files_through_the_flow(session_factory, own
     relay.publish_pending()
     assert storage.deleted_all == []
     runner.round()  # deletes the files, writes the result
+    relay.publish_pending()
+    orchestrator.round()  # sends the second step
+    relay.publish_pending()
+    runner.round()  # forgets the access rules
     relay.publish_pending()
     orchestrator.round()  # completes the flow
 
@@ -261,6 +277,8 @@ def test_deleting_a_clip_removes_its_files_through_the_flow(session_factory, own
         assert chain == [
             ("videos.clip.deleted", flow.correlation_id),
             ("media.files.delete", flow.correlation_id),
+            ("worker.job.succeeded", flow.correlation_id),
+            ("access.clip_rules.delete", flow.correlation_id),
             ("worker.job.succeeded", flow.correlation_id),
         ]
 

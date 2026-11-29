@@ -28,6 +28,7 @@ from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
 from app.shared.infrastructure.messaging.jobs import JobRunner
 from app.shared.infrastructure.messaging.outbox import OutboxMessageModel
 from app.shared.infrastructure.messaging.relay import OutboxRelay, RelayConfig
+from tests.db.builders import sql_check_access
 from tests.db.test_unit_of_work import _upload
 from tests.fakes import FakeDistributedLock, FakeEventBus, FakeVideoTranscoder
 
@@ -54,7 +55,9 @@ class Stack:
 
         def notify(order: NotifyClipReady) -> None:
             with session_factory() as session:
-                NotifyClipReadyHandler(SqlAlchemyMediaProcessingRepository(session), self.notifier).execute(order.clip_id)
+                NotifyClipReadyHandler(
+                    SqlAlchemyMediaProcessingRepository(session), self.notifier, sql_check_access(session)
+                ).execute(order.clip_id)
 
         self.relay = OutboxRelay(session_factory, bus, FakeDistributedLock(), lambda: RelayConfig())
         self.orchestrator = OrchestratorService(

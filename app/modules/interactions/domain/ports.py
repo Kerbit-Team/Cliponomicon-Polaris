@@ -3,6 +3,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from uuid import UUID
 
+from app.modules.access.public import ViewFilter
 from app.modules.interactions.domain.interaction import VideoReaction
 from app.modules.videos.domain.ports import VideoListResult
 
@@ -21,10 +22,11 @@ class InteractionRepository(ABC):
         self,
         *,
         user_id: UUID,
+        access: ViewFilter | None,
         limit: int,
         offset: int,
     ) -> VideoListResult:
-        pass
+        """The user's favorites that ``access`` lets through (the ACL, B-068), newest first."""
 
     @abstractmethod
     def is_favorite(self, video_id: UUID, user_id: UUID) -> bool:

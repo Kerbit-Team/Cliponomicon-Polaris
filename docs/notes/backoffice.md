@@ -66,8 +66,13 @@ sequenceDiagram
   - Alta con usuario, contraseña y rol (solo los roles que el admin puede dar) y borrado con confirmación.
   - Cada acción llama a los casos de uso de cuentas; quién actúa se lee de nuevo de la base en cada llamada (claim `sub`), así
     que un cambio de rol o una desactivación se aplica al momento. Los errores de las reglas salen como aviso en castellano.
-- **Vídeos** (1.3c-2, `videos/entrypoints/backoffice.py`, ruta `videos`): listado paginado en la base, detalle con variantes;
-  «Reprocesar» y «Delete» sobre filas marcadas, solo `super_admin`.
+- **Vídeos** (1.3c-2, `videos/entrypoints/backoffice.py`, ruta `videos`): listado paginado en la base, detalle con variantes
+  y, sin botones, las reglas de acceso del clip; «Reprocesar» y «Delete» sobre filas marcadas, solo `super_admin`.
+- **Reglas de acceso** (B-068, `access/entrypoints/backoffice.py`, ruta `access-rules`): admins. Todas las reglas de la
+  ACL, de instancia, categoría, tag y clip, con filtro por alcance y búsqueda por usuario o nombre. Alta con el usuario
+  por su nombre, la categoría o etiqueta por su nombre y el vídeo por su id; borrado de filas marcadas. Se gestionan
+  aquí y no en el detalle de «Vídeos» porque Mateu no ejecuta botones en ese detalle (hallazgo
+  `2026-11-28-mateu-boton-detalle`).
 - **Cola** y **Eventos del worker** (1.3c-3, `media/entrypoints/backoffice.py`, rutas `queue` y `worker-events`).
 - **Auditoría** (1.3c-4, `app/shared/entrypoints/audit_backoffice.py`, ruta `audit`): solo lectura, paginada, búsqueda por
   usuario o id, filtros por acción, tipo y resultado; el detalle muestra los metadatos (antes y después de un cambio).

@@ -13,6 +13,7 @@ from app.modules.videos.domain.ports import (
     VideoRepository,
 )
 from app.modules.videos.domain.video import Video, VideoCreate
+from app.modules.videos.infrastructure.access_filter import access_condition
 from app.modules.videos.infrastructure.mappers import video_create_to_model, video_model_to_domain
 from app.modules.videos.infrastructure.models import (
     VideoCategoryAssignmentModel,
@@ -46,12 +47,11 @@ class SqlAlchemyVideoRepository(VideoRepository):
     def list_visible(
         self,
         *,
-        current_user_id: UUID | None,
         filters: VideoListFilters,
         limit: int,
         offset: int,
     ) -> VideoListResult:
-        conditions = self._list_conditions(current_user_id, filters)
+        conditions = self._list_conditions(filters)
         statement = (
             select(VideoModel)
             .where(*conditions)
@@ -99,7 +99,6 @@ class SqlAlchemyVideoRepository(VideoRepository):
         *,
         title: str | None = None,
         description: str | None = None,
-        is_registered_only: bool | None = None,
         edited: bool | None = None,
         category_ids: list[UUID] | None = None,
         tag_ids: list[UUID] | None = None,
@@ -115,8 +114,6 @@ class SqlAlchemyVideoRepository(VideoRepository):
             model.title = title
         if description is not None:
             model.description = description
-        if is_registered_only is not None:
-            model.is_registered_only = is_registered_only
         if edited is not None:
             model.edited = edited
         if category_ids is not None:
@@ -145,14 +142,10 @@ class SqlAlchemyVideoRepository(VideoRepository):
     def _get_model(self, video_id: UUID) -> VideoModel | None:
         return get_video_model(self.session, video_id)
 
-    def _list_conditions(
-        self,
-        current_user_id: UUID | None,
-        filters: VideoListFilters,
-    ) -> list:
+    def _list_conditions(self, filters: VideoListFilters) -> list:
         conditions = []
-        if current_user_id is None:
-            conditions.append(VideoModel.is_registered_only.is_(False))
+        if filters.access is not None:
+            conditions.append(access_condition(filters.access))
         if filters.title:
             conditions.append(VideoModel.title.ilike(f"%{filters.title}%"))
         if filters.owner_id is not None:
@@ -171,8 +164,6 @@ class SqlAlchemyVideoRepository(VideoRepository):
             conditions.append(VideoModel.edited.is_(filters.edited))
         if filters.processing_status is not None:
             conditions.append(VideoModel.processing_status == filters.processing_status)
-        if filters.registered_only is not None:
-            conditions.append(VideoModel.is_registered_only.is_(filters.registered_only))
         if filters.category_ids:
             conditions.append(
                 VideoModel.category_assignments.any(

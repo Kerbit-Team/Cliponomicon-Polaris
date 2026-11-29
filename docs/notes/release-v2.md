@@ -110,3 +110,30 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
   backoffice tiene «Recuérdame» y ya no caduca a los 15 minutos. Cambiar la contraseña o desactivar una cuenta cierra
   sus sesiones. Una tarea diaria borra las sesiones cerradas hace más de 30 días (1.9c).
 - Se retira la API `/admin/*`, que usaba el backoffice antiguo: sus funciones están en el backoffice nuevo (1.10).
+
+## ACL, fase B (B-068, 2026-11-28)
+
+- **Frontend:** `is_registered_only` desaparece de la subida, de `PATCH /videos/{id}` y de las respuestas.
+  La subida acepta `access_rules`: una lista JSON de `{subject, user_id?, effect, action}`, guardada con el clip.
+  Un clip sin permiso de ver devuelve 403 en el detalle, los ficheros y las reacciones, y no aparece en `/videos`
+  ni en «Mis favoritos».
+- **Evento:** `videos.clip.created` deja de llevar `is_registered_only`.
+- **Devops:** la migración `e8b3d6f2a9c1` convierte cada clip `is_registered_only` en la regla «anónimos, bloquear, ver»
+  y borra la columna; su downgrade lo deshace.
+
+## ACL, fase C (B-068, 2026-11-29)
+
+- **Frontend:** rutas nuevas `GET`, `POST /videos/{id}/access-rules` y `DELETE /videos/{id}/access-rules/{rule_id}`
+  para que el dueño (o un admin) gestione las reglas de su clip ([api.md](api.md) › Vídeos). La subida rechaza con 422
+  una regla que nombra un usuario que no existe.
+- **Backoffice:** pantalla «Reglas de acceso» para las reglas de instancia, categoría, tag y clip; el detalle de
+  «Vídeos» muestra las del clip.
+
+## ACL, fase D (B-068, 2026-11-29)
+
+- **Devops:** la API usa Redis (`REDIS_URL`) para la caché de las decisiones de la ACL: claves
+  `cliponomicon:access:*`, todas con TTL (5 min las respuestas, 1 día la generación). Sin Redis la API sigue
+  funcionando con MySQL: lo anota en el log como `Access decision cache unavailable` y no vuelve a probar en 30 s. La
+  primera petición tras la caída puede tardar lo que tarde en fallar la conexión (en el stack de desarrollo, unos 7 s,
+  porque el nombre `redis` deja de resolverse).
+- **Tests:** test de integración nuevo con `REDIS_INTEGRATION_URL`, opcional como los de MySQL y NATS.
