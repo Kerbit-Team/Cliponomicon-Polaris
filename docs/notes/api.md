@@ -31,6 +31,7 @@ Si la API se sirve con `APP_ROOT_PATH` (p. ej. `/api` detrás de Nginx), todas l
 | `/videos/{id}/views`, `/videos/{id}/seen`, `/videos/seen`, `/videos/{id}/comments` | `interactions` | `interactions/entrypoints/interactions_routes.py` (`unprefixed_router`) |
 | `/clippers/*`, `/me/clipper/*` | `clippers` | `clippers/entrypoints/routes.py` |
 | `/carousel` | `videos` (los clips los elige `discovery`) | `videos/entrypoints/routes.py` |
+| `/share/*` | `notifications` | `notifications/entrypoints/share_routes.py` |
 
 En el OpenAPI, el enum de roles se llama `Role` desde el paso 0.6 (antes `UserRole`); los valores no cambian.
 
@@ -129,7 +130,7 @@ borrado de un clip ajeno por un super admin (`video.delete`). Las respuestas no 
 | DELETE | `/videos/{video_id}/links/{link_id}` | Auth | Revoca el enlace: 204 y sigue en las listas, marcado. Revocarlo otra vez no cambia la fecha. 404 si el enlace no es de ese clip. |
 | GET | `/me/links` | Auth | Enlaces que creó quien llama, el más nuevo primero. Paginado (`limit`, `offset`), con `total`. |
 | GET | `/clip/{video_id}` | Opcional | Mejor variante H.264 disponible (enlace para compartir). |
-| GET | `/clip/{video_id}/h264` | Opcional | Siempre `low_h264` (usado en Discord). |
+| GET | `/clip/{video_id}/h264` | Opcional | Siempre `low_h264`. Discord ya no lo usa: enlaza `/share/{id}` (B-079). |
 
 ## Enlaces temporales (`/links/{code}`)
 
@@ -196,6 +197,25 @@ no da. Así no se sabe si el clip existe.
   hasta el día siguiente.
 - Si se pierde la selección guardada, se elige otra; puede cambiar a mitad del día. Sin Redis, la elección sale de la
   fecha: es la misma todo el día.
+
+## Compartir (`/share`, decisión 43, B-079)
+
+Es lo que Discord y otros sitios despliegan como tarjeta. Las tres rutas van sin sesión y no la leen aunque llegue:
+cuentan solo los permisos de un visitante sin cuenta.
+
+| Método | Ruta | Acceso | Notas |
+| --- | --- | --- | --- |
+| GET | `/share/{video_id}` | Pública | HTML con etiquetas Open Graph. Siempre 200, `Cache-Control: no-store`. |
+| GET | `/share/{video_id}/video.mp4` | Pública | El mp4 H.264 de la tarjeta (`original_h264`, si no `low_h264`), `inline`. 404 si el clip no tiene tarjeta. |
+| GET | `/share/{video_id}/thumbnail.jpg` | Pública | La miniatura de la tarjeta. 404 si el clip no tiene tarjeta o no tiene miniatura. |
+
+- **Tarjeta completa** solo para un clip `ready` que un anónimo puede ver e insertar (`embed`): `og:title`,
+  `og:description` («Clip de <usuario>»), `og:video` con su tipo y tamaño, y `og:image` si hay miniatura.
+- **Si no**, sale una tarjeta genérica, «Clip privado», sin título ni ficheros. Es igual para un clip que no existe,
+  así que la página no dice si existe.
+- **Las URLs** de las etiquetas salen de Configuración › Discord › «URL pública de la API», o de la petición si está vacía.
+- **Redirección:** con «Página de un clip en el frontend» (con `{id}`) puesta, la página manda a las personas allí con
+  un `meta refresh`; los robots se quedan con las etiquetas. Vacía, muestra solo un enlace sin destino.
 
 ## Clipeadores (`/clippers`, B-073)
 

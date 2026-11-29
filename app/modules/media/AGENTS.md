@@ -22,8 +22,8 @@ Lo arranca `videos.clip.created` (subida) o `media.processing.requested` («Repr
      - Permanente (`PermanentProcessingError`: original ausente o que ffprobe no lee) → `failed` y
        `PermanentJobError`: el flujo muere sin reintentos.
      - Temporal → `pending` si quedan reintentos de «Orquestación» (`last_attempt` falso), `failed` en el último.
-2. `jobs.media.discord.notify` → `NotifyClipReadyHandler`: avisa si está activo, el clip está `ready` y la ACL deja a un anónimo incrustarlo (`can(None, embed)`).
-   Un error del webhook es temporal y se reintenta; nunca cambia el estado del clip.
+2. `jobs.notifications.discord.clip_ready`: el aviso a Discord, que vive en `notifications` desde B-102. Un error del
+   webhook se reintenta y nunca cambia el estado del clip.
 
 El procesado ya no escribe en `worker_events` (B-134).
 
@@ -87,7 +87,7 @@ sequenceDiagram
     participant JR as JobRunner (supervisor)
     participant PV as ProcessVideo
     participant TR as FfmpegVideoTranscoder
-    participant DW as Discord
+    participant NT as notifications (Discord)
 
     UP->>OB: videos.clip.created o media.processing.requested (mismo commit)
     OB->>OR: evento
@@ -98,9 +98,9 @@ sequenceDiagram
     alt éxito
         PV->>PV: mark_processed (ready)
         JR->>OB: worker.job.succeeded
-        OR->>OB: jobs.media.discord.notify
+        OR->>OB: jobs.notifications.discord.clip_ready
         OB->>JR: orden
-        JR->>DW: notify_video_ready (si está activo y es público)
+        JR->>NT: clip_ready (una vez, si está activo y es público)
         JR->>OB: worker.job.succeeded → flujo completed
     else original ausente o ilegible
         PV->>PV: mark_failed (failed)

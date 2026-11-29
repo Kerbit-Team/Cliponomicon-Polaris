@@ -1,7 +1,7 @@
 """The clip processing flow end to end, on the fake bus (B-089).
 
 upload → outbox → relay → orchestrator → ``media.clip.process`` → runner → result →
-``media.discord.notify`` → runner → result → ``clippers.profile.refresh`` → runner → result → flow completed.
+``notifications.discord.clip_ready`` → runner → result → ``clippers.profile.refresh`` → runner → result → flow completed.
 """
 
 from contextlib import contextmanager
@@ -14,13 +14,16 @@ from app.modules.clippers.application.profiles import RefreshClippers
 from app.modules.clippers.infrastructure.repository import SqlAlchemyClipperProfileRepository
 from app.modules.clippers.public import RefreshClipperProfile
 from app.modules.clippers.wiring import _AccountsClipperUsers, _VideosPublicClips
-from app.modules.media.application.notify_clip_ready import NotifyClipReadyHandler
 from app.modules.media.application.process_clip import ProcessClipHandler
 from app.modules.media.application.process_video import ProcessVideo
 from app.modules.media.domain.media import OriginalMissingError, VideoProcessingStatus
-from app.modules.media.infrastructure.discord_webhook import DiscordWebhookResult
 from app.modules.media.infrastructure.repository import SqlAlchemyMediaProcessingRepository
-from app.modules.media.public import NotifyClipReady, ProcessClip
+from app.modules.media.public import ProcessClip
+from app.modules.notifications.application.notices import DiscordConfig, Notices
+from app.modules.notifications.infrastructure.repository import SqlAlchemyDeliveryRepository
+from app.modules.notifications.public import NotifyClipReady
+from app.modules.notifications.wiring import _VideosShareableClips
+from app.shared.infrastructure.db.types import utc_now
 from app.modules.orchestration.domain.model import FlowStatus
 from app.modules.orchestration.infrastructure.models import FlowModel, FlowStepModel
 from app.modules.orchestration.infrastructure.service import OrchestratorService
@@ -35,23 +38,27 @@ from app.shared.infrastructure.messaging.relay import OutboxRelay, RelayConfig
 from tests.db.builders import sql_check_access
 from tests.db.test_unit_of_work import _upload
 from app.modules.videos.infrastructure.repository import SqlAlchemyVideoRepository
-from tests.fakes import FakeDistributedLock, FakeEventBus, FakeVideoTranscoder
+from tests.fakes import FakeDistributedLock, FakeEventBus, FakeVideoStorage, FakeVideoTranscoder
 
 
-class RecordingNotifier:
+class RecordingChannel:
+    """A Discord webhook that keeps the clip of each /share link it is sent."""
+
     def __init__(self) -> None:
         self.notified: list[UUID] = []
 
-    def notify_video_ready(self, video) -> DiscordWebhookResult:
-        self.notified.append(video.id)
-        return DiscordWebhookResult(sent=True)
+    def post(self, webhook_url: str, content: str) -> None:
+        self.notified.append(UUID(content.rsplit("/share/", 1)[1]))
+
+
+CONFIG = DiscordConfig(True, "https://discord.example/clips", None, "https://api.example.com")
 
 
 class Stack:
     def __init__(self, session_factory, transcoder) -> None:
         bus = FakeEventBus()
         bus.ensure_streams(StreamLimits())
-        self.notifier = RecordingNotifier()
+        self.notifier = RecordingChannel()
 
         @contextmanager
         def open_process():
@@ -60,9 +67,16 @@ class Stack:
 
         def notify(order: NotifyClipReady) -> None:
             with session_factory() as session:
-                NotifyClipReadyHandler(
-                    SqlAlchemyMediaProcessingRepository(session), self.notifier, sql_check_access(session)
-                ).execute(order.clip_id)
+                Notices(
+                    SqlAlchemyDeliveryRepository(session),
+                    _VideosShareableClips(
+                        SqlAlchemyVideoRepository(session), sql_check_access(session), FakeVideoStorage()
+                    ),
+                    self.notifier,
+                    SqlAlchemyUnitOfWork(session),
+                    lambda: CONFIG,
+                    utc_now,
+                ).clip_ready(order.clip_id, order.last_attempt)
 
         def refresh(order: RefreshClipperProfile) -> None:
             with session_factory() as session:

@@ -1,11 +1,10 @@
-"""ProcessVideo's failure rules, the FFmpeg time limit and the Discord step (B-089)."""
+"""ProcessVideo's failure rules and the FFmpeg time limit (B-089)."""
 
 import subprocess
 from uuid import uuid4
 
 import pytest
 
-from app.modules.media.application.notify_clip_ready import NotifyClipReadyHandler
 from app.modules.media.application.process_clip import ProcessClipHandler
 from app.modules.media.application.process_video import ProcessVideo
 from app.modules.media.domain.media import (
@@ -13,13 +12,11 @@ from app.modules.media.domain.media import (
     OriginalUnreadableError,
     VideoProcessingStatus,
 )
-from app.modules.media.infrastructure.discord_webhook import DiscordWebhookError, DiscordWebhookResult
 from app.modules.media.infrastructure.video_transcoder import FfmpegVideoTranscoder
 from app.modules.media.public import ProcessClip
 from app.shared.domain.jobs import PermanentJobError
 from tests.factories import make_video
-from app.modules.access.public import ANONYMOUS, AccessRule, Action, Effect, Scope
-from tests.fakes import open_access, FakeMediaProcessingRepository, FakeUnitOfWork, FakeVideoRepository, FakeVideoTranscoder
+from tests.fakes import FakeMediaProcessingRepository, FakeUnitOfWork, FakeVideoRepository, FakeVideoTranscoder
 
 
 def _process(status=VideoProcessingStatus.PENDING, error=None):
@@ -108,38 +105,3 @@ def test_each_ffmpeg_run_gets_the_current_time_limit(monkeypatch) -> None:
     transcoder._run_ffmpeg(["ffmpeg"])
 
     assert seen == [120, 300]
-
-
-class Notifier:
-    def __init__(self, result=None, error=None) -> None:
-        self.result, self.error, self.calls = result or DiscordWebhookResult(sent=True), error, []
-
-    def notify_video_ready(self, video):
-        self.calls.append(video.id)
-        if self.error:
-            raise self.error
-        return self.result
-
-
-@pytest.mark.unit
-def test_the_discord_step_skips_a_deleted_clip_and_lets_a_failure_be_retried() -> None:
-    video = make_video(processing_status=VideoProcessingStatus.READY)
-    media = FakeMediaProcessingRepository(FakeVideoRepository([video]))
-
-    assert NotifyClipReadyHandler(media, check_access=open_access(), notifier=Notifier()).execute(uuid4()) is False
-    assert NotifyClipReadyHandler(media, check_access=open_access(), notifier=Notifier(DiscordWebhookResult(sent=False, reason="disabled"))).execute(video.id) is False
-    assert NotifyClipReadyHandler(media, check_access=open_access(), notifier=Notifier()).execute(video.id) is True
-    with pytest.raises(DiscordWebhookError):
-        NotifyClipReadyHandler(media, check_access=open_access(), notifier=Notifier(error=DiscordWebhookError("HTTP 500"))).execute(video.id)
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize("action", [Action.VIEW, Action.EMBED])
-def test_the_discord_step_skips_a_clip_anonymous_visitors_may_not_embed(action) -> None:
-    # The ACL replaces is_registered_only here (decision 43): without «view», no «embed» either.
-    video = make_video(processing_status=VideoProcessingStatus.READY)
-    media, notifier = FakeMediaProcessingRepository(FakeVideoRepository([video])), Notifier()
-    access = open_access(AccessRule(ANONYMOUS, Effect.BLOCK, action, Scope.clip(video.id)))
-
-    assert NotifyClipReadyHandler(media, notifier, access).execute(video.id) is False
-    assert notifier.calls == []

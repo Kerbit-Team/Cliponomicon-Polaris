@@ -29,15 +29,6 @@ class ProcessClip(JobOrder):
     last_attempt: bool = True
 
 
-class NotifyClipReady(JobOrder):
-    """Tell Discord that a public clip is ready, if the notice is on; otherwise nothing happens."""
-
-    job_type = "media.discord.notify"
-    module = "media"
-
-    clip_id: UUID
-
-
 
 class ExtractThumbnail(JobOrder):
     """A frame of the clip at ``at_seconds`` as its new thumbnail, if the request is still the last one (B-074)."""

@@ -1,18 +1,18 @@
 # Clipeadores, carrusel y Discord
 
-**Estado:** Fases A y B HECHAS 2026-11-29
+**Estado:** HECHO 2026-11-29, archivado
 **Backlog:** B-073, B-078, B-079, B-102, B-046 · **Requisitos:** RF-05, RNF-07, RNF-09 · **Conduce:** SrSpooderman
 
 | Fase | Se ocupa de | Necesita | Estado |
 |---|---|---|---|
 | A | Clipeadores: módulo `clippers`, proyección, rutas y reconstrucción al cambiar la ACL | — | `HECHA (2026-11-29)` |
 | B | Carrusel: módulo `discovery`, tarea diaria, caché en Redis y `GET /carousel` | — | `HECHA (2026-11-29)` |
-| C | Discord: módulo `notifications`, `GET /share/{id}`, prueba real y avisos | B (aviso del carrusel) | `PENDIENTE` |
+| C | Discord: módulo `notifications`, `GET /share/{id}`, prueba real y avisos | B (aviso del carrusel) | `HECHA (2026-11-29)` |
 
 ## El encargo
 
 > «mergeada, vamos con clipeadores, carrusel y Discord» (SrSpooderman, 2026-11-29), tras cerrar el plan de vistos,
-> comentarios y miniatura. Es el siguiente paso de la fase 2 de [2026-11-24-fases-v2.md](2026-11-24-fases-v2.md).
+> comentarios y miniatura. Es el siguiente paso de la fase 2 de [2026-11-24-fases-v2.md](../2026-11-24-fases-v2.md).
 
 ### Respondido al escribir el plan (2026-11-29)
 
@@ -95,19 +95,36 @@ Al abrir la fase B (2026-11-29):
 - **Respuesta:** `{date, items}`. `date` es el día local de la selección (`AAAA-MM-DD`) e `items`, hasta 5 clips como
   en `/videos`, en el orden elegido. Sin paginación.
 
+Al abrir la fase C (2026-11-29):
+
+- **Página del clip en el frontend:** un ajuste nuevo en Configuración › Discord, «Página de un clip en el frontend»,
+  con `{id}` (p. ej. `https://front.example/clips/{id}`). Vacío: `/share` enseña la tarjeta y un enlace al clip, sin
+  redirigir. La ruta real hay que confirmarla con el equipo del frontend.
+- **Vídeo de la tarjeta:** una ruta propia, `/share/{id}/video.mp4`, solo para anónimos que pueden ver e insertar el clip
+  (variante H.264, `inline`). `/clip/{id}` no cambia. La imagen sale de `/share/{id}/thumbnail.jpg`, con la misma
+  comprobación.
+- **Un aviso por clip (B-046):** tabla `notification_deliveries` de `notifications` (tipo, clip o día, estado
+  enviado/fallido/omitido y motivo, fecha), con una clave única por tipo y clip. Servirá también para B-048.
+  Reprocesar un clip no lo vuelve a anunciar.
+- **Nombre de la orden:** pasa de `media.discord.notify` a `notifications.discord.clip_ready`. Una orden con el nombre
+  viejo enviada durante el despliegue no tiene manejador y su flujo muere: como mucho se pierde un aviso. Se avisa a
+  devops.
+- **Mensajes:** clip nuevo, «<usuario> ha subido un clip» y su enlace `/share`; carrusel, «Carrusel del <fecha>» y un
+  enlace `/share` por línea. Sin menciones (`allowed_mentions` vacío, como hoy).
+
 ## Contra qué corre
 
 - Decisiones 2 y 4 (propiedad de las tablas; `clippers`, `discovery` y `notifications` son proyecciones de las que nadie
   depende), 21 (tareas programadas), 24 y 26 (Redis es volátil y la aplicación sigue sin él), 27 (ACL), 32 (ajustes),
   35 (clipeadores), 37 (carrusel) y 43 (Discord).
 - `lint-imports`: los módulos nuevos solo usan los `public.py` de los demás. Las excepciones de B-086 no crecen.
-- El contrato que consume el frontend se diseña aquí y se avisa en [release-v2.md](../notes/release-v2.md).
+- El contrato que consume el frontend se diseña aquí y se avisa en [release-v2.md](../../notes/release-v2.md).
 - La API no habla con NATS: solo escribe en el outbox (decisión 5).
 
 ## Lo que se encontró
 
 - **Eventos:** `videos.clip.created` y `videos.clip.deleted` ya se emiten; `videos.clip.updated` está en el catálogo
-  pero «por definir» y no se emite. [events.md](../notes/events.md) ya prevé `clippers` como consumidor de los tres.
+  pero «por definir» y no se emite. [events.md](../../notes/events.md) ya prevé `clippers` como consumidor de los tres.
 - **Discord hoy:** `NotifyClipReadyHandler` (`media/application/notify_clip_ready.py`) es el segundo paso del flujo
   `media.clip.processing` y ya exige `can(None, embed)`. El notificador vive en
   `media/infrastructure/discord_webhook.py` (B-102) y manda un enlace al frontend, sin tarjeta propia.
@@ -147,19 +164,21 @@ Al abrir la fase B (2026-11-29):
 
 ## Fase C: Discord
 
-- [ ] Módulo `app/modules/notifications`; el notificador y `DiscordSettings` salen de `media` (misma `section_key`).
+- [x] Módulo `app/modules/notifications`; el notificador y `DiscordSettings` salen de `media` (misma `section_key`).
   Cierra B-102.
-- [ ] `GET /share/{id}`: HTML mínimo con `og:title`, `og:image` y `og:video` (mp4 directo) que redirige a la página del
+- [x] `GET /share/{id}`: HTML mínimo con `og:title`, `og:image` y `og:video` (mp4 directo) que redirige a la página del
   clip en el frontend. Un clip que un anónimo no puede ver e insertar da una tarjeta genérica, «Clip privado», sin
   título.
-- [ ] La ruta pública del mp4 para `og:video`, con la misma comprobación.
-- [ ] Comando de prueba (`app discord-probe <clip>`), que publica un `/share` en el webhook configurado.
-- [ ] **Prueba real** por el usuario; sus resultados se anotan aquí antes de seguir.
-- [ ] Aviso de clip nuevo con el enlace `/share`, una sola vez por clip (B-046): se guarda qué clip se anunció.
-- [ ] Webhook del carrusel y su aviso con `discovery.carousel.selected`.
-- [ ] Tests: el HTML y sus etiquetas sin filtrar el título de un clip privado, la ruta del mp4, el aviso una sola vez,
+- [x] La ruta pública del mp4 para `og:video`, con la misma comprobación.
+- [x] Comando de prueba (`app discord-probe <clip>`), que publica un `/share` en el webhook configurado.
+- [x] **Prueba real** por el usuario (2026-11-29), con webhooks reales y sin dominio público: Discord recibe el
+  mensaje, pero solo muestra el enlace, porque sus servidores no pueden abrir una URL `localhost`. Webhook comprobado;
+  la tarjeta con vídeo en Discord queda para cuando haya entorno de desarrollo con dominio (B-137).
+- [x] Aviso de clip nuevo con el enlace `/share`, una sola vez por clip (B-046): se guarda qué clip se anunció.
+- [x] Webhook del carrusel y su aviso con `discovery.carousel.selected`.
+- [x] Tests: el HTML y sus etiquetas sin filtrar el título de un clip privado, la ruta del mp4, el aviso una sola vez,
   el aviso del carrusel, un fallo de Discord que no cambia nada.
-- [ ] Notas: `api.md`, `events.md`, `release-v2.md`, `AGENTS.md` de `notifications` y `media`.
+- [x] Notas: `api.md`, `events.md`, `release-v2.md`, `AGENTS.md` de `notifications` y `media`.
 
 ## Cómo se verá
 
@@ -200,6 +219,14 @@ Al abrir la fase B (2026-11-29):
   - La primera selección guardada del día gana (`SET NX`): la tarea de medianoche anuncia la que ya eligiera una
     petición, en vez de elegir otra.
   - Sin migración: la zona por defecto es un ajuste y la selección vive en Redis.
+- **Fase C, Discord (B-079, B-102, B-046):**
+  - `notifications` lee los clips con el puerto `ShareableClips`: `ready` y `can(None, embed)`. La tarjeta y sus dos
+    ficheros usan la misma comprobación.
+  - Una fila por aviso en `notification_deliveries`, también los omitidos con su motivo, así que activar los avisos más
+    tarde no anuncia clips anteriores.
+  - `discord-probe` no escribe ninguna fila y no necesita «Activado».
+  - Comprobado en el stack: etiquetas, mp4 por rangos (206), tarjeta genérica, un solo aviso, la cadena del carrusel por
+    el worker real y la migración de ida y vuelta.
 
 ## Al terminar
 

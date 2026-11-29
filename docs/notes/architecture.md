@@ -206,7 +206,7 @@ flowchart LR
 
     FE -->|HTTPS + Bearer| NGX
     BO -->|HTTPS + cookie de sesión| NGX
-    DC -->|GET /clip/id/h264| NGX
+    DC -->|GET /share/id y su mp4| NGX
     NGX -->|/ y /backoffice| API
 
     API -->|SQLAlchemy / PyMySQL| DB

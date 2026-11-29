@@ -196,11 +196,20 @@ def test_the_instance_routes_each_order_to_its_module():
         "discovery.carousel.select",
         "media.files.delete",
         "media.clip.process",
-        "media.discord.notify",
         "media.thumbnail.extract",
         "media.thumbnail.normalize",
+        "notifications.discord.clip_ready",
+        "notifications.discord.carousel",
         "orchestration.flows.purge",
     ]
+
+
+@pytest.mark.unit
+def test_the_discord_probe_command_is_registered() -> None:
+    from app.bootstrap.cli import build_parser
+
+    args = build_parser().parse_args(["discord-probe", "00000000-0000-0000-0000-000000000001", "--dry-run"])
+    assert (args.handler.__name__, args.dry_run, args.carousel) == ("_discord_probe_command", True, False)
 
 
 @pytest.mark.unit

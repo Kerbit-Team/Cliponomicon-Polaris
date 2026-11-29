@@ -2,7 +2,8 @@ import pytest
 from pydantic import ValidationError
 
 from app.modules.accounts.public import CorsSettings, OidcSettings
-from app.modules.media.public import DiscordSettings, UploadSettings
+from app.modules.media.public import UploadSettings
+from app.modules.notifications.public import DiscordSettings
 from app.modules.steam.public import SteamSettings
 
 
@@ -49,3 +50,10 @@ def test_urls_must_be_http() -> None:
         SteamSettings(steam_web_api_base_url="ftp://steam.example.com")
     with pytest.raises(ValidationError):
         DiscordSettings(public_clip_base_url="clips.example.com")
+
+
+@pytest.mark.unit
+def test_the_frontend_clip_page_needs_the_clip_id() -> None:
+    with pytest.raises(ValidationError):
+        DiscordSettings(frontend_clip_url="https://front.example.com/clips")
+    assert DiscordSettings(frontend_clip_url="https://front.example.com/clips/{id}").frontend_clip_url
