@@ -14,7 +14,7 @@ from app.modules.access.infrastructure.decision_cache import RedisAccessDecision
 from app.modules.access.domain.rules import ScopeType
 from app.modules.access.infrastructure.repository import SqlAlchemyAccessRuleRepository
 from app.modules.access.infrastructure.link_repository import SqlAlchemyTemporaryLinkRepository
-from app.modules.access.application.links import LinkLimits, ManageLinks
+from app.modules.access.application.links import LinkGrant, LinkLimits, ManageLinks, OpenLinks
 from app.modules.access.domain.ports import TemporaryLinkRepository
 from app.shared.domain.audit import AuditLog
 from app.shared.domain.jobs import JobRoute
@@ -168,6 +168,18 @@ def get_manage_links(
     audit: AuditLog = Depends(get_audit_log),
 ) -> ManageLinks:
     return ManageLinks(links, unit_of_work, audit, utc_now, _link_limits)
+
+
+def get_open_links(
+    links: TemporaryLinkRepository = Depends(get_link_repository),
+    unit_of_work: UnitOfWork = Depends(get_unit_of_work),
+) -> OpenLinks:
+    return OpenLinks(links, unit_of_work, utc_now)
+
+
+def get_link_grant(code: str, open_links: OpenLinks = Depends(get_open_links)) -> LinkGrant:
+    """The grant of the ``{code}`` in the path of a ``/links/{code}`` route."""
+    return open_links.grant(code)
 
 
 def open_check_access(session: Session) -> CheckAccess:

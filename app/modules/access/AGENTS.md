@@ -42,6 +42,11 @@ desde la fase B; la gestión por API y backoffice es de la fase C.
   `entrypoints/link_routes.py`), que carga el clip, como con las reglas. Las duraciones salen de `AccessSettings`, que
   está en `wiring.py` y no en `public.py`: el `domain` de otros módulos importa `public.py` y no debe arrastrar el
   módulo de ajustes.
+- **Abrir un enlace:** `OpenLinks.grant(code)` da un `LinkGrant`, que responde a `can(actor, acción, clip)` como
+  `CheckAccess`, pero desde el enlace: solo su clip y solo sus acciones. Los casos de uso de `videos`, `media` e
+  `interactions` lo reciben en lugar de `CheckAccess` (dependencias `*_by_link` de sus `wiring.py`) y no saben de
+  enlaces. Sin enlace válido, el grant no deja nada, así que todo fallo acaba en el mismo 404. `record_use` suma un uso
+  con un solo `UPDATE`, solo en `GET /links/{code}`.
 
 ## Invariantes
 

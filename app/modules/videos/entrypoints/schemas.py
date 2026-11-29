@@ -416,3 +416,10 @@ class TemporaryLinkListResponse(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class LinkedVideoResponse(VideoDetailResponse):
+    """A clip opened through a temporary link (B-069): the detail and what the link allows."""
+
+    link_actions: list[Action]
+    link_expires_at: datetime

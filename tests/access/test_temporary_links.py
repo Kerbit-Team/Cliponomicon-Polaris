@@ -185,3 +185,36 @@ def test_deleting_a_clip_deletes_its_links_too(world) -> None:
     DeleteClipRules(FakeAccessRuleRepository(), FakeUnitOfWork(), None, links).execute(clip.id)
 
     assert list(links.links) == [kept.id]
+
+
+@pytest.mark.unit
+def test_a_grant_answers_only_for_its_clip_and_its_actions() -> None:
+    from app.modules.access.application.links import LinkGrant
+
+    grant = LinkGrant(link(actions=frozenset({Action.VIEW, Action.DOWNLOAD})), NOW)
+    another = ClipFacts(id=uuid4(), owner_id=owner.id)
+
+    assert grant.clip_id == clip.id
+    assert grant.can(None, Action.VIEW, clip) and grant.can(None, Action.DOWNLOAD, clip)
+    assert not grant.can(None, Action.EMBED, clip) and not grant.can(None, Action.VIEW, another)
+    nothing = LinkGrant(None, NOW)
+    assert nothing.clip_id is None and not nothing.can(admin, Action.VIEW, clip)
+
+
+@pytest.mark.unit
+def test_opening_finds_only_active_links_and_counts_uses() -> None:
+    from app.modules.access.application.links import OpenLinks
+
+    links, uow, clock = FakeTemporaryLinkRepository(), FakeUnitOfWork(), FakeClock(NOW)
+    active = links.add(link(code_hash=hash_code("good")))
+    links.add(link(code_hash=hash_code("gone"), revoked_at=NOW))
+    links.add(link(code_hash=hash_code("old"), expires_at=NOW))
+    opener = OpenLinks(links, uow, clock)
+
+    assert opener.grant("good").link.id == active.id
+    for code in ("gone", "old", "unknown", "x" * 65):
+        assert opener.grant(code).link is None, code
+
+    opener.record_use(opener.grant("good"))
+    opener.record_use(opener.grant("unknown"))  # nothing to count
+    assert (links.get(active.id).uses, links.get(active.id).last_used_at, uow.commits) == (1, NOW, 1)

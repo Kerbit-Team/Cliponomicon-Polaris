@@ -12,7 +12,15 @@ from app.modules.access.application.rules import (
     RuleNotFoundError,
     UnknownUserError,
 )
-from app.modules.access.application.links import LinkDurationError, LinkNotFoundError, ManageLinks, NewLink
+from app.modules.access.application.links import (
+    LinkDurationError,
+    LinkGrant,
+    LinkNotFoundError,
+    LinkUnavailableError,
+    ManageLinks,
+    NewLink,
+    OpenLinks,
+)
 from app.modules.access.domain.jobs import DeleteClipRules
 from app.modules.access.domain.links import InvalidLinkError, LinkAudience, LinkStatus, TemporaryLink
 from app.modules.access.domain.rules import (
@@ -36,6 +44,9 @@ __all__ = [
     "InvalidLinkError",
     "LinkAudience",
     "LinkDurationError",
+    "LinkGrant",
+    "LinkUnavailableError",
+    "OpenLinks",
     "LinkNotFoundError",
     "LinkStatus",
     "ManageLinks",

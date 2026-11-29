@@ -15,14 +15,20 @@ from app.modules.interactions.entrypoints.schemas import (
     VideoReactionRequest,
     VideoReactionResponse,
 )
+from app.modules.access.public import LinkGrant
 from app.modules.interactions.wiring import (
     get_favorite_video,
+    get_favorite_video_by_link,
+    get_grant_of_link,
+    get_react_to_video_by_link,
     get_interaction_repository,
     get_react_to_video,
 )
 
 
 router = APIRouter(prefix="/interactions", tags=["interactions"])
+# Reactions and favorite through a temporary link (B-069): outside the /interactions prefix, under /links/{code}.
+links_router = APIRouter(tags=["temporary links"])
 
 
 def _map_video_error(error: Exception) -> HTTPException:
@@ -108,4 +114,65 @@ def delete_video_reaction(video_id: UUID, current_user: Actor = Depends(get_curr
         react_to_video.remove(video_id, current_user)
     except (VideoNotFoundError, VideoPermissionError) as error:
         raise _map_video_error(error)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def _linked_clip(grant: LinkGrant):
+    if grant.clip_id is None:
+        raise _link_unavailable()
+    return grant.clip_id
+
+
+def _link_unavailable() -> HTTPException:
+    # One answer for every failure of the link (decision 28b), also «interact» not given.
+    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Link not found")
+
+
+def _link_errors(call):
+    try:
+        return call()
+    except (VideoNotFoundError, VideoPermissionError):
+        raise _link_unavailable() from None
+    except VideoReactionLimitError as error:
+        raise _map_video_error(error)
+
+
+@links_router.post("/links/{code}/favorite", status_code=status.HTTP_204_NO_CONTENT)
+def favorite_linked_video(
+    current_user: Actor = Depends(get_current_actor),
+    grant: LinkGrant = Depends(get_grant_of_link),
+    favorite_video_use_case: FavoriteVideo = Depends(get_favorite_video_by_link),
+) -> Response:
+    _link_errors(lambda: favorite_video_use_case.add(_linked_clip(grant), current_user))
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@links_router.delete("/links/{code}/favorite", status_code=status.HTTP_204_NO_CONTENT)
+def unfavorite_linked_video(
+    current_user: Actor = Depends(get_current_actor),
+    grant: LinkGrant = Depends(get_grant_of_link),
+    favorite_video_use_case: FavoriteVideo = Depends(get_favorite_video_by_link),
+) -> Response:
+    _link_errors(lambda: favorite_video_use_case.remove(_linked_clip(grant), current_user))
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@links_router.post("/links/{code}/reactions", response_model=VideoReactionResponse)
+def react_to_linked_video(
+    request: VideoReactionRequest,
+    current_user: Actor = Depends(get_current_actor),
+    grant: LinkGrant = Depends(get_grant_of_link),
+    react_to_video: ReactToVideo = Depends(get_react_to_video_by_link),
+) -> VideoReactionResponse:
+    reaction = _link_errors(lambda: react_to_video.set(_linked_clip(grant), request.reaction_type, current_user))
+    return VideoReactionResponse.from_domain(reaction)
+
+
+@links_router.delete("/links/{code}/reactions", status_code=status.HTTP_204_NO_CONTENT)
+def delete_linked_video_reaction(
+    current_user: Actor = Depends(get_current_actor),
+    grant: LinkGrant = Depends(get_grant_of_link),
+    react_to_video: ReactToVideo = Depends(get_react_to_video_by_link),
+) -> Response:
+    _link_errors(lambda: react_to_video.remove(_linked_clip(grant), current_user))
     return Response(status_code=status.HTTP_204_NO_CONTENT)

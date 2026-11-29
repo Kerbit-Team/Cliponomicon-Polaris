@@ -99,6 +99,7 @@ V2, bases técnicas (las necesitan muchos otros requisitos):
   - Depende de B-068.
   - Plan [2026-11-29-enlaces-temporales.md](../plans/2026-11-29-enlaces-temporales.md) (2026-11-29).
   - Hecha la fase A (2026-11-29): tabla y gestión de los enlaces por la API.
+  - Hecha la fase B (2026-11-29): rutas `/links/{code}` para abrir el clip, sus ficheros, reacciones y favorito.
 
 Arquitectura (acordado el 2026-11-16: monolito modular orientado a eventos, con la opción de desacoplar módulos en el futuro;
 el proyecto también sirve para aprender y enseñar arquitectura):

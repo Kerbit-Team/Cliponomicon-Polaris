@@ -5,15 +5,18 @@ from dataclasses import dataclass
 from fastapi import Depends
 from sqlalchemy.orm import Session
 
-from app.modules.access.public import CheckAccess, ManageLinks, ManageRules, RulesConsole
+from app.modules.access.public import CheckAccess, LinkGrant, ManageLinks, ManageRules, RulesConsole
 from app.modules.access.wiring import (
     build_rules_console,
     get_check_access,
+    get_link_grant,
     get_manage_links,
+    get_open_links,
     get_manage_rules,
     open_check_access,
 )
 from app.modules.videos.application.clip_links import ClipLinks
+from app.modules.videos.application.linked_video import GetLinkedVideo
 from app.modules.videos.application.clip_access_rules import ClipAccessRules
 from app.modules.videos.application.delete_video import DeleteVideo
 from app.modules.videos.application.get_video import GetVideo
@@ -78,6 +81,23 @@ def get_clip_access_rules(
 
 # The routes of videos reach access's dependencies through this wiring.
 get_my_links = get_manage_links
+get_link_opener = get_open_links
+get_grant_of_link = get_link_grant
+
+
+def get_get_video_by_link(
+    video_repository: VideoRepository = Depends(get_video_repository),
+    grant: LinkGrant = Depends(get_link_grant),
+) -> GetVideo:
+    """``GetVideo`` that asks a temporary link instead of the ACL (B-069); for the file routes of ``media``."""
+    return GetVideo(video_repository, grant)
+
+
+def get_linked_video(
+    video_repository: VideoRepository = Depends(get_video_repository),
+    grant: LinkGrant = Depends(get_link_grant),
+) -> GetLinkedVideo:
+    return GetLinkedVideo(video_repository, grant)
 
 
 def get_clip_links(

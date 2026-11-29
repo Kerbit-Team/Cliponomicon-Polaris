@@ -21,11 +21,16 @@ from pydantic import TypeAdapter, ValidationError
 
 from app.modules.access.public import (
     AccessPermissionError,
+    Action,
+    LinkGrant,
+    LinkUnavailableError,
+    OpenLinks,
     DuplicateRuleError,
     RuleNotFoundError,
     UnknownUserError,
 )
 from app.modules.videos.application.clip_access_rules import ClipAccessRules
+from app.modules.videos.application.linked_video import GetLinkedVideo
 
 from app.shared.wiring import (
     get_current_actor,
@@ -60,6 +65,7 @@ from app.modules.videos.domain.ports import (
 from app.modules.videos.entrypoints.schemas import (
     AccessRuleRequest,
     AccessRuleResponse,
+    LinkedVideoResponse,
     VideoDetailResponse,
     VideoListResponse,
     VideoUpdateRequest,
@@ -67,12 +73,15 @@ from app.modules.videos.entrypoints.schemas import (
 from app.modules.videos.wiring import (
     get_clip_access_rules,
     get_delete_video,
+    get_grant_of_link,
+    get_link_opener,
+    get_linked_video,
     get_get_video,
     get_list_videos,
     get_upload_video,
     get_update_video,
 )
-from app.modules.interactions.wiring import get_interaction_repository, get_react_to_video
+from app.modules.interactions.wiring import get_interaction_repository, get_react_to_video, get_react_to_video_by_link
 from app.shared.infrastructure.idempotency import IdempotencyRepository
 from app.shared.infrastructure.logging import get_logger
 from app.modules.settings.public import read_settings
@@ -725,3 +734,39 @@ def remove_video_access_rule(
     except tuple(_RULE_ERRORS) as error:
         raise _rule_error(error) from None
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+LINK_UNAVAILABLE = "Link not found"  # one answer for every failure (decision 28b)
+
+
+def link_unavailable() -> HTTPException:
+    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=LINK_UNAVAILABLE)
+
+
+@router.get("/links/{code}", response_model=LinkedVideoResponse)
+def open_link(
+    current_user: Actor | None = Depends(get_optional_current_actor),
+    linked_video: GetLinkedVideo = Depends(get_linked_video),
+    grant: LinkGrant = Depends(get_grant_of_link),
+    open_links: OpenLinks = Depends(get_link_opener),
+    react_to_video: ReactToVideo = Depends(get_react_to_video_by_link),
+    interaction_repository: InteractionRepository = Depends(get_interaction_repository),
+) -> LinkedVideoResponse:
+    """The clip of a link. Each successful opening counts as one use."""
+    try:
+        video = linked_video.execute(current_user, Action.VIEW)
+    except LinkUnavailableError:
+        raise link_unavailable() from None
+    reaction_counts = react_to_video.get_counts(video.id, current_user)
+    open_links.record_use(grant)
+    detail = VideoDetailResponse.from_domain(
+        video,
+        current_user=current_user,
+        is_favorite=current_user is not None and interaction_repository.is_favorite(video.id, current_user.id),
+        reaction_counts=reaction_counts,
+    )
+    return LinkedVideoResponse(
+        **detail.model_dump(),
+        link_actions=sorted(grant.link.actions, key=list(Action).index),
+        link_expires_at=grant.link.expires_at,
+    )

@@ -68,3 +68,21 @@ def test_links_of_a_clip_and_of_a_creator_newest_first_and_the_clip_cleanup(sess
         db.commit()
         assert repository.remove_of_clip(clip) == 0
         assert [item.id for item in repository.of_creator(bea, 10, 0)[0]] == [elsewhere.id]
+
+
+@pytest.mark.db
+def test_a_link_is_found_by_its_code_hash_and_uses_add_up(session_factory) -> None:
+    with session_factory() as db:
+        stored = SqlAlchemyTemporaryLinkRepository(db).add(link(uuid4(), uuid4(), code_hash="the-hash"))
+        db.commit()
+
+    for minute in (1, 2):  # two sessions, as two requests
+        with session_factory() as db:
+            SqlAlchemyTemporaryLinkRepository(db).record_use(stored.id, NOW + timedelta(minutes=minute))
+            db.commit()
+
+    with session_factory() as db:
+        repository = SqlAlchemyTemporaryLinkRepository(db)
+        found = repository.by_code_hash("the-hash")
+        assert (found.id, found.uses, found.last_used_at) == (stored.id, 2, NOW + timedelta(minutes=2))
+        assert repository.by_code_hash("another") is None

@@ -8,7 +8,7 @@ from app.shared.wiring import (
     get_optional_current_actor,
     require_super_admin_actor,
 )
-from app.modules.access.public import Action
+from app.modules.access.public import Action, LinkGrant
 from app.modules.media.domain.media import VideoProcessingStatus, VideoVariantType
 from app.modules.media.domain.ports import (
     VideoStorage,
@@ -27,7 +27,7 @@ from app.modules.media.wiring import (
 from app.modules.videos.application.errors import VideoNotFoundError, VideoPermissionError
 from app.modules.videos.application.get_video import GetVideo
 from app.modules.videos.entrypoints.schemas import VideoDetailResponse
-from app.modules.videos.wiring import get_get_video
+from app.modules.videos.wiring import get_get_video, get_get_video_by_link, get_grant_of_link
 from app.shared.infrastructure.logging import get_logger
 
 
@@ -71,7 +71,11 @@ def download_video(
     video_storage: VideoStorage = Depends(get_video_storage),
 ) -> FileResponse:
     video = _get_accessible_video(video_id, current_user, get_video_use_case, Action.DOWNLOAD)
-    original_path = video_storage.get_original_path(video_id)
+    return _download_response(video, video_storage)
+
+
+def _download_response(video, video_storage: VideoStorage) -> FileResponse:
+    original_path = video_storage.get_original_path(video.id)
     _ensure_file_exists(original_path)
 
     return FileResponse(
@@ -90,6 +94,11 @@ def stream_video(
     video_storage: VideoStorage = Depends(get_video_storage),
 ) -> FileResponse:
     video = _get_accessible_video(video_id, current_user, get_video_use_case)
+    return _stream_response(video, variant_type, video_storage)
+
+
+def _stream_response(video, variant_type: VideoVariantType, video_storage: VideoStorage) -> FileResponse:
+    video_id = video.id
     if variant_type == VideoVariantType.ORIGINAL:
         original_path = video_storage.get_original_path(video_id)
         _ensure_file_exists(original_path)
@@ -132,6 +141,11 @@ def _clip_video_response(
     prefer_original_h264: bool = True,
 ) -> FileResponse:
     video = _get_accessible_video(video_id, current_user, get_video_use_case)
+    return _clip_response(video, video_storage, prefer_original_h264=prefer_original_h264)
+
+
+def _clip_response(video, video_storage: VideoStorage, *, prefer_original_h264: bool = True) -> FileResponse:
+    video_id = video.id
     if video.processing_status != VideoProcessingStatus.READY:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -188,7 +202,12 @@ def get_video_thumbnail(
     get_video_use_case: GetVideo = Depends(get_get_video),
     video_storage: VideoStorage = Depends(get_video_storage),
 ) -> FileResponse:
-    _get_accessible_video(video_id, current_user, get_video_use_case)
+    video = _get_accessible_video(video_id, current_user, get_video_use_case)
+    return _thumbnail_response(video, video_storage)
+
+
+def _thumbnail_response(video, video_storage: VideoStorage) -> FileResponse:
+    video_id = video.id
     thumbnail_path = video_storage.get_thumbnail_path(video_id)
     _ensure_file_exists(thumbnail_path)
 
@@ -217,3 +236,62 @@ def retry_video_processing(
         is_favorite=False,
         reaction_counts={},
     )
+
+
+# The files of a temporary link (B-069, decision 28b): the same answers, with the link instead of the ACL.
+# Every failure of the link is one 404, which does not say whether the clip exists.
+
+
+def _linked_video(grant: LinkGrant, current_user: Actor | None, get_video_use_case: GetVideo, action: Action):
+    if grant.clip_id is not None:
+        try:
+            return get_video_use_case.execute(grant.clip_id, current_user, action)
+        except (VideoNotFoundError, VideoPermissionError):
+            pass
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Link not found")
+
+
+@router.get("/links/{code}/stream")
+def stream_linked_video(
+    variant_type: VideoVariantType = Query(default=VideoVariantType.LOW_H264),
+    current_user: Actor | None = Depends(get_optional_current_actor),
+    grant: LinkGrant = Depends(get_grant_of_link),
+    get_video_use_case: GetVideo = Depends(get_get_video_by_link),
+    video_storage: VideoStorage = Depends(get_video_storage),
+) -> FileResponse:
+    video = _linked_video(grant, current_user, get_video_use_case, Action.VIEW)
+    return _stream_response(video, variant_type, video_storage)
+
+
+@router.get("/links/{code}/thumbnail")
+def linked_video_thumbnail(
+    current_user: Actor | None = Depends(get_optional_current_actor),
+    grant: LinkGrant = Depends(get_grant_of_link),
+    get_video_use_case: GetVideo = Depends(get_get_video_by_link),
+    video_storage: VideoStorage = Depends(get_video_storage),
+) -> FileResponse:
+    video = _linked_video(grant, current_user, get_video_use_case, Action.VIEW)
+    return _thumbnail_response(video, video_storage)
+
+
+@router.get("/links/{code}/download")
+def download_linked_video(
+    current_user: Actor | None = Depends(get_optional_current_actor),
+    grant: LinkGrant = Depends(get_grant_of_link),
+    get_video_use_case: GetVideo = Depends(get_get_video_by_link),
+    video_storage: VideoStorage = Depends(get_video_storage),
+) -> FileResponse:
+    video = _linked_video(grant, current_user, get_video_use_case, Action.DOWNLOAD)
+    return _download_response(video, video_storage)
+
+
+@router.get("/links/{code}/clip")
+def linked_clip_video(
+    current_user: Actor | None = Depends(get_optional_current_actor),
+    grant: LinkGrant = Depends(get_grant_of_link),
+    get_video_use_case: GetVideo = Depends(get_get_video_by_link),
+    video_storage: VideoStorage = Depends(get_video_storage),
+) -> FileResponse:
+    """The MP4 alone, to paste in Discord or a player: needs «embed» (phase A answer)."""
+    video = _linked_video(grant, current_user, get_video_use_case, Action.EMBED)
+    return _clip_response(video, video_storage)

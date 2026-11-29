@@ -1742,6 +1742,15 @@ class FakeTemporaryLinkRepository:
         mine = self._newest_first(link for link in self.links.values() if link.created_by == user_id)
         return mine[offset : offset + limit], len(mine)
 
+    def by_code_hash(self, code_hash):
+        return next((link for link in self.links.values() if link.code_hash == code_hash), None)
+
+    def record_use(self, link_id, at) -> None:
+        from dataclasses import replace
+
+        link = self.links[link_id]
+        self.links[link_id] = replace(link, uses=link.uses + 1, last_used_at=at)
+
     def remove_of_clip(self, clip_id) -> int:
         gone = [link_id for link_id, link in self.links.items() if link.clip_id == clip_id]
         for link_id in gone:

@@ -1,6 +1,8 @@
 """Routes to manage the temporary links of a clip (B-069, decision 28).
 
-The routes that open a link (``/links/{code}``) are a separate piece of work.
+Opening one (``GET /links/{code}``) is in ``routes.py``, which may use ``interactions``
+for the reactions of the detail; its files are in ``media`` and its reactions and
+favorite in ``interactions``.
 """
 
 from uuid import UUID
@@ -100,3 +102,4 @@ def list_my_links(
     return TemporaryLinkListResponse(
         items=[TemporaryLinkResponse.from_domain(link, now) for link in links], total=total, limit=limit, offset=offset
     )
+
