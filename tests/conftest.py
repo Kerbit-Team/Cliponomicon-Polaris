@@ -4,7 +4,12 @@ from fastapi.testclient import TestClient
 
 from app.modules.access.wiring import get_decision_cache as _real_get_decision_cache
 from app.bootstrap.app_factory import create_app
-from app.modules.interactions.wiring import get_interaction_repository, get_view_repository
+from app.modules.interactions.wiring import (
+    get_author_names,
+    get_comment_repository,
+    get_interaction_repository,
+    get_view_repository,
+)
 from app.modules.media.wiring import get_media_processing_repository
 from app.bootstrap.cli import generate_key
 from app.modules.settings.domain.model import StoredValue
@@ -22,6 +27,8 @@ from tests.fakes import (
     FakeIdempotencyRepository,
     FakeInteractionRepository,
     FakeViewRepository,
+    FakeAuthorNames,
+    FakeCommentRepository,
     FakeMediaProcessingRepository,
     FakePasswordHasher,
     FakeSteamClient,
@@ -205,8 +212,15 @@ def temporary_links():
 
 
 @pytest.fixture
+def comment_authors():
+    """Usernames of comment authors (B-071); a test adds ``comment_authors.names[user.id] = ...``."""
+    return FakeAuthorNames()
+
+
+@pytest.fixture
 def app(
-    outbox, idempotency_repository, unit_of_work, audit_log, session_repository, access_rules, known_users, temporary_links
+    outbox, idempotency_repository, unit_of_work, audit_log, session_repository, access_rules, known_users, temporary_links,
+    comment_authors,
 ):
     from app.modules.access.wiring import get_access_rule_repository, get_link_repository, get_user_directory
 
@@ -232,6 +246,8 @@ def app(
         current_video_fake()
     )
     app.dependency_overrides[get_view_repository] = lambda: FakeViewRepository(current_video_fake())
+    app.dependency_overrides[get_comment_repository] = lambda: FakeCommentRepository(current_video_fake())
+    app.dependency_overrides[get_author_names] = lambda: comment_authors
     app.dependency_overrides[get_media_processing_repository] = lambda: FakeMediaProcessingRepository(
         current_video_fake()
     )

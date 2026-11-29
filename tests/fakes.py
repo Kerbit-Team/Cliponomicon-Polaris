@@ -24,6 +24,7 @@ from app.modules.catalog.domain.catalog import (
     VideoTagCreate,
 )
 from app.modules.interactions.domain.interaction import VideoReaction
+from app.modules.interactions.domain.comments import CommentPage, VideoComment
 from app.modules.interactions.domain.views import VideoView
 from app.shared.infrastructure.providers.steam.steam_client import SteamApiError
 from tests.factories import (
@@ -207,6 +208,7 @@ class FakeVideoRepository:
         self.favorites: set[tuple[UUID, UUID]] = set()
         self.reactions: dict[tuple[UUID, UUID, str], VideoReaction] = {}
         self.views: dict[tuple[UUID, UUID], VideoView] = {}  # (video_id, user_id), B-070
+        self.comments: dict[UUID, VideoComment] = {}  # B-071
         self.tags: dict[UUID, VideoTag] = {}
         # Owners the real repository would load from the users table.
         self.owners: dict[UUID, VideoOwner] = {}
@@ -225,7 +227,13 @@ class FakeVideoRepository:
         return tag
 
     def get_by_id(self, video_id: UUID) -> Video | None:
-        return self.videos.get(video_id)
+        video = self.videos.get(video_id)
+        return self._counted(video) if video is not None else None
+
+    def _counted(self, video: Video) -> Video:
+        """The video with its comments counted, as the real query does (B-071)."""
+        count = sum(1 for c in self.comments.values() if c.video_id == video.id and not c.deleted)
+        return replace(video, comment_count=count)
 
     def list_visible(
         self,
@@ -282,7 +290,7 @@ class FakeVideoRepository:
 
         videos = self._sort_videos(videos, filters)
 
-        return VideoListResult(items=videos[offset : offset + limit], total=len(videos))
+        return VideoListResult(items=[self._counted(video) for video in videos[offset : offset + limit]], total=len(videos))
 
     def create(self, video: VideoCreate) -> Video:
         self.created.append(video)
@@ -599,7 +607,9 @@ class FakeInteractionRepository:
         )
         videos = sorted(videos, key=lambda video: video.created_at, reverse=True)
 
-        return VideoListResult(items=videos[offset : offset + limit], total=len(videos))
+        return VideoListResult(
+            items=[self.video_repository._counted(video) for video in videos[offset : offset + limit]], total=len(videos)
+        )
 
     def is_favorite(self, video_id: UUID, user_id: UUID) -> bool:
         return (video_id, user_id) in self.favorites
@@ -1834,3 +1844,51 @@ class FakeViewRepository:
             wanted = set(video_ids)
             videos = [video for video in videos if video.id in wanted]
         return [video.id for video in _admitted(videos, access)]
+
+
+class FakeCommentRepository:
+    """In-memory comments (B-071), on the video fake so ``comment_count`` counts the same ones."""
+
+    def __init__(self, video_repository: FakeVideoRepository) -> None:
+        self.video_repository = video_repository
+
+    @property
+    def comments(self) -> dict[UUID, VideoComment]:
+        return self.video_repository.comments
+
+    def add(self, comment: VideoComment) -> VideoComment:
+        self.comments[comment.id] = comment
+        return comment
+
+    def get(self, comment_id: UUID) -> VideoComment | None:
+        return self.comments.get(comment_id)
+
+    def save(self, comment: VideoComment) -> None:
+        if comment.id in self.comments:
+            self.comments[comment.id] = comment
+
+    def of_clip(self, video_id: UUID, limit: int, offset: int) -> CommentPage:
+        items = sorted((c for c in self.comments.values() if c.video_id == video_id), key=lambda c: c.created_at)
+        return CommentPage(items[offset : offset + limit], len(items))
+
+    def counts(self, video_ids: list[UUID]) -> dict[UUID, int]:
+        counts: dict[UUID, int] = {}
+        for comment in self.comments.values():
+            if comment.video_id in video_ids and not comment.deleted:
+                counts[comment.video_id] = counts.get(comment.video_id, 0) + 1
+        return counts
+
+    def all_with_titles(self) -> list[tuple[VideoComment, str]]:
+        videos = self.video_repository.videos
+        items = sorted(self.comments.values(), key=lambda c: c.created_at, reverse=True)
+        return [(c, videos[c.video_id].title) for c in items if c.video_id in videos]
+
+
+class FakeAuthorNames:
+    """Usernames from a FakeUserRepository, or from a plain dict."""
+
+    def __init__(self, names: dict[UUID, str] | None = None) -> None:
+        self.names = names or {}
+
+    def usernames(self, user_ids: list[UUID]) -> dict[UUID, str]:
+        return {user_id: self.names[user_id] for user_id in user_ids if user_id in self.names}

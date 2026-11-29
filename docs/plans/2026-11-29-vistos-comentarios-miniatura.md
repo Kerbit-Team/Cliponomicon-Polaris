@@ -1,12 +1,12 @@
 # Vistos, comentarios y miniatura
 
-**Estado:** Fase A HECHA 2026-11-29
+**Estado:** Fases A y B HECHAS 2026-11-29
 **Backlog:** B-070, B-071, B-074 · **Requisitos:** RF-02, RNF-02, RF-06.2, RNF-11 · **Conduce:** SrSpooderman
 
 | Fase | Se ocupa de | Necesita | Estado |
 |---|---|---|---|
 | A | Vistos: tabla, rutas, campos y filtro en los listados | — | `HECHA (2026-11-29)` |
-| B | Comentarios: tabla, rutas, contador y pantalla del backoffice | — | `PENDIENTE` |
+| B | Comentarios: tabla, rutas, contador y pantalla del backoffice | — | `HECHA (2026-11-29)` |
 | C | Miniatura: instante o imagen propia, flujo del orquestador y estado | — | `PENDIENTE` |
 
 ## El encargo
@@ -86,6 +86,10 @@
 - **Fase A (2026-11-29):** el filtro `?seen=` une `video_views` (de `interactions`) en el SQL del listado de `videos`.
   Se acepta una excepción nueva en `.importlinter`, `videos.infrastructure.repository ->
   interactions.infrastructure.models`, marcada con B-099 como la de «Mis favoritos».
+- **Fase B (2026-11-29):**
+  - editar un comentario propio pide «interactuar», como comentar; borrarlo solo pide ser su autor;
+  - un admin que borra un comentario ajeno en un clip ajeno queda en la auditoría (`interactions.comment.delete`);
+    el dueño del clip que modera el suyo, no, como con las reglas y los enlaces.
 
 ## Contra qué corre
 
@@ -157,18 +161,26 @@ Cómo quedó la fase A:
 
 ## Fase B: comentarios
 
-- [ ] Dominio y tabla `video_comments`: id, clip, autor, `parent_id` (sin usar), texto, `created_at`, `edited_at`,
+- [x] Dominio y tabla `video_comments`: id, clip, autor, `parent_id` (sin usar), texto, `created_at`, `edited_at`,
   `deleted_at` y `deleted_by`. Migración con `downgrade`.
-- [ ] Casos de uso con los permisos de la decisión 34: comentar, editar, borrar y listar.
-- [ ] Ajuste `max_comment_length` (2000) en `InteractionsSettings`.
-- [ ] Rutas:
+- [x] Casos de uso con los permisos de la decisión 34: comentar, editar, borrar y listar.
+- [x] Ajuste `max_comment_length` (2000) en `InteractionsSettings`.
+- [x] Rutas:
   - `GET`/`POST /videos/{id}/comments`;
   - `PATCH`/`DELETE /videos/{id}/comments/{comment_id}`;
   - `GET`/`POST /links/{code}/comments`.
-- [ ] `comment_count` en el listado y en el detalle, en la misma consulta.
-- [ ] Pantalla «Comentarios» (admins) con búsqueda y «Borrar».
-- [ ] Tests de los casos de uso, contra la base, HTTP y de la pantalla. `api.md`, `backoffice.md`, `release-v2.md`,
+- [x] `comment_count` en el listado y en el detalle, en la misma consulta.
+- [x] Pantalla «Comentarios» (admins) con búsqueda y «Borrar».
+- [x] Tests de los casos de uso, contra la base, HTTP y de la pantalla. `api.md`, `backoffice.md`, `release-v2.md`,
   README (ajuste) y `AGENTS.md` de `interactions`.
+
+Cómo quedó la fase B:
+- Cada comentario trae `can_edit` y `can_delete` para quien llama, y `author` con su `username`, para que el
+  frontend no tenga que deducir los permisos.
+- Editar y borrar van solo por `/videos/{id}/comments/{comment_id}`; por un enlace solo se lee y se comenta, como
+  dice el plan.
+- La pantalla enseña al admin también el texto de los comentarios eliminados, para moderar; la API no lo da.
+- Borrar un usuario borra sus comentarios, como sus favoritos y reacciones.
 
 ## Fase C: miniatura
 

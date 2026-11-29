@@ -32,6 +32,18 @@ VIDEO_LIST_SORT_COLUMNS = {
 }
 
 
+def _comment_count_column():
+    """Comments not deleted of each clip, in the listing's own SELECT (B-071, plan answer)."""
+    from app.modules.interactions.infrastructure.models import VideoCommentModel  # B-099, see .importlinter
+
+    return (
+        select(func.count(VideoCommentModel.id))
+        .where(VideoCommentModel.video_id == VideoModel.id, VideoCommentModel.deleted_at.is_(None))
+        .correlate(VideoModel)
+        .scalar_subquery()
+    )
+
+
 class SqlAlchemyVideoRepository(VideoRepository):
     def __init__(self, session: Session) -> None:
         self.session = session
@@ -42,7 +54,7 @@ class SqlAlchemyVideoRepository(VideoRepository):
         if model is None:
             return None
 
-        return video_model_to_domain(model)
+        return video_model_to_domain(model, self._comment_count(video_id))
 
     def list_visible(
         self,
@@ -53,7 +65,7 @@ class SqlAlchemyVideoRepository(VideoRepository):
     ) -> VideoListResult:
         conditions = self._list_conditions(filters)
         statement = (
-            select(VideoModel)
+            select(VideoModel, _comment_count_column())
             .where(*conditions)
             .options(
                 selectinload(VideoModel.category_assignments).selectinload(
@@ -71,11 +83,11 @@ class SqlAlchemyVideoRepository(VideoRepository):
             .offset(offset)
         )
         count_statement = select(func.count(VideoModel.id)).where(*conditions)
-        models = self.session.scalars(statement).all()
+        rows = self.session.execute(statement).all()
         total = self.session.scalar(count_statement) or 0
 
         return VideoListResult(
-            items=[video_model_to_domain(model) for model in models],
+            items=[video_model_to_domain(model, comment_count) for model, comment_count in rows],
             total=total,
         )
 
@@ -126,7 +138,7 @@ class SqlAlchemyVideoRepository(VideoRepository):
         flush_changes(self.session)
         model = self._get_model(video_id)
 
-        return video_model_to_domain(model)
+        return video_model_to_domain(model, self._comment_count(video_id))
 
     def delete(self, video_id: UUID) -> bool:
         model = self._get_model(video_id)
@@ -138,6 +150,15 @@ class SqlAlchemyVideoRepository(VideoRepository):
         flush_changes(self.session)
 
         return True
+
+    def _comment_count(self, video_id: UUID) -> int:
+        from app.modules.interactions.infrastructure.models import VideoCommentModel  # B-099, see .importlinter
+
+        return self.session.scalar(
+            select(func.count(VideoCommentModel.id)).where(
+                VideoCommentModel.video_id == str(video_id), VideoCommentModel.deleted_at.is_(None)
+            )
+        ) or 0
 
     def _get_model(self, video_id: UUID) -> VideoModel | None:
         return get_video_model(self.session, video_id)

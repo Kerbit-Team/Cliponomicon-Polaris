@@ -9,4 +9,4 @@ class ClipNotFoundError(Exception):
 
 
 class ClipNotVisibleError(Exception):
-    """The ACL, or a temporary link, does not let the actor see the clip (views; B-070)."""
+    """The ACL, or a temporary link, does not let the actor see the clip or do that on it (B-070, B-071)."""

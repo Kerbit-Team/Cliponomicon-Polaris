@@ -9,10 +9,11 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.modules.access.public import ViewFilter
 from app.modules.interactions.domain.interaction import VideoReaction
-from app.modules.interactions.domain.ports import InteractionRepository, ViewRepository
+from app.modules.interactions.domain.comments import CommentPage, VideoComment
+from app.modules.interactions.domain.ports import CommentRepository, InteractionRepository, ViewRepository
 from app.modules.interactions.domain.views import VideoView, ViewOrigin
 from app.modules.interactions.infrastructure.mappers import video_reaction_model_to_domain
-from app.modules.interactions.infrastructure.models import VideoFavoriteModel, VideoReactionModel, VideoViewModel
+from app.modules.interactions.infrastructure.models import VideoFavoriteModel, VideoCommentModel, VideoReactionModel, VideoViewModel
 from app.modules.videos.domain.ports import VideoListResult
 from app.modules.videos.infrastructure.mappers import video_model_to_domain
 from app.modules.videos.infrastructure.access_filter import access_condition  # B-099, see .importlinter
@@ -76,7 +77,7 @@ class SqlAlchemyInteractionRepository(InteractionRepository):
         if access is not None:
             conditions.append(access_condition(access))
         statement = (
-            select(VideoModel)
+            select(VideoModel, comment_count_column())
             .join(VideoFavoriteModel, VideoFavoriteModel.video_id == VideoModel.id)
             .where(*conditions)
             .options(
@@ -99,11 +100,11 @@ class SqlAlchemyInteractionRepository(InteractionRepository):
             .join(VideoModel, VideoFavoriteModel.video_id == VideoModel.id)
             .where(*conditions)
         )
-        models = self.session.scalars(statement).all()
+        rows = self.session.execute(statement).all()
         total = self.session.scalar(count_statement) or 0
 
         return VideoListResult(
-            items=[video_model_to_domain(model) for model in models],
+            items=[video_model_to_domain(model, comment_count) for model, comment_count in rows],
             total=total,
         )
 
@@ -321,3 +322,93 @@ class SqlAlchemyViewRepository(ViewRepository):
         if video_ids is not None:
             statement = statement.where(VideoModel.id.in_([str(video_id) for video_id in video_ids]))
         return [UUID(video_id) for video_id in self.session.scalars(statement)]
+
+
+def _comment_to_domain(model: VideoCommentModel) -> VideoComment:
+    return VideoComment(
+        id=UUID(model.id),
+        video_id=UUID(model.video_id),
+        author_id=UUID(model.author_id),
+        text=model.text,
+        created_at=model.created_at,
+        parent_id=UUID(model.parent_id) if model.parent_id else None,
+        edited_at=model.edited_at,
+        deleted_at=model.deleted_at,
+        deleted_by=UUID(model.deleted_by) if model.deleted_by else None,
+    )
+
+
+def comment_count_column():
+    """Comments not deleted of the ``VideoModel`` in the outer query, for a listing's own SELECT (B-071)."""
+    return (
+        select(func.count(VideoCommentModel.id))
+        .where(VideoCommentModel.video_id == VideoModel.id, VideoCommentModel.deleted_at.is_(None))
+        .correlate(VideoModel)
+        .scalar_subquery()
+    )
+
+
+class SqlAlchemyCommentRepository(CommentRepository):
+    def __init__(self, session: Session) -> None:
+        self.session = session
+
+    def add(self, comment: VideoComment) -> VideoComment:
+        self.session.add(
+            VideoCommentModel(
+                id=str(comment.id),
+                video_id=str(comment.video_id),
+                author_id=str(comment.author_id),
+                parent_id=str(comment.parent_id) if comment.parent_id else None,
+                text=comment.text,
+                created_at=comment.created_at,
+            )
+        )
+        flush_changes(self.session)
+        return comment
+
+    def get(self, comment_id: UUID) -> VideoComment | None:
+        model = self.session.get(VideoCommentModel, str(comment_id))
+        return _comment_to_domain(model) if model is not None else None
+
+    def save(self, comment: VideoComment) -> None:
+        model = self.session.get(VideoCommentModel, str(comment.id))
+        if model is None:
+            return
+        model.text = comment.text
+        model.edited_at = comment.edited_at
+        model.deleted_at = comment.deleted_at
+        model.deleted_by = str(comment.deleted_by) if comment.deleted_by else None
+        flush_changes(self.session)
+
+    def of_clip(self, video_id: UUID, limit: int, offset: int) -> CommentPage:
+        condition = VideoCommentModel.video_id == str(video_id)
+        models = self.session.scalars(
+            select(VideoCommentModel)
+            .where(condition)
+            .order_by(VideoCommentModel.created_at, VideoCommentModel.id)
+            .limit(limit)
+            .offset(offset)
+        ).all()
+        total = self.session.scalar(select(func.count(VideoCommentModel.id)).where(condition)) or 0
+        return CommentPage([_comment_to_domain(model) for model in models], total)
+
+    def counts(self, video_ids: list[UUID]) -> dict[UUID, int]:
+        if not video_ids:
+            return {}
+        rows = self.session.execute(
+            select(VideoCommentModel.video_id, func.count(VideoCommentModel.id))
+            .where(
+                VideoCommentModel.video_id.in_([str(video_id) for video_id in video_ids]),
+                VideoCommentModel.deleted_at.is_(None),
+            )
+            .group_by(VideoCommentModel.video_id)
+        )
+        return {UUID(video_id): count for video_id, count in rows}
+
+    def all_with_titles(self) -> list[tuple[VideoComment, str]]:
+        rows = self.session.execute(
+            select(VideoCommentModel, VideoModel.title)
+            .join(VideoModel, VideoModel.id == VideoCommentModel.video_id)
+            .order_by(VideoCommentModel.created_at.desc(), VideoCommentModel.id)
+        )
+        return [(_comment_to_domain(model), title) for model, title in rows]

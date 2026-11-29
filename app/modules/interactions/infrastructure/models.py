@@ -7,6 +7,7 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     String,
+    Text,
     UniqueConstraint,
     func,
 )
@@ -108,3 +109,28 @@ class VideoViewModel(Base):
     view_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     last_origin: Mapped[str | None] = mapped_column(String(16), nullable=True)
     last_device: Mapped[str | None] = mapped_column(String(50), nullable=True)
+
+
+class VideoCommentModel(Base):
+    """Comments on a clip (B-071). A deleted one stays, with who deleted it; deleting the clip deletes them."""
+
+    __tablename__ = "video_comments"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    video_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("videos.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    # Deleting a user deletes their comments, as with favorites and reactions.
+    author_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    parent_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("video_comments.id", ondelete="CASCADE"), nullable=True
+    )
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(PreciseDateTime, nullable=False, index=True)
+    edited_at: Mapped[datetime | None] = mapped_column(PreciseDateTime, nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(PreciseDateTime, nullable=True)
+    deleted_by: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
