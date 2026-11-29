@@ -1,0 +1,149 @@
+# Enlaces temporales
+
+**Estado:** SIN EMPEZAR
+**Backlog:** B-069 · **Requisitos:** RF-12 · **Conduce:** SrSpooderman
+
+| Fase | Se ocupa de | Necesita | Estado |
+|---|---|---|---|
+| A | Tabla, dominio del enlace en `access` y rutas para crear, listar y revocar | — | `PENDIENTE` |
+| B | Rutas `/links/{code}`: detalle, ficheros, MP4 para incrustar, reacciones y favoritos | A | `PENDIENTE` |
+| C | Pantalla del backoffice, ajustes y tarea que borra los enlaces viejos | A | `PENDIENTE` |
+
+## El encargo
+
+> «ya está mergeada, vamos con los enlaces temporales» (SrSpooderman, 2026-11-29)
+
+Es lo siguiente de la fase 2 de [2026-11-24-fases-v2.md](2026-11-24-fases-v2.md), tras la ACL (B-068).
+
+### Respondido al escribir el plan (2026-11-29)
+
+- **¿Quién crea un enlace?** El dueño del clip y los admins, igual que con las reglas de la ACL. Un enlace puede abrir
+  un clip a quien las reglas dejan fuera, así que solo lo crea quien controla las reglas.
+- **¿Qué acciones da un enlace?** Las cuatro de la ACL, una a una: ver, descargar, interactuar e incrustar. Quien lo
+  crea las elige.
+- **¿Cuánto dura?** Siempre caduca. Quien lo crea elige la duración, con un valor por defecto y un máximo en
+  Configuración: **7 días por defecto y 30 como máximo**. Ningún enlace dura para siempre.
+- **¿Cómo se guarda el código?** Solo su hash, como el código de un solo uso de OIDC (decisión 29). La URL completa se
+  enseña una vez, al crearlo. Las listas muestran el principio del código, el clip y la caducidad, pero no permiten
+  copiarlo otra vez.
+- **¿Qué URL usa quien lo recibe?** Rutas propias: `GET /links/{code}` da el clip, y sus ficheros están en
+  `/links/{code}/stream`, `/download` y `/thumbnail`. La URL no enseña el id del clip, y cualquier fallo da el mismo
+  404 sin revelar si el clip existe (decisión 28b). El frontend necesita una página «clip desde un enlace».
+- **«Interactuar» en un enlace abierto a cualquiera:** hace falta cuenta. Un anónimo con el enlace puede ver (y
+  descargar o incrustar si el enlace lo permite), pero para reaccionar o guardar en favoritos inicia sesión.
+- **¿Cómo reacciona o guarda en favoritos quien llega por el enlace?** Con rutas bajo `/links`: `POST`/`DELETE`
+  `/links/{code}/reactions` y `/links/{code}/favorite`, validadas con el enlace. El favorito queda guardado; en «Mis
+  favoritos» aparece solo mientras la ACL del clip le deje verlo, como ahora, no por el enlace.
+- **¿Qué significa «incrustar» en un enlace?** Una URL directa del vídeo: `/links/{code}/clip`, el MP4 solo, como
+  `/clip/{id}`, para pegarlo en Discord o en un reproductor. Sin «incrustar», el vídeo se ve solo desde la página del
+  frontend, con `/stream`.
+- **¿Dónde se gestionan?** En la API y en el backoffice. API: `GET /me/links`, `GET /videos/{id}/links`, `POST` para
+  crear y `DELETE` para revocar. Backoffice: pantalla «Enlaces temporales» para admins, con todos los enlaces, filtros
+  y revocación.
+- **¿Qué se hace con los caducados o revocados?** Se borran 30 días después de caducar o de revocarse, con una tarea
+  programada. Mientras tanto salen en las listas, marcados. Los 30 días son un ajuste en Configuración.
+- **¿Se registra el uso?** Usos y último uso: cada apertura de `/links/{code}` suma 1 y guarda la fecha; las
+  peticiones de ficheros no cuentan. Sin límite de usos.
+- **Lo que sigue por analogía con la ACL**, dicho al proponer el plan y aceptado con el *adelante*:
+  - al borrar un clip, el flujo de borrado borra también sus enlaces;
+  - un admin que crea o revoca un enlace de un clip ajeno queda en la auditoría; el dueño con su propio clip, no.
+
+## Contra qué corre
+
+- **Decisión 28** ([decisions.md](../notes/decisions.md)): código de unos 22 caracteres URL-safe (~128 bits) generado
+  con `secrets`; `access` valida que exista, no haya caducado y no esté revocado; el enlace concede solo su clip, con
+  su ACL, que prevalece sobre la del clip; las peticiones de ficheros llevan el código y se validan otra vez; un enlace
+  inválido, caducado o revocado da un error genérico.
+- **Decisión 27** y el módulo `access` ([AGENTS.md](../../app/modules/access/AGENTS.md)): `CheckAccess`, `ClipFacts`,
+  `can_manage` y la caché de la decisión 27c. Los enlaces no cambian las reglas, así que no vacían esa caché.
+- **Decisión 39 y 40**: los enlaces se exportan con «Acceso» y se reasignan al fusionar cuentas. Se hará en esos
+  trabajos; el modelo de datos lo debe permitir (el creador es una columna `created_by`).
+- **Contrato con el frontend:** las rutas actuales no cambian. Las nuevas se anuncian en
+  [release-v2.md](../notes/release-v2.md) (acordado 2026-11-28: el frontend se adapta a la API).
+- **Ajustes:** van en una `SettingsSection` de `access`, se leen con `read_settings` en cada uso y entran en la tabla
+  «Ajustes disponibles» del README.
+
+## Lo que se encontró
+
+- El dominio de la ACL ya tiene las cuatro acciones (`Action`) y `can_manage(actor, scope, owner)`, que sirve para
+  decidir quién crea un enlace.
+- Las rutas de ficheros viven en `media/entrypoints/routes.py` (`/videos/{id}/download`, `/stream`, `/thumbnail`,
+  `/clip/{id}` y `/clip/{id}/h264`) y piden permiso a `CheckAccess`. Las rutas `/links/{code}/…` reutilizarán su
+  entrega, cambiando solo la pregunta de permiso.
+- El borrado de un clip ya lanza la orden `access.clip_rules.delete` (`access/domain/jobs.py`) en el flujo
+  `videos.clip.deletion`; los enlaces del clip se pueden borrar en el mismo trabajo.
+- Las tareas programadas son crons del orquestador que arrancan un flujo normal (decisión 21), como
+  `orchestration.flows.purge` con sus días de retención en `OrchestrationSettings`.
+- El documento de requisitos de V2 no está en el repo; RF-12 se cita por id.
+
+## Fase A: enlaces y su gestión
+
+- [ ] Dominio en `access/domain/links.py`: `TemporaryLink` (id, clip, `code_hash`, prefijo visible, audiencia
+  «cualquiera» o «registrados», acciones, caducidad, `revoked_at`, `created_by`, `created_at`, usos y último uso),
+  `admits(actor, action, now)` y el generador del código con `secrets`.
+- [ ] Puerto `TemporaryLinkRepository` y su fake en `tests/fakes.py`; repositorio SQLAlchemy, modelo y migración con
+  `downgrade`, registrada en `app/bootstrap/models.py`.
+- [ ] Casos de uso `ManageLinks`: crear (valida la caducidad contra el máximo, aplica el valor por defecto), listar los
+  míos, listar los de un clip y revocar. Permisos con `can_manage`; auditoría como `ManageRules`.
+- [ ] `AccessSettings` con `link_default_days`, `link_max_days` y `link_retention_days`; la fase C los enseña en
+  Configuración, pero se leen desde ya.
+- [ ] Rutas `POST`/`GET /videos/{id}/links`, `DELETE /videos/{id}/links/{link_id}` y `GET /me/links`, con sus schemas.
+  La respuesta de `POST` es la única que lleva la URL completa.
+- [ ] Al borrar un clip se borran sus enlaces, en el trabajo `access.clip_rules.delete`.
+- [ ] Tests: dominio, casos de uso, repositorio contra MySQL (`tests/db`) y HTTP (401, 403, 404, 422, 201, 204).
+- [ ] `api.md`, `release-v2.md`, `AGENTS.md` de `access` y README (ajustes).
+
+## Fase B: usar un enlace
+
+- [ ] Caso de uso `OpenLink`: busca por el hash, comprueba caducidad, revocación y audiencia, y responde con el clip o
+  con un único error «enlace no válido». Al abrirlo con `GET /links/{code}`, suma un uso y guarda la fecha.
+- [ ] `GET /links/{code}`: el detalle del clip, con el mismo schema que `GET /videos/{id}` más las acciones que da el
+  enlace.
+- [ ] Ficheros: `/links/{code}/stream` y `/thumbnail` («ver»), `/download` («descargar») y `/clip` («incrustar»), con
+  la entrega de `media`. No cuentan como uso.
+- [ ] `POST`/`DELETE /links/{code}/reactions` y `/links/{code}/favorite`, con «interactuar» y sesión obligatoria.
+- [ ] Toda respuesta de fallo es el mismo 404 con el mismo cuerpo: código inexistente, caducado, revocado, clip
+  borrado, audiencia que no encaja o acción que el enlace no da. Un test lo compara caso por caso.
+- [ ] Tests HTTP y de casos de uso; `api.md`, `release-v2.md` y `AGENTS.md` de `access`, `media` e `interactions`.
+
+## Fase C: backoffice, ajustes y limpieza
+
+- [ ] Pantalla «Enlaces temporales» (admins): todos los enlaces con clip, creador, acciones, caducidad, estado (activo,
+  caducado, revocado) y usos; filtros por estado y búsqueda por clip o creador; revocar.
+- [ ] Los tres ajustes en Configuración.
+- [ ] Tarea programada `access.links.purge`: borra los enlaces caducados o revocados hace más de
+  `link_retention_days` días.
+- [ ] Tests de la pantalla con `MateuTest`, de la tarea y del ajuste con el fixture `configure`.
+- [ ] `backoffice.md`, `events.md` (la orden nueva), README y `release-v2.md`.
+
+## Cómo se verá
+
+- **Tests** con fakes y contra MySQL, como la ACL.
+- **En el stack de desarrollo** (`./run up`), con `curl`:
+  - un clip con la regla «anónimos, bloquear, ver»; su dueño crea un enlace para cualquiera con «ver»;
+  - un anónimo abre `/links/{code}` y su `/stream`, pero no `/download`, y `GET /videos/{id}` le sigue dando 403;
+  - el enlace revocado, o caducado (creado con una caducidad corta), da el mismo 404 que un código inventado;
+  - los usos suben al abrir el enlace y no al pedir ficheros.
+- **La pantalla** por la API de Mateu (`/backoffice/mateu/v3/sync`). Si la sesión sigue sin navegador, se dice en la
+  MR y queda para quien revisa.
+- Los usuarios, clips y enlaces de prueba se borran al acabar.
+
+## Preguntas abiertas
+
+Nada: todo lo preguntado al escribir el plan está respondido en *El encargo*.
+
+## Fuera de este plan
+
+- Reasignar los enlaces al fusionar cuentas (decisión 40) y exportarlos (decisión 39): en sus trabajos.
+- La entrega con `X-Accel-Redirect` (B-040).
+- Límite de usos por enlace: se descartó al preguntar el uso.
+- Enlaces a varios clips o a una categoría: la decisión 28 los limita a un clip.
+
+## Cómo quedó
+
+Se rellena al terminar cada fase.
+
+## Al terminar
+
+La MR de la última fase pasa las conclusiones a las notas, mueve este fichero a `docs/plans/archive/` y deja el estado
+en `HECHO`.
