@@ -218,16 +218,26 @@ def comment_authors():
 
 
 @pytest.fixture
+def catalog_references():
+    """Which category and tag ids the test app treats as unknown (B-004): add them to ``.missing``."""
+    from tests.fakes import FakeCatalogReferences
+
+    return FakeCatalogReferences()
+
+
+@pytest.fixture
 def app(
     outbox, idempotency_repository, unit_of_work, audit_log, session_repository, access_rules, known_users, temporary_links,
-    comment_authors,
+    comment_authors, catalog_references,
 ):
     from app.modules.access.wiring import get_access_rule_repository, get_link_repository, get_user_directory
+    from app.modules.videos.wiring import get_catalog_references
 
     app = create_app()
     app.dependency_overrides[get_access_rule_repository] = lambda: access_rules
     app.dependency_overrides[get_user_directory] = lambda: known_users
     app.dependency_overrides[get_link_repository] = lambda: temporary_links
+    app.dependency_overrides[get_catalog_references] = lambda: catalog_references
     # Keyed by the real function: no_decision_cache has already replaced the module's name by then.
     app.dependency_overrides[_real_get_decision_cache] = lambda: None  # no Redis in tests: answers come from the rules
     set_outbox_notifier(None)  # create_app installs the real NATS signal; tests must not reach NATS

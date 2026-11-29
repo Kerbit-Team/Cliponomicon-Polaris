@@ -66,15 +66,7 @@ class ReactToVideo:
         if reaction_count >= limit and not has_reaction:
             raise VideoReactionLimitError(limit)
 
-        if has_reaction:
-            reaction = self.interaction_repository.set_reaction(
-                video_id,
-                current_user.id,
-                reaction_type,
-            )
-            self.unit_of_work.commit()
-            return reaction
-
+        # A reaction the user already has may be set again even at the limit.
         reaction = self.interaction_repository.set_reaction(
             video_id,
             current_user.id,

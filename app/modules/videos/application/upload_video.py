@@ -6,7 +6,8 @@ from uuid import UUID, uuid4
 from app.modules.access.public import ManageRules, RuleSpec, Scope
 from app.modules.media.domain.ports import VideoStorage
 from app.modules.videos.application.access import clip_facts
-from app.modules.videos.domain.ports import VideoRepository
+from app.modules.videos.application.errors import check_catalog_references
+from app.modules.videos.domain.ports import CatalogReferences, VideoRepository
 from app.modules.videos.domain.video import Video, VideoCreate
 from app.shared.domain.actor import Actor
 from app.shared.domain.unit_of_work import UnitOfWork
@@ -34,11 +35,13 @@ class UploadVideo:
         video_storage: VideoStorage,
         unit_of_work: UnitOfWork,
         manage_rules: ManageRules,
+        catalog: CatalogReferences | None = None,
     ) -> None:
         self.video_repository = video_repository
         self.video_storage = video_storage
         self.unit_of_work = unit_of_work
         self.manage_rules = manage_rules
+        self.catalog = catalog
 
     def execute(self, command: UploadVideoCommand, uploader: Actor) -> Video:
         """Store the original and create the clip, with its access rules.
@@ -52,7 +55,9 @@ class UploadVideo:
         Raises:
             VideoUploadError: the file is rejected by the storage.
             DuplicateRuleError: two rules with the same subject and action.
+            UnknownCatalogReferencesError: a category or tag does not exist; checked before storing anything.
         """
+        check_catalog_references(self.catalog, command.category_ids, command.tag_ids)
         video_id = uuid4()
         self.video_storage.save_original(
             video_id=video_id,

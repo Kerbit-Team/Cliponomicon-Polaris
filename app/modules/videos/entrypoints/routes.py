@@ -49,7 +49,11 @@ from app.modules.media.application.errors import (
     VideoUnsupportedMimeTypeError,
     VideoUploadError,
 )
-from app.modules.videos.application.errors import VideoNotFoundError, VideoPermissionError
+from app.modules.videos.application.errors import (
+    UnknownCatalogReferencesError,
+    VideoNotFoundError,
+    VideoPermissionError,
+)
 from app.modules.interactions.application.errors import VideoReactionLimitError
 from app.modules.videos.application.get_video import GetVideo
 from app.modules.videos.application.list_videos import ListVideos, ListVideosQuery
@@ -133,6 +137,18 @@ def _map_video_error(error: Exception) -> HTTPException:
         )
 
     raise error
+
+
+def _unknown_catalog_references(error: UnknownCatalogReferencesError) -> JSONResponse:
+    """422 with the ids that do not exist, next to ``detail`` (B-004, B-106)."""
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        content={
+            "detail": "Unknown categories or tags",
+            "category_ids": [str(i) for i in error.category_ids],
+            "tag_ids": [str(i) for i in error.tag_ids],
+        },
+    )
 
 
 def _map_video_upload_error(error: VideoUploadError) -> HTTPException:
@@ -494,6 +510,11 @@ async def upload_video(
         if idempotency_record is not None:
             idempotency_repository.delete(idempotency_record)
         raise _map_video_upload_error(error)
+    except UnknownCatalogReferencesError as error:
+        # Checked before the file is stored: nothing was saved.
+        if idempotency_record is not None:
+            idempotency_repository.delete(idempotency_record)
+        return _unknown_catalog_references(error)
     except (UnknownUserError, DuplicateRuleError) as error:
         # A rule of access_rules is rejected: nothing was saved (B-068).
         if idempotency_record is not None:
@@ -684,7 +705,7 @@ def update_video(
     react_to_video: ReactToVideo = Depends(get_react_to_video),
     interaction_repository: InteractionRepository = Depends(get_interaction_repository),
     views: ViewRepository = Depends(get_view_repository),
-) -> VideoDetailResponse:
+) -> VideoDetailResponse | JSONResponse:
     fields_set = _fields_set(request)
 
     try:
@@ -710,6 +731,8 @@ def update_video(
             current_user,
         )
         reaction_counts = react_to_video.get_counts(video_id, current_user)
+    except UnknownCatalogReferencesError as error:
+        return _unknown_catalog_references(error)
     except (VideoNotFoundError, VideoPermissionError, VideoReactionLimitError) as error:
         raise _map_video_error(error)
 

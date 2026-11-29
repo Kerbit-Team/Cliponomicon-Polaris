@@ -24,7 +24,9 @@ from app.modules.videos.application.list_videos import ListVideos
 from app.modules.videos.application.upload_video import UploadVideo
 from app.modules.videos.application.update_video import UpdateVideo
 from app.modules.media.domain.ports import VideoStorage
-from app.modules.videos.domain.ports import VideoRepository
+from app.modules.catalog.domain.ports import VideoCategoryRepository, VideoTagRepository
+from app.modules.catalog.wiring import get_video_category_repository, get_video_tag_repository
+from app.modules.videos.domain.ports import CatalogReferences, VideoRepository
 from app.modules.videos.infrastructure.repository import SqlAlchemyVideoRepository
 from app.modules.media.public import RetryVideoProcessing
 from app.modules.discovery.public import DailyCarousel
@@ -57,11 +59,32 @@ def get_get_video(
     return GetVideo(video_repository, check_access)
 
 
+class _CatalogReferences(CatalogReferences):
+    """Looks each id up in catalog; a clip names a handful, so one lookup per id is enough."""
+
+    def __init__(self, categories: VideoCategoryRepository, tags: VideoTagRepository) -> None:
+        self.categories = categories
+        self.tags = tags
+
+    def unknown(self, category_ids, tag_ids):
+        categories = [i for i in dict.fromkeys(category_ids) if self.categories.get_by_id(i) is None]
+        tags = [i for i in dict.fromkeys(tag_ids) if self.tags.get_by_id(i) is None]
+        return categories, tags
+
+
+def get_catalog_references(
+    categories: VideoCategoryRepository = Depends(get_video_category_repository),
+    tags: VideoTagRepository = Depends(get_video_tag_repository),
+) -> CatalogReferences:
+    return _CatalogReferences(categories, tags)
+
+
 def get_update_video(
     video_repository: VideoRepository = Depends(get_video_repository),
     unit_of_work: UnitOfWork = Depends(get_unit_of_work),
+    catalog: CatalogReferences = Depends(get_catalog_references),
 ) -> UpdateVideo:
-    return UpdateVideo(video_repository, unit_of_work)
+    return UpdateVideo(video_repository, unit_of_work, catalog)
 
 
 def get_upload_video(
@@ -69,9 +92,10 @@ def get_upload_video(
     video_storage: VideoStorage = Depends(get_video_storage),
     unit_of_work: UnitOfWork = Depends(get_unit_of_work),
     manage_rules: ManageRules = Depends(get_manage_rules),
+    catalog: CatalogReferences = Depends(get_catalog_references),
 ) -> UploadVideo:
     # The same request session for both: the clip and its rules are saved in one commit.
-    return UploadVideo(video_repository, video_storage, unit_of_work, manage_rules)
+    return UploadVideo(video_repository, video_storage, unit_of_work, manage_rules, catalog)
 
 
 def get_clip_access_rules(
