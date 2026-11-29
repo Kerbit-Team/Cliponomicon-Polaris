@@ -73,6 +73,11 @@ sequenceDiagram
   por su nombre, la categoría o etiqueta por su nombre y el vídeo por su id; borrado de filas marcadas. Se gestionan
   aquí y no en el detalle de «Vídeos» porque Mateu no ejecuta botones en ese detalle (hallazgo
   `2026-11-28-mateu-boton-detalle`).
+- **Enlaces temporales** (B-069, `access/entrypoints/backoffice.py`, ruta `temporary-links`): admins. Todos los enlaces,
+  el más nuevo primero, con vídeo, creador, principio del código, para quién, acciones, estado (activo, caducado,
+  revocado), caducidad y usos. Filtro por estado y búsqueda por vídeo o creador. «Revocar» (con confirmación) marca los
+  enlaces elegidos; no los borra. La tarea nocturna `access.links.purge` borra los caducados o revocados hace más de
+  los días de Configuración › Acceso.
 - **Cola** y **Eventos del worker** (1.3c-3, `media/entrypoints/backoffice.py`, rutas `queue` y `worker-events`).
 - **Auditoría** (1.3c-4, `app/shared/entrypoints/audit_backoffice.py`, ruta `audit`): solo lectura, paginada, búsqueda por
   usuario o id, filtros por acción, tipo y resultado; el detalle muestra los metadatos (antes y después de un cambio).

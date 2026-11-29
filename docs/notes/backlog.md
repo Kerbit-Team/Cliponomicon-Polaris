@@ -91,15 +91,16 @@ V2, bases técnicas (las necesitan muchos otros requisitos):
   - Hecha la fase B (2026-11-29): la ACL decide en listados, detalle, ficheros, interacciones, Discord y subida; `is_registered_only` migrado y retirado.
   - Hecha la fase C (2026-11-29): rutas `/videos/{id}/access-rules`, pantalla «Reglas de acceso» y reglas del clip en el detalle de «Vídeos».
   - Hecha la fase D (2026-11-29): caché de decisiones en Redis con plan B en MySQL. B-068 terminada.
-- [ ] B-069 [API][V2 RF-12] Enlaces temporales:
+- [x] B-069 [API][V2 RF-12] Enlaces temporales:
   - Tabla con código, clip, usuario que concede, ACL propia y caducidad.
   - La ACL del enlace prevalece sobre la del clip: puede permitir acceso anónimo o exigir registro.
   - El creador puede listar y revocar sus enlaces.
   - Código aleatorio corto (~22 caracteres) y validación también en las peticiones de ficheros (decisión 28).
   - Depende de B-068.
-  - Plan [2026-11-29-enlaces-temporales.md](../plans/2026-11-29-enlaces-temporales.md) (2026-11-29).
+  - Plan [2026-11-29-enlaces-temporales.md](../plans/archive/2026-11-29-enlaces-temporales.md) (2026-11-29).
   - Hecha la fase A (2026-11-29): tabla y gestión de los enlaces por la API.
   - Hecha la fase B (2026-11-29): rutas `/links/{code}` para abrir el clip, sus ficheros, reacciones y favorito.
+  - Hecha la fase C (2026-11-29): pantalla «Enlaces temporales» y purga nocturna. B-069 terminada.
 
 Arquitectura (acordado el 2026-11-16: monolito modular orientado a eventos, con la opción de desacoplar módulos en el futuro;
 el proyecto también sirve para aprender y enseñar arquitectura):

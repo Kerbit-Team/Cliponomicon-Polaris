@@ -2,7 +2,7 @@ from dataclasses import replace
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.modules.access.domain.links import LinkAudience, TemporaryLink
@@ -95,3 +95,15 @@ class SqlAlchemyTemporaryLinkRepository(TemporaryLinkRepository):
             .values(uses=TemporaryLinkModel.uses + 1, last_used_at=at)
         )
         flush_changes(self.session)
+
+    def all(self) -> list[TemporaryLink]:
+        return [_to_domain(model) for model in self.session.scalars(_newest_first(select(TemporaryLinkModel)))]
+
+    def purge(self, before: datetime) -> int:
+        result = self.session.execute(
+            delete(TemporaryLinkModel).where(
+                or_(TemporaryLinkModel.revoked_at < before, TemporaryLinkModel.expires_at < before)
+            )
+        )
+        flush_changes(self.session)
+        return result.rowcount or 0

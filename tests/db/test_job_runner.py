@@ -189,6 +189,7 @@ def test_the_instance_routes_each_order_to_its_module():
 
     assert [route.order.job_type for route in job_routes()] == [
         "access.clip_rules.delete",
+        "access.links.purge",
         "accounts.sessions.purge",
         "media.files.delete",
         "media.clip.process",

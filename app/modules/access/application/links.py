@@ -15,7 +15,7 @@ from app.modules.access.domain.links import (
     new_code,
 )
 from app.modules.access.domain.ports import TemporaryLinkRepository
-from app.modules.access.domain.rules import Action, ClipFacts, Scope, can_manage
+from app.modules.access.domain.rules import Action, ClipFacts, Scope, can_manage, is_admin
 from app.shared.domain.actor import Actor
 from app.shared.domain.audit import AuditEntry, AuditLog
 from app.shared.domain.unit_of_work import UnitOfWork
@@ -213,3 +213,79 @@ class OpenLinks:
             return
         self.links.record_use(grant.link.id, self.now())
         self.unit_of_work.commit()
+
+
+@dataclass(frozen=True)
+class LinkView:
+    """A link as the backoffice shows it: with the clip's title and the creator's name."""
+
+    link: TemporaryLink
+    status: LinkStatus
+    clip_title: str | None  # None when the clip is gone (the deletion flow drops its links soon)
+    creator_name: str | None
+
+
+class LinksConsole:
+    """Every temporary link, for admins; and revoking any of them (B-069).
+
+    Why it exists:
+        The API handles the links of one clip; the backoffice sees all of them
+        (plan answer). Names come from ``RuleTargets``; permissions and audit
+        stay in ``ManageLinks``.
+
+    Raises:
+        AccessPermissionError: the actor is not an admin.
+        LinkNotFoundError: no such link.
+    """
+
+    def __init__(
+        self, links: TemporaryLinkRepository, manage_links: ManageLinks, targets, now: Callable[[], datetime]
+    ) -> None:
+        self.links = links
+        self.manage_links = manage_links
+        self.targets = targets
+        self.now = now
+
+    def list(self, actor: Actor) -> list[LinkView]:
+        self._require_admin(actor)
+        now = self.now()
+        return [
+            LinkView(
+                link,
+                link.status(now),
+                self.targets.scope_name(Scope.clip(link.clip_id)),
+                self.targets.username(link.created_by),
+            )
+            for link in self.links.all()
+        ]
+
+    def revoke(self, actor: Actor, link_id: UUID) -> None:
+        self._require_admin(actor)
+        link = self.links.get(link_id)
+        if link is None:
+            raise LinkNotFoundError
+        # A clip that is gone has no owner any more: the revocation is audited.
+        clip = self.targets.clip(link.clip_id) or ClipFacts(id=link.clip_id, owner_id=None)  # type: ignore[arg-type]
+        self.manage_links.revoke(actor, clip, link_id)
+
+    def _require_admin(self, actor: Actor) -> None:
+        if not is_admin(actor):
+            raise AccessPermissionError
+
+
+class PurgeOldLinks:
+    """Runs ``access.links.purge``: forget links revoked or expired more than ``retention_days`` ago."""
+
+    def __init__(
+        self, links: TemporaryLinkRepository, unit_of_work: UnitOfWork, now: Callable[[], datetime], retention_days: int
+    ) -> None:
+        self.links = links
+        self.unit_of_work = unit_of_work
+        self.now = now
+        self.retention_days = retention_days
+
+    def execute(self) -> int:
+        purged = self.links.purge(self.now() - timedelta(days=self.retention_days))
+        self.unit_of_work.commit()
+        logger.info("Purged old temporary links count=%s", purged)
+        return purged

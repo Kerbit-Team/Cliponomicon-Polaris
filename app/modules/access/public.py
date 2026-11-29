@@ -21,7 +21,7 @@ from app.modules.access.application.links import (
     NewLink,
     OpenLinks,
 )
-from app.modules.access.domain.jobs import DeleteClipRules
+from app.modules.access.domain.jobs import DeleteClipRules, PurgeLinks
 from app.modules.access.domain.links import InvalidLinkError, LinkAudience, LinkStatus, TemporaryLink
 from app.modules.access.domain.rules import (
     ANONYMOUS,
@@ -62,6 +62,7 @@ __all__ = [
     "CheckAccess",
     "ClipFacts",
     "DeleteClipRules",
+    "PurgeLinks",
     "DuplicateRuleError",
     "Effect",
     "InvalidRuleError",

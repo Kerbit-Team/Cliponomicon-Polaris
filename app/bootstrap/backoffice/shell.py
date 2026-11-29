@@ -3,7 +3,7 @@
 from mateu_ui.uidl import app, menu_item
 
 from app.bootstrap.backoffice.status import InstanceStatus
-from app.modules.access.entrypoints.backoffice import AccessRulesListing
+from app.modules.access.entrypoints.backoffice import AccessRulesListing, TemporaryLinksListing
 from app.modules.accounts.entrypoints.backoffice import SessionsListing, UsersListing
 from app.modules.media.entrypoints.backoffice import WorkerEventsListing
 from app.modules.orchestration.entrypoints.backoffice import DeadFlowsListing, FlowsListing, ScheduledTasksListing
@@ -36,6 +36,8 @@ def build_shell(settings_views: list[tuple[str, type]]) -> type:
 
     def access_rules(self) -> AccessRulesListing: ...
 
+    def temporary_links(self) -> TemporaryLinksListing: ...
+
     def worker_events(self) -> WorkerEventsListing: ...
 
     def flows(self) -> FlowsListing: ...
@@ -53,6 +55,7 @@ def build_shell(settings_views: list[tuple[str, type]]) -> type:
         "sessions": menu_item("Sesiones")(sessions),
         "videos": menu_item("Vídeos")(videos),
         "access_rules": menu_item("Reglas de acceso")(access_rules),
+        "temporary_links": menu_item("Enlaces temporales")(temporary_links),
         "worker_events": menu_item("Eventos del worker")(worker_events),
         "flows": menu_item("Flujos")(flows),
         "dead_flows": menu_item("Flujos muertos")(dead_flows),

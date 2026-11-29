@@ -147,6 +147,14 @@ class TemporaryLinkRepository(ABC):
         """Delete the links of a clip; returns how many."""
 
     @abstractmethod
+    def all(self) -> list[TemporaryLink]:
+        """Every link, newest first (the backoffice «Enlaces temporales»)."""
+
+    @abstractmethod
+    def purge(self, before: datetime) -> int:
+        """Delete the links revoked or expired before ``before``; returns how many."""
+
+    @abstractmethod
     def by_code_hash(self, code_hash: str) -> TemporaryLink | None:
         pass
 

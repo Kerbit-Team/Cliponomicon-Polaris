@@ -229,3 +229,19 @@ def test_oidc_form_handles_lists_drop_downs_empty_values_and_secrets(backoffice,
     stored = {row.key: row for row in read(select(SettingValueModel))}
     assert stored["client_secret"].encrypted is True
     assert stored["default_role"].value == {"v": "admin"}
+
+
+@pytest.mark.db
+def test_the_access_section_shows_and_saves_the_link_durations(backoffice) -> None:
+    from app.modules.access.wiring import AccessSettings
+
+    shown = backoffice(route="settings/access")
+
+    assert shown.status_code == 200 and "Duración máxima de un enlace (días)" in shown.text
+    assert {key: state_of(shown)[key] for key in ("linkDefaultDays", "linkMaxDays", "linkRetentionDays")} == {
+        "linkDefaultDays": 7, "linkMaxDays": 30, "linkRetentionDays": 30
+    }
+    saved = backoffice("save", route="settings/access", state={**state_of(shown), "linkMaxDays": 10})
+    assert "Cambios guardados" in saved.text and read_settings(AccessSettings).link_max_days == 10
+    refused = backoffice("save", route="settings/access", state={**state_of(shown), "linkMaxDays": 0})
+    assert "Cambios guardados" not in refused.text and read_settings(AccessSettings).link_max_days == 10

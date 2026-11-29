@@ -35,7 +35,7 @@ desde la fase B; la gestión por API y backoffice es de la fase C.
   vuelve a probar Redis en 30 s.
 
 - **Enlaces temporales (B-069, decisión 28; plan
-  [docs/plans/2026-11-29-enlaces-temporales.md](../../../docs/plans/2026-11-29-enlaces-temporales.md)):** un enlace
+  [docs/plans/archive/2026-11-29-enlaces-temporales.md](../../../docs/plans/archive/2026-11-29-enlaces-temporales.md)):** un enlace
   (`domain/links.py`) abre un solo clip a cualquiera que tenga su código, o solo a registrados, con las acciones que
   elige quien lo crea (siempre «ver»). «Interactuar» pide sesión aunque el enlace sea para cualquiera. `ManageLinks`
   los crea, lista y revoca con los permisos de las reglas (`can_manage`). La API vive en `videos` (`ClipLinks`,
@@ -47,6 +47,10 @@ desde la fase B; la gestión por API y backoffice es de la fase C.
   `interactions` lo reciben en lugar de `CheckAccess` (dependencias `*_by_link` de sus `wiring.py`) y no saben de
   enlaces. Sin enlace válido, el grant no deja nada, así que todo fallo acaba en el mismo 404. `record_use` suma un uso
   con un solo `UPDATE`, solo en `GET /links/{code}`.
+- **Backoffice y limpieza:** `LinksConsole` da todos los enlaces a los admins, con el título del clip y el nombre del
+  creador (por `RuleTargets`), y revoca cualquiera a través de `ManageLinks`. Un enlace de un clip borrado se revoca
+  sin dueño, así que queda auditado. `PurgeOldLinks` (orden `access.links.purge`, tarea nocturna) borra los revocados
+  o caducados hace más de `link_retention_days`.
 
 ## Invariantes
 

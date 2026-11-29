@@ -12,3 +12,10 @@ class DeleteClipRules(JobOrder):
     module = "access"
 
     clip_id: UUID
+
+
+class PurgeLinks(JobOrder):
+    """Delete the temporary links revoked or expired longer ago than «Configuración» › Acceso says (B-069)."""
+
+    job_type = "access.links.purge"
+    module = "access"

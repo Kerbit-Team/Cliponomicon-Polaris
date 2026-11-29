@@ -155,3 +155,9 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
   `/thumbnail`, `/download`, `/clip`) y sus reacciones y favorito. Hace falta una página «clip desde un enlace» que use
   solo esas rutas: las de `/videos/{id}` siguen la ACL normal y pueden dar 403 a quien llega por el enlace. Cualquier
   fallo del enlace es `404 Link not found`.
+
+## Enlaces temporales, fase C (B-069, 2026-11-29)
+
+- **Backoffice:** pantalla «Enlaces temporales» (admins), con todos los enlaces, su estado y sus usos, y «Revocar».
+  Tarea programada nueva «Purga de enlaces temporales caducados o revocados» (`access.links.purge`, cada día a las
+  04:15 UTC): borra los que caducaron o se revocaron hace más de los días de Configuración › Acceso (30 por defecto).
