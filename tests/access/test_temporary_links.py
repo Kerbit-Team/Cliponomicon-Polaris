@@ -218,3 +218,21 @@ def test_opening_finds_only_active_links_and_counts_uses() -> None:
     opener.record_use(opener.grant("good"))
     opener.record_use(opener.grant("unknown"))  # nothing to count
     assert (links.get(active.id).uses, links.get(active.id).last_used_at, uow.commits) == (1, NOW, 1)
+
+
+@pytest.mark.unit
+def test_the_purge_forgets_links_revoked_or_expired_long_ago() -> None:
+    from app.modules.access.application.links import PurgeOldLinks
+
+    links, uow = FakeTemporaryLinkRepository(), FakeUnitOfWork()
+    month = timedelta(days=30)
+    kept = [
+        links.add(link()),  # active
+        links.add(link(revoked_at=NOW - month + timedelta(hours=1))),
+        links.add(link(expires_at=NOW - month + timedelta(hours=1))),
+    ]
+    links.add(link(revoked_at=NOW - month - timedelta(hours=1)))
+    links.add(link(expires_at=NOW - month - timedelta(hours=1)))
+
+    assert PurgeOldLinks(links, uow, FakeClock(NOW), retention_days=30).execute() == 2
+    assert set(links.links) == {item.id for item in kept} and uow.commits == 1

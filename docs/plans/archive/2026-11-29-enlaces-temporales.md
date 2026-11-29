@@ -1,19 +1,19 @@
 # Enlaces temporales
 
-**Estado:** Fases A y B HECHAS 2026-11-29
+**Estado:** HECHO 2026-11-29, archivado
 **Backlog:** B-069 · **Requisitos:** RF-12 · **Conduce:** SrSpooderman
 
 | Fase | Se ocupa de | Necesita | Estado |
 |---|---|---|---|
 | A | Tabla, dominio del enlace en `access` y rutas para crear, listar y revocar | — | `HECHA (2026-11-29)` |
 | B | Rutas `/links/{code}`: detalle, ficheros, MP4 para incrustar, reacciones y favoritos | A | `HECHA (2026-11-29)` |
-| C | Pantalla del backoffice, ajustes y tarea que borra los enlaces viejos | A | `PENDIENTE` |
+| C | Pantalla del backoffice, ajustes y tarea que borra los enlaces viejos | A | `HECHA (2026-11-29)` |
 
 ## El encargo
 
 > «ya está mergeada, vamos con los enlaces temporales» (SrSpooderman, 2026-11-29)
 
-Es lo siguiente de la fase 2 de [2026-11-24-fases-v2.md](2026-11-24-fases-v2.md), tras la ACL (B-068).
+Es lo siguiente de la fase 2 de [2026-11-24-fases-v2.md](../2026-11-24-fases-v2.md), tras la ACL (B-068).
 
 ### Respondido al escribir el plan (2026-11-29)
 
@@ -50,16 +50,16 @@ Es lo siguiente de la fase 2 de [2026-11-24-fases-v2.md](2026-11-24-fases-v2.md)
 
 ## Contra qué corre
 
-- **Decisión 28** ([decisions.md](../notes/decisions.md)): código de unos 22 caracteres URL-safe (~128 bits) generado
+- **Decisión 28** ([decisions.md](../../notes/decisions.md)): código de unos 22 caracteres URL-safe (~128 bits) generado
   con `secrets`; `access` valida que exista, no haya caducado y no esté revocado; el enlace concede solo su clip, con
   su ACL, que prevalece sobre la del clip; las peticiones de ficheros llevan el código y se validan otra vez; un enlace
   inválido, caducado o revocado da un error genérico.
-- **Decisión 27** y el módulo `access` ([AGENTS.md](../../app/modules/access/AGENTS.md)): `CheckAccess`, `ClipFacts`,
+- **Decisión 27** y el módulo `access` ([AGENTS.md](../../../app/modules/access/AGENTS.md)): `CheckAccess`, `ClipFacts`,
   `can_manage` y la caché de la decisión 27c. Los enlaces no cambian las reglas, así que no vacían esa caché.
 - **Decisión 39 y 40**: los enlaces se exportan con «Acceso» y se reasignan al fusionar cuentas. Se hará en esos
   trabajos; el modelo de datos lo debe permitir (el creador es una columna `created_by`).
 - **Contrato con el frontend:** las rutas actuales no cambian. Las nuevas se anuncian en
-  [release-v2.md](../notes/release-v2.md) (acordado 2026-11-28: el frontend se adapta a la API).
+  [release-v2.md](../../notes/release-v2.md) (acordado 2026-11-28: el frontend se adapta a la API).
 - **Ajustes:** van en una `SettingsSection` de `access`, se leen con `read_settings` en cada uso y entran en la tabla
   «Ajustes disponibles» del README.
 
@@ -108,13 +108,13 @@ Es lo siguiente de la fase 2 de [2026-11-24-fases-v2.md](2026-11-24-fases-v2.md)
 
 ## Fase C: backoffice, ajustes y limpieza
 
-- [ ] Pantalla «Enlaces temporales» (admins): todos los enlaces con clip, creador, acciones, caducidad, estado (activo,
+- [x] Pantalla «Enlaces temporales» (admins): todos los enlaces con clip, creador, acciones, caducidad, estado (activo,
   caducado, revocado) y usos; filtros por estado y búsqueda por clip o creador; revocar.
-- [ ] Los tres ajustes en Configuración.
-- [ ] Tarea programada `access.links.purge`: borra los enlaces caducados o revocados hace más de
+- [x] Los tres ajustes en Configuración.
+- [x] Tarea programada `access.links.purge`: borra los enlaces caducados o revocados hace más de
   `link_retention_days` días.
-- [ ] Tests de la pantalla con `MateuTest`, de la tarea y del ajuste con el fixture `configure`.
-- [ ] `backoffice.md`, `events.md` (la orden nueva), README y `release-v2.md`.
+- [x] Tests de la pantalla con `MateuTest`, de la tarea y del ajuste con el fixture `configure`.
+- [x] `backoffice.md`, `events.md` (la orden nueva), README y `release-v2.md`.
 
 ## Cómo se verá
 
@@ -190,6 +190,26 @@ Nada: todo lo preguntado al escribir el plan está respondido en *El encargo*.
     - los usos suben a 1 tras una apertura y varias peticiones de ficheros;
     - un código inventado, el enlace revocado y el caducado dan el mismo `404 Link not found`.
     - La regla, los enlaces, la auditoría, la sesión y el usuario de prueba se borraron, y se vació la caché de la ACL.
+- **Fase C (2026-11-29):**
+  - Pantalla «Enlaces temporales» (`TemporaryLinksListing`, ruta `temporary-links`) sobre `LinksConsole`.
+  - Tarea `access.links.purge` (`orchestration/flows/link_purge.py`, cada día a las 04:15 UTC, se lanza al iniciar si
+    se perdió) con `PurgeOldLinks`.
+  - **«Revocar» es un botón de la barra con confirmación, no el borrado de Mateu.** Revocar no borra el enlace, y el
+    botón «Delete» de Mateu habría dicho otra cosa.
+  - **El ajuste de los días se prueba en la pantalla de Configuración** (`tests/db/test_settings_backoffice.py`) y en
+    la purga, que recibe los días. No se usó el fixture `configure`.
+  - Tres tests que ya enumeraban las órdenes y las tareas programadas incluyen ahora la nueva.
+  - Probado en el stack de desarrollo, por la API de Mateu y con un admin de prueba:
+    - el menú tiene «Enlaces temporales»;
+    - la pantalla muestra el título, «Revocar» con confirmación, los estados y las acciones en castellano, y no
+      muestra ningún código;
+    - sin sesión da 403, y «Configuración › Acceso» da 403 a un admin, porque es solo para super_admin;
+    - la purga, ejecutada con su manejador real contra MySQL, borró el enlace revocado hace 40 días y dejó el
+      revocado hoy y el activo.
+    - El usuario, los enlaces, la sesión y la auditoría de prueba se borraron.
+  - **Sin probar en un navegador:** la sesión no tenía navegador. Queda mirar la pantalla con `./run up`.
+  - El orquestador no estaba en marcha en el stack, así que la tarea programada no se vio lanzarse sola. Su
+    declaración está cubierta por `tests/db/test_scheduler.py` y la pantalla «Tareas programadas».
 
 ## Al terminar
 

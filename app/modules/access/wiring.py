@@ -7,14 +7,14 @@ from fastapi import Depends
 from sqlalchemy.orm import Session
 
 from app.modules.access.application.rules import CheckAccess, DeleteClipRules, ManageRules
-from app.modules.access.domain.jobs import DeleteClipRules as DeleteClipRulesOrder
+from app.modules.access.domain.jobs import DeleteClipRules as DeleteClipRulesOrder, PurgeLinks
 from app.modules.access.application.console import RulesConsole
 from app.modules.access.domain.ports import AccessDecisionCache, AccessRuleRepository, RuleTargets, UserDirectory
 from app.modules.access.infrastructure.decision_cache import RedisAccessDecisionCache
 from app.modules.access.domain.rules import ScopeType
 from app.modules.access.infrastructure.repository import SqlAlchemyAccessRuleRepository
 from app.modules.access.infrastructure.link_repository import SqlAlchemyTemporaryLinkRepository
-from app.modules.access.application.links import LinkGrant, LinkLimits, ManageLinks, OpenLinks
+from app.modules.access.application.links import LinkGrant, LinkLimits, LinksConsole, ManageLinks, OpenLinks, PurgeOldLinks
 from app.modules.access.domain.ports import TemporaryLinkRepository
 from app.shared.domain.audit import AuditLog
 from app.shared.domain.jobs import JobRoute
@@ -130,6 +130,19 @@ def open_rules_console() -> Iterator[RulesConsole]:
         yield build_rules_console(session)
 
 
+def build_links_console(session: Session) -> LinksConsole:
+    """For the backoffice «Enlaces temporales», on a session it already has open."""
+    links = SqlAlchemyTemporaryLinkRepository(session)
+    manage = ManageLinks(links, SqlAlchemyUnitOfWork(session), SqlAlchemyAuditLog(session), utc_now, _link_limits)
+    return LinksConsole(links, manage, _RuleTargets(session), utc_now)
+
+
+@contextmanager
+def open_links_console() -> Iterator[LinksConsole]:
+    with SessionLocal() as session:
+        yield build_links_console(session)
+
+
 def get_decision_cache() -> AccessDecisionCache | None:
     """The Redis cache of ACL answers (decision 27c); tests replace it with ``None`` (no cache)."""
     return RedisAccessDecisionCache(get_redis())
@@ -197,5 +210,15 @@ def _delete_clip_rules(order: DeleteClipRulesOrder) -> None:
         ).execute(order.clip_id)
 
 
+def _purge_links(_order: PurgeLinks) -> None:
+    with SessionLocal() as session:
+        PurgeOldLinks(
+            SqlAlchemyTemporaryLinkRepository(session),
+            SqlAlchemyUnitOfWork(session),
+            utc_now,
+            read_settings(AccessSettings).link_retention_days,
+        ).execute()
+
+
 # The orders access runs; app.bootstrap gives them to the job runner.
-JOB_ROUTES = (JobRoute(DeleteClipRulesOrder, _delete_clip_rules),)
+JOB_ROUTES = (JobRoute(DeleteClipRulesOrder, _delete_clip_rules), JobRoute(PurgeLinks, _purge_links))

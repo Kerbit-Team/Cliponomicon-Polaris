@@ -1742,6 +1742,19 @@ class FakeTemporaryLinkRepository:
         mine = self._newest_first(link for link in self.links.values() if link.created_by == user_id)
         return mine[offset : offset + limit], len(mine)
 
+    def all(self):
+        return self._newest_first(self.links.values())
+
+    def purge(self, before) -> int:
+        gone = [
+            link_id
+            for link_id, link in self.links.items()
+            if (link.revoked_at is not None and link.revoked_at < before) or link.expires_at < before
+        ]
+        for link_id in gone:
+            del self.links[link_id]
+        return len(gone)
+
     def by_code_hash(self, code_hash):
         return next((link for link in self.links.values() if link.code_hash == code_hash), None)
 

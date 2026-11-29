@@ -86,3 +86,19 @@ def test_a_link_is_found_by_its_code_hash_and_uses_add_up(session_factory) -> No
         found = repository.by_code_hash("the-hash")
         assert (found.id, found.uses, found.last_used_at) == (stored.id, 2, NOW + timedelta(minutes=2))
         assert repository.by_code_hash("another") is None
+
+
+@pytest.mark.db
+def test_the_purge_deletes_only_links_revoked_or_expired_before_the_date(session_factory) -> None:
+    clip, ana = uuid4(), uuid4()
+    with session_factory() as db:
+        repository = SqlAlchemyTemporaryLinkRepository(db)
+        active = repository.add(link(clip, ana))
+        repository.add(replace(link(clip, ana), revoked_at=NOW - timedelta(days=40)))
+        repository.add(replace(link(clip, ana), expires_at=NOW - timedelta(days=40)))
+        recent = repository.add(replace(link(clip, ana), revoked_at=NOW - timedelta(days=1)))
+        db.commit()
+
+        assert repository.purge(NOW - timedelta(days=30)) == 2
+        db.commit()
+        assert {item.id for item in repository.all()} == {active.id, recent.id}
