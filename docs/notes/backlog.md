@@ -269,6 +269,7 @@ V2, interacciones y funcionalidades con pocas dependencias:
     - disparo explícito del frontend al empezar la reproducción;
     - rutas `POST /videos/{id}/views`, `PUT`/`DELETE /videos/{id}/seen` y `POST /videos/seen`;
     - campos `seen` y `seen_at` en los listados.
+  - Plan [2026-11-29-vistos-comentarios-miniatura.md](../plans/2026-11-29-vistos-comentarios-miniatura.md) (2026-11-29).
 - [ ] B-071 [API][V2 RF-06.2] Comentarios:
   - Tabla de comentarios (clip, autor, texto, fecha) con CRUD.
   - Lineales en V2, con columna `parent` preparada pero sin usar.
@@ -278,6 +279,7 @@ V2, interacciones y funcionalidades con pocas dependencias:
     - las ediciones se marcan como «editado»;
     - el borrado es lógico.
   - Respetar la ACL del clip.
+  - Plan [2026-11-29-vistos-comentarios-miniatura.md](../plans/2026-11-29-vistos-comentarios-miniatura.md) (2026-11-29).
 - [ ] B-072 [API][V2 RNF-06] Sugerencias de tags:
   - Tabla con quién sugiere, propietario destinatario, clip y tag propuesto.
   - El propietario acepta o rechaza; en ambos casos se elimina la sugerencia.
@@ -301,6 +303,7 @@ V2, interacciones y funcionalidades con pocas dependencias:
     - imágenes JPEG, PNG o WebP normalizadas por el worker;
     - instante por defecto configurable, 0 s.
   - Trabajos nuevos del worker: `jobs.media.thumbnail.extract` y `jobs.media.thumbnail.normalize`, en un flujo del orquestador «cambio de miniatura» (B-093). Eventos `media.thumbnail.updated` y `media.thumbnail.failed`.
+  - Plan [2026-11-29-vistos-comentarios-miniatura.md](../plans/2026-11-29-vistos-comentarios-miniatura.md) (2026-11-29).
 - [ ] B-075 [API][V2 RF-06.1] Reacciones con emoji libre:
   - El contrato ya admite texto o emoji.
   - El máximo por usuario y clip pasa a configurarse en el backoffice (B-064).
