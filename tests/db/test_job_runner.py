@@ -191,6 +191,7 @@ def test_the_instance_routes_each_order_to_its_module():
         "access.clip_rules.delete",
         "access.links.purge",
         "accounts.sessions.purge",
+        "accounts.user.delete_merged",
         "clippers.profile.refresh",
         "clippers.profiles.rebuild",
         "discovery.carousel.select",

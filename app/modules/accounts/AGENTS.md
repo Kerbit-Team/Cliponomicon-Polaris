@@ -55,95 +55,35 @@ Usuarios, roles, login local y OIDC, tokens, y la implementación del puerto de 
      primer refresh token y la sesión queda activa. Mientras espera, la sesión no se renueva. El hash del código
      queda en `exchange_code_hash`: si vuelve, la sesión se revoca (`code_reused`).
   - Existe también `POST /auth/oidc/callback` para que un cliente canjee el `code` por JSON.
-  - No hay enlace entre cuenta local y OIDC (backlog B-019).
+  - Una cuenta local y una OIDC se unen con la fusión de cuentas (B-082, abajo).
 
-## Diagrama: login local, refresh y logout
+## Fusión de cuentas (B-082, decisión 40)
 
-```mermaid
-sequenceDiagram
-    autonumber
-    participant C as Cliente
-    participant API as /auth
-    participant LU as LoginUser
-    participant ST as SessionTokens
-    participant RS as RefreshSession
-    participant DB as users y auth_sessions
+Plan [2026-11-30-fusion-cuentas.md](../../../docs/plans/2026-11-30-fusion-cuentas.md).
 
-    C->>API: POST /auth/login (JSON o form, remember_me)
-    API->>LU: execute(username, password, remember)
-    LU->>DB: get_by_username
-    alt no existe, no es local, contraseña incorrecta
-        LU-->>API: InvalidCredentialsError
-        API-->>C: 401
-    else inactivo
-        LU-->>API: InactiveUserError
-        API-->>C: 403
-    else correcto
-        LU->>DB: update(last_login_at)
-        LU->>ST: open(user, remember)
-        ST->>DB: add(sesión con hash del secreto)
-        LU->>LU: UnitOfWork.commit()
-        API-->>C: 200 {access_token, refresh_token: null} + cookie refresh_token
-    end
+- Solo una cuenta local con una SSO, las dos activas, y solo la hace un super admin (`domain/merge.py`, `plan_merge`).
+  Cada campo de `MERGE_FIELDS` (usuario, nombre, bio, avatar, rol) toma el valor de la cuenta elegida, y si no se elige,
+  el de la que se queda. La fusión se rechaza si la instancia se queda sin ningún super admin.
+- `MergeUsers` hace en una transacción:
+  - bloquea la cuenta eliminada y la renombra a `merged-<id>`: libera su usuario y la marca para el último paso;
+  - la que se queda conserva su UUID; si era la local, recibe la identidad SSO (`move_oidc_identity`) y pierde la
+    contraseña (`OIDC_PASSWORD_HASH`);
+  - cierra las sesiones de las dos (`merged`);
+  - audita `user.merge`;
+  - escribe `accounts.users.merged` en el outbox.
+- El flujo `accounts.users.merge` del orquestador termina con `jobs.accounts.user.delete_merged`
+  (`DeleteRemovedAccount`). La cuenta no se borra antes porque la base borraría en cascada sus clips, favoritos y
+  comentarios. Solo se borra si sigue bloqueada con el nombre `merged-<id>`.
+- La auditoría, el historial de ajustes y el autor de las reglas de acceso no se reasignan: son historia (respuesta del
+  usuario, 2026-11-30).
 
-    Note over C,API: Más tarde, el access token caduca
-    C->>API: POST /auth/refresh (cookie o cuerpo)
-    API->>RS: execute(token)
-    RS->>DB: get(id de sesión) FOR UPDATE
-    alt sin sesión, caducada o revocada
-        API-->>C: 401 y borra la cookie
-    else el secreto no es el vigente
-        RS->>DB: revocar (reused) y commit
-        API-->>C: 401 y borra la cookie
-    else vigente y usuario activo
-        RS->>DB: secreto nuevo, último uso y caducidad; commit
-        API-->>C: 200 con access token nuevo + cookie nueva
-    end
+## Diagramas
 
-    C->>API: POST /auth/logout (cookie o cuerpo)
-    API->>DB: revocar (logout) si el token es el vigente
-    API-->>C: 204 y borra la cookie
-```
-
-## Diagrama: login OIDC
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant B as Navegador (frontend o backoffice)
-    participant API as API /auth/oidc
-    participant KC as Proveedor OIDC
-    participant OL as OidcLogin
-    participant UR as UserRepository
-
-    B->>API: GET /auth/oidc/authorize?return_to=...
-    API->>API: valida el dominio de return_to (allowed_frontend_domains o CORS)
-    API->>API: state = JWT firmado (aud oidc-login, 10 min, frontend_origin, return_to)
-    API-->>B: {authorization_url, state}
-    B->>KC: redirección a authorization_url
-    KC-->>B: login del usuario
-    KC->>API: GET /auth/oidc/callback?code&state (redirect_uri)
-    API->>API: valida state
-    API->>OL: execute(code)
-    OL->>KC: canje code → tokens y verificación con JWKS
-    OL->>UR: get_by_oidc_subject
-    alt no existe
-        OL->>UR: create (username único, rol por defecto, o admin si está en admin_group)
-    else existe
-        OL->>UR: update claims (nombre, email, grupos)
-    end
-    OL->>OL: UnitOfWork.commit()
-    OL->>UR: update(last_login_at)
-    OL->>OL: UnitOfWork.commit()
-    OL-->>API: código de un solo uso (sesión esperando canje)
-    API-->>B: 303 a frontend_origin + frontend_callback_path?code&return_to
-    B->>API: POST /auth/oidc/exchange {code} (antes de 1 min)
-    API-->>B: 200 {access_token, user} + refresh token en cookie o cuerpo
-    Note over B: Alternativa: POST /auth/oidc/callback {code, state} con el código del proveedor
-```
+El login local con su refresh y su logout, y el login OIDC, están en [flows.md](flows.md).
 
 ## Pendiente
 
 - Sesiones con estado, rotación y cookie (B-067, paso 1.9) y código OIDC de un solo uso en vez de
   tokens en la URL (B-003; decisiones 25 y 29).
-- Enlace entre cuenta local y OIDC: lo cubre la fusión de cuentas (B-082, decisión 40).
+- Fusión de cuentas: los pasos de los demás módulos y el comparador del backoffice (B-082, plan
+  [2026-11-30-fusion-cuentas.md](../../../docs/plans/2026-11-30-fusion-cuentas.md)).

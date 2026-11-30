@@ -401,7 +401,7 @@ V2, las más pesadas o con más decisiones abiertas:
     - un manifest con la versión del esquema;
     - sin vídeos dentro.
   - Componentes, dependencias y reglas de importación decididos (decisión 39).
-- [ ] B-082 [AUTH][V2 RNF-01] Fusión de cuenta local y SSO:
+- [ ] B-082 [AUTH][V2 RNF-01] Fusión de cuenta local y SSO. Plan [2026-11-30-fusion-cuentas.md](../plans/2026-11-30-fusion-cuentas.md) (2026-11-30):
   - Comparador en el backoffice para elegir la cuenta superviviente, la que se elimina y el valor final de cada campo.
   - Se conserva el UUID de la elegida y se unifican las relaciones.
   - Se revocan las sesiones de ambas cuentas (B-067).

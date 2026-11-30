@@ -2,12 +2,12 @@ import json
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.modules.accounts.domain.ports import UserPersistenceConflictError, UserRepository
-from app.modules.accounts.domain.user import User, UserCreate, UserRole
+from app.modules.accounts.domain.user import OIDC_PASSWORD_HASH, AuthProvider, User, UserCreate, UserRole
 from app.modules.accounts.infrastructure.mappers import (
     user_create_to_model,
     user_model_to_domain,
@@ -20,8 +20,10 @@ class SqlAlchemyUserRepository(UserRepository):
     def __init__(self, session: Session) -> None:
         self.session = session
 
-    def get_by_id(self, user_uuid: UUID) -> User | None:
+    def get_by_id(self, user_uuid: UUID, *, lock: bool = False) -> User | None:
         statement = select(UserModel).where(UserModel.id == str(user_uuid))
+        if lock:
+            statement = statement.with_for_update()
         model = self.session.scalar(statement)
 
         if model is None:
@@ -32,6 +34,26 @@ class SqlAlchemyUserRepository(UserRepository):
     def has_user_with_role(self, role: UserRole) -> bool:
         statement = select(UserModel.id).where(UserModel.role == role.value).limit(1)
         return self.session.scalar(statement) is not None
+
+    def count_with_role(self, role: UserRole) -> int:
+        statement = select(func.count()).select_from(UserModel).where(UserModel.role == role.value)
+        return self.session.scalar(statement) or 0
+
+    def move_oidc_identity(self, from_uuid: UUID, to_uuid: UUID) -> User | None:
+        source = self.session.get(UserModel, str(from_uuid))
+        target = self.session.get(UserModel, str(to_uuid))
+        if source is None or target is None:
+            return None
+        identity = (source.oidc_subject, source.oidc_email, source.oidc_name, source.oidc_groups)
+        # oidc_subject is unique: the source lets go of it before the target takes it.
+        source.oidc_subject = None
+        flush_changes(self.session)
+        target.oidc_subject, target.oidc_email, target.oidc_name, target.oidc_groups = identity
+        target.auth_provider = AuthProvider.OIDC.value
+        target.password_hash = OIDC_PASSWORD_HASH
+        flush_changes(self.session)
+        self.session.refresh(target)
+        return user_model_to_domain(target)
 
     def get_by_username(self, username: str) -> User | None:
         statement = select(UserModel).where(UserModel.username == username)

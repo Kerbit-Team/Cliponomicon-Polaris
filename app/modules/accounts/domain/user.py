@@ -11,6 +11,10 @@ class AuthProvider(str, Enum):
     OIDC = "oidc"
 
 
+# What an SSO account keeps as its password: no bcrypt hash matches it, so it never signs in locally.
+OIDC_PASSWORD_HASH = "!oidc"
+
+
 # The role list lives in shared so that Actor can carry it (B-086, step 0.6).
 # UserRole stays as another name for Role until it is renamed everywhere.
 UserRole = Role

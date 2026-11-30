@@ -21,6 +21,7 @@ class RevokeReason(StrEnum):
     CLOSED_BY_ADMIN = "closed_by_admin"
     PASSWORD_CHANGED = "password_changed"
     DEACTIVATED = "deactivated"
+    MERGED = "merged"  # its account was merged into another (B-082)
 
 
 @dataclass(frozen=True)
