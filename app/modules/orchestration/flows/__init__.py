@@ -14,10 +14,11 @@ from app.modules.orchestration.flows.clip_processing import CLIP_PROCESSING
 from app.modules.orchestration.flows.flow_purge import FLOW_PURGE, FLOW_PURGE_SCHEDULE
 from app.modules.orchestration.flows.link_purge import LINK_PURGE, LINK_PURGE_SCHEDULE
 from app.modules.orchestration.flows.session_purge import SESSION_PURGE, SESSION_PURGE_SCHEDULE
+from app.modules.orchestration.flows.user_merge import USER_MERGE
 
 FLOWS: tuple[FlowDefinition, ...] = (
     CLIP_DELETION, CLIP_PROCESSING, THUMBNAIL_CHANGE, FLOW_PURGE, SESSION_PURGE, LINK_PURGE,
-    CLIPPER_REFRESH, CLIPPER_REBUILD, CAROUSEL_DAILY, CAROUSEL_NOTICE,
+    CLIPPER_REFRESH, CLIPPER_REBUILD, CAROUSEL_DAILY, CAROUSEL_NOTICE, USER_MERGE,
 )
 
 SCHEDULES: tuple[ScheduleDefinition, ...] = (

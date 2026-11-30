@@ -7,7 +7,7 @@ from uuid import UUID
 from uuid import uuid4
 
 from app.modules.steam.domain.steam_game import SteamGame, SteamGameCreate
-from app.modules.accounts.domain.user import User, UserCreate, UserRole
+from app.modules.accounts.domain.user import OIDC_PASSWORD_HASH, AuthProvider, User, UserCreate, UserRole
 from app.modules.access.public import ViewFilter
 from app.modules.videos.application.access import clip_facts
 from app.modules.videos.domain.ports import VideoListFilters, VideoListResult
@@ -52,7 +52,7 @@ class FakeUserRepository:
         self.users[user.id] = user
         return user
 
-    def get_by_id(self, user_uuid: UUID) -> User | None:
+    def get_by_id(self, user_uuid: UUID, *, lock: bool = False) -> User | None:
         return self.users.get(user_uuid)
 
     def get_by_username(self, username: str) -> User | None:
@@ -72,6 +72,20 @@ class FakeUserRepository:
 
     def has_user_with_role(self, role) -> bool:
         return any(user.role == role for user in self.users.values())
+
+    def count_with_role(self, role) -> int:
+        return sum(user.role == role for user in self.users.values())
+
+    def move_oidc_identity(self, from_uuid: UUID, to_uuid: UUID) -> User | None:
+        source, target = self.users.get(from_uuid), self.users.get(to_uuid)
+        if source is None or target is None:
+            return None
+        identity = (source.oidc_subject, source.oidc_email, source.oidc_name, source.oidc_groups)
+        source.oidc_subject = None
+        target.oidc_subject, target.oidc_email, target.oidc_name, target.oidc_groups = identity
+        target.auth_provider = AuthProvider.OIDC
+        target.password_hash = OIDC_PASSWORD_HASH
+        return target
 
     def create(self, user: UserCreate) -> User:
         self.created.append(user)

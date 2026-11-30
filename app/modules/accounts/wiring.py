@@ -32,7 +32,8 @@ from app.modules.accounts.application.user_management import ChangePassword, Del
 from app.modules.accounts.infrastructure.jwt_service import JwtService
 from app.modules.accounts.infrastructure.oidc_provider import KeycloakOidcProvider
 from app.modules.accounts.domain.ports import UserRepository
-from app.modules.accounts.domain.jobs import PurgeSessions
+from app.modules.accounts.application.merge import DeleteRemovedAccount
+from app.modules.accounts.domain.jobs import DeleteMergedUser, PurgeSessions
 from app.modules.accounts.domain.sessions import SessionClient, SessionPolicy, SessionRepository
 from app.modules.accounts.infrastructure.sessions import SqlAlchemySessionRepository
 from app.shared.infrastructure.db.types import utc_now
@@ -434,5 +435,10 @@ def _purge_sessions(_order: PurgeSessions) -> None:
         ).execute()
 
 
+def _delete_merged_user(order: DeleteMergedUser) -> None:
+    with SessionLocal() as session:
+        DeleteRemovedAccount(SqlAlchemyUserRepository(session), SqlAlchemyUnitOfWork(session)).execute(order.removed_id)
+
+
 # The orders accounts runs (step 1.9c); app.bootstrap gives them to the job runner.
-JOB_ROUTES = (JobRoute(PurgeSessions, _purge_sessions),)
+JOB_ROUTES = (JobRoute(PurgeSessions, _purge_sessions), JobRoute(DeleteMergedUser, _delete_merged_user))

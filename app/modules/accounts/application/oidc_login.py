@@ -7,7 +7,7 @@ from app.modules.accounts.application.login import AccessTokenService, InactiveU
 from app.modules.accounts.application.register import user_to_public
 from app.modules.accounts.application.sessions import OpenedSession, SessionTokens
 from app.modules.accounts.domain.ports import UserPersistenceConflictError, UserRepository
-from app.modules.accounts.domain.user import AuthProvider, User, UserCreate, UserRole
+from app.modules.accounts.domain.user import OIDC_PASSWORD_HASH, AuthProvider, User, UserCreate, UserRole
 from app.shared.domain.unit_of_work import UnitOfWork
 
 
@@ -118,7 +118,7 @@ class OidcLogin:
             display_name=identity.name,
             bio=None,
             avatar_image=None,
-            password_hash="!oidc",
+            password_hash=OIDC_PASSWORD_HASH,
             ldap=True,
             auth_provider=AuthProvider.OIDC,
             oidc_subject=identity.subject,

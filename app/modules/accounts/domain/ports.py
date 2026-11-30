@@ -10,8 +10,8 @@ class UserPersistenceConflictError(Exception):
 
 class UserRepository(ABC):
     @abstractmethod
-    def get_by_id(self, user_uuid: UUID) -> User | None:
-        pass
+    def get_by_id(self, user_uuid: UUID, *, lock: bool = False) -> User | None:
+        """``lock`` holds the row until the transaction ends (``SELECT … FOR UPDATE``)."""
 
     @abstractmethod
     def get_by_username(self, username: str) -> User | None:
@@ -28,6 +28,17 @@ class UserRepository(ABC):
     @abstractmethod
     def has_user_with_role(self, role: UserRole) -> bool:
         pass
+
+    @abstractmethod
+    def count_with_role(self, role: UserRole) -> int:
+        pass
+
+    @abstractmethod
+    def move_oidc_identity(self, from_uuid: UUID, to_uuid: UUID) -> User | None:
+        """Give ``to_uuid`` the SSO identity of ``from_uuid`` and leave the latter without one (B-082).
+
+        The receiver becomes an SSO account without a password; returns it, or None if either is missing.
+        """
 
     @abstractmethod
     def create(self, user: UserCreate) -> User:

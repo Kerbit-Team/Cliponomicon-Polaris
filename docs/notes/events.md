@@ -3,8 +3,8 @@
 Eventos de dominio que emiten los módulos. Un evento es un hecho ya ocurrido, en pasado; las órdenes
 ("procesa este clip") son trabajos de la cola, no eventos.
 
-Estado: `videos.clip.created`, `videos.clip.deleted` (desde el 1.5a) y `media.processing.requested` (1.8a) se escriben en el
-outbox y el relay los publica. Los que pone «por definir» están en diseño (B-087).
+Estado: `videos.clip.created`, `videos.clip.deleted` (desde el 1.5a), `media.processing.requested` (1.8a) y
+`accounts.users.merged` (B-082) se escriben en el outbox y el relay los publica. Los que pone «por definir» están en diseño (B-087).
 
 Para añadir un evento: subclase de `DomainEvent` (`app/shared/domain/events.py`) en `domain/events.py` del módulo, exportada
 en su `public.py`; la entidad lo registra con `record_event` y el caso de uso la pasa a `unit_of_work.track`.
@@ -64,7 +64,7 @@ La columna «Consumidores previstos» indica a qué módulos acaba llegando el e
 | `media.thumbnail.failed` | `media` (el cambio falló del todo; la anterior se queda) | registro; sin consumidor todavía | `clip_id`, `request_id`, `error` |
 | `accounts.user.updated` | `accounts` | módulos con copia local del nombre o avatar | por definir |
 | `accounts.user.deleted` | `accounts` | `videos`, `interactions`, `clippers` | por definir |
-| `accounts.users.merged` | `accounts` | orquestador (flujo de fusión: `videos`, `interactions`, `access`, `clippers`) | `survivor_id`, `removed_id` |
+| `accounts.users.merged` | `accounts` (`MergeUsers`, en la misma transacción que la fusión; B-082) | orquestador (flujo `accounts.users.merge`: cada módulo pasa lo suyo a la cuenta que se queda y `accounts` borra la otra al final) | `survivor_id`, `removed_id` |
 | `worker.job.succeeded` | `worker` (ejecutor de trabajos) | orquestador (avanza el flujo) | `job_id`, `job_type` |
 | `worker.job.failed` | `worker` (ejecutor de trabajos) | orquestador (reintenta o marca muerto) | `job_id`, `job_type`, `error`, `permanent` |
 | `worker.started` | `worker` (supervisor) | orquestador, vista de actividad | `node`, `processes` |
@@ -93,6 +93,7 @@ y cada una es un paso de un flujo.
 | --- | --- | --- | --- |
 | `jobs.orchestration.flows.purge` | `orchestration` | orquestador (tarea programada de purga) | sin campos |
 | `jobs.accounts.sessions.purge` | `accounts` | orquestador (tarea programada `accounts.sessions.purge`, 1.9c) | sin campos |
+| `jobs.accounts.user.delete_merged` | `accounts` | orquestador (flujo `accounts.users.merge`, último paso; B-082). Borra la cuenta eliminada solo si sigue bloqueada con el nombre `merged-<id>`; repetida, no hace nada | `survivor_id`, `removed_id` |
 | `jobs.access.links.purge` | `access` | orquestador (tarea programada `access.links.purge`, cada día a las 04:15 en la zona de las tareas; B-069) | sin campos |
 | `jobs.media.files.delete` | `media` | orquestador (flujo `videos.clip.deletion`) | `clip_id` |
 | `jobs.access.clip_rules.delete` | `access` | orquestador (flujo `videos.clip.deletion`, segundo paso; B-068). Borra las reglas y los enlaces temporales del clip (B-069) | `clip_id` |

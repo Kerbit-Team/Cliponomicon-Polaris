@@ -35,6 +35,8 @@ Flujos de varios pasos, sus reintentos y muertos, y las tareas programadas. Due�
   borra sus ficheros (`jobs.media.files.delete`). `DeleteVideo` ya no borra ficheros.
 - `media.clip.processing` (`flows/clip_processing.py`, 1.8a): lo arrancan `videos.clip.created` y
   `media.processing.requested` (`trigger` admite una tupla). Pasos `process` y `notify_discord`.
+- `accounts.users.merge` (`flows/user_merge.py`, B-082): lo arranca `accounts.users.merged`; su último paso borra la
+  cuenta eliminada (`jobs.accounts.user.delete_merged`). Los pasos de los demás módulos van antes.
 - `one_running_per_context` (1.8b): si ya hay un flujo en marcha de ese tipo con el mismo contexto, el evento se
   ignora (queda en el log). Lo usa `media.clip.processing`, para no avisar dos veces a Discord.
 - La fábrica de cada orden recibe el contexto y el intento (`StepAttempt`: `number`, `last`); `last` es verdadero cuando
