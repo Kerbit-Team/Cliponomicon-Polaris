@@ -57,3 +57,23 @@ def test_the_frontend_clip_page_needs_the_clip_id() -> None:
     with pytest.raises(ValidationError):
         DiscordSettings(frontend_clip_url="https://front.example.com/clips")
     assert DiscordSettings(frontend_clip_url="https://front.example.com/clips/{id}").frontend_clip_url
+
+
+# Mateu draws a number as a box of fixed width (about 190 px) and cuts a longer title (B-113).
+NUMBER_TITLE_LIMIT = 23  # measured in the browser: «Con «Recuérdame» (días)» still fits
+
+
+@pytest.mark.http
+def test_number_settings_have_titles_that_fit_their_box(app) -> None:
+    from typing import get_args
+
+    from app.modules.settings.wiring import section_registry
+
+    too_long = []
+    for section in section_registry.all():
+        for name, field in section.model_fields.items():
+            types = [arg for arg in (get_args(field.annotation) or (field.annotation,)) if arg is not type(None)]
+            if types and types[0] in (int, float) and len(field.title or name) > NUMBER_TITLE_LIMIT:
+                too_long.append(f"{section.__name__}.{name}: {field.title}")
+
+    assert too_long == [], "shorten the title and move the rest to the description"

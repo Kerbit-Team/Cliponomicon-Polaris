@@ -363,3 +363,62 @@ def test_changing_your_own_password_in_the_backoffice_keeps_this_session(screens
     assert not result.last_message.is_error
     assert screens.sessions.sessions[this.id].revoked_at is None
     assert screens.sessions.sessions[other.id].revoked_at is not None
+
+
+# --- Mateu's English texts in Spanish (B-119) ----------------------------------------
+
+
+def _labels(node) -> list[str]:
+    if isinstance(node, dict):
+        own = [node["label"]] if node.get("type") == "Button" else []
+        return own + [label for value in node.values() for label in _labels(value)]
+    if isinstance(node, list):
+        return [label for value in node for label in _labels(value)]
+    return []
+
+
+@pytest.mark.http
+def test_mateu_buttons_reach_the_browser_in_spanish(app, client, monkeypatch) -> None:
+    root = make_user(username="root", role=UserRole.SUPER_ADMIN)
+    users = FakeUserRepository([root, make_user(username="Delete")])
+
+    @contextmanager
+    def services():
+        yield SimpleNamespace(user_repository=users, list_users=ListUsers(users), get_user=GetUser(users))
+
+    monkeypatch.setattr(accounts_backoffice, "_open_accounts_services", services)
+    app.state.backoffice_user_resolver = lambda token: root
+    client.cookies.set(SESSION_COOKIE, "token-root", path="/backoffice")
+
+    answer = client.post(
+        "/backoffice/mateu/v3/sync/users", json={"route": "users", "actionId": "", "componentState": {}}
+    ).json()
+
+    labels = _labels(answer)
+    assert "Nuevo" in labels and "New" not in labels
+    # Data is never translated: a user called «Delete» keeps its name.
+    search = client.post(
+        "/backoffice/mateu/v3/sync/users", json={"route": "users", "actionId": "search", "componentState": {}}
+    ).text
+    assert '"Delete"' in search
+
+
+@pytest.mark.unit
+def test_translate_mateu_texts_touches_only_mateu_places() -> None:
+    from app.bootstrap.backoffice.mount import translate_mateu_texts
+
+    payload = {
+        "toolbar": [{"type": "Button", "label": "Save"}, {"type": "Button", "label": "Reprocesar"}],
+        "drawer": {"type": "Drawer", "headerTitle": "Edit"},
+        "messages": [{"variant": "success", "text": "Saved"}],
+        "rows": [{"title": "Delete", "label": "Cancel"}],
+    }
+
+    assert translate_mateu_texts(payload) is True
+    assert payload == {
+        "toolbar": [{"type": "Button", "label": "Guardar"}, {"type": "Button", "label": "Reprocesar"}],
+        "drawer": {"type": "Drawer", "headerTitle": "Editar"},
+        "messages": [{"variant": "success", "text": "Guardado"}],
+        "rows": [{"title": "Delete", "label": "Cancel"}],
+    }
+    assert translate_mateu_texts(payload) is False

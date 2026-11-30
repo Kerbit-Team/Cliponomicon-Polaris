@@ -18,16 +18,16 @@ class SupervisorSettings(SettingsSection):
     section_key = "supervisor"
     section_title = "Supervisor"
 
-    min_processes: int = Field(1, ge=1, le=64, title="Mínimo de procesos de trabajo")
+    min_processes: int = Field(1, ge=1, le=64, title="Procesos mínimos", description="Mínimo de procesos de trabajo.")
     max_processes: int = Field(
         0,
         ge=0,
         le=64,
-        title="Máximo de procesos de trabajo",
-        description="0: automático (núcleos − 1, al menos 1).",
+        title="Procesos máximos",
+        description="Máximo de procesos de trabajo. 0: automático (núcleos − 1, al menos 1).",
     )
     idle_minutes: int = Field(
-        2, ge=1, le=120, title="Minutos sin trabajo antes de quitar un proceso"
+        2, ge=1, le=120, title="Inactividad (min)", description="Minutos sin trabajo antes de quitar un proceso."
     )
     memory_limit_percent: int = Field(
         85,
@@ -37,41 +37,42 @@ class SupervisorSettings(SettingsSection):
         description="Por encima no se añaden procesos.",
     )
     cooldown_seconds: int = Field(
-        15, ge=1, le=600, title="Espera entre cambios de procesos (segundos)"
+        15, ge=1, le=600, title="Entre cambios (s)", description="Espera entre cambios de procesos."
     )
     shutdown_grace_minutes: int = Field(
         5,
         ge=0,
         le=60,
-        title="Espera del apagado (minutos)",
-        description="Tiempo para que terminen los trabajos en curso al parar; los que no, vuelven a la cola.",
+        title="Apagado (min)",
+        description="Espera del apagado: tiempo para que terminen los trabajos en curso al parar; los que no, vuelven a la cola.",
     )
     nice: int = Field(
         10,
         ge=0,
         le=19,
-        title="Prioridad de los procesos (nice)",
-        description="Más alto: menos prioridad.",
+        title="Prioridad (nice)",
+        description="De los procesos de trabajo. Más alto: menos prioridad.",
     )
     heartbeat_seconds: int = Field(
         10,
         ge=2,
         le=300,
-        title="Latido del supervisor (segundos)",
-        description="Cada cuánto anota su estado en la lista «Workers» de «Estado».",
+        title="Latido (s)",
+        description="Del supervisor: cada cuánto anota su estado en la lista «Workers» de «Estado».",
     )
     down_after_seconds: int = Field(
         30,
         ge=5,
         le=3600,
-        title="Sin latido para darlo por caído (segundos)",
-        description="Debe ser mayor que el latido.",
+        title="Caído tras (s)",
+        description="Sin latido durante este tiempo, el worker se da por caído. Debe ser mayor que el latido.",
     )
     node_retention_hours: int = Field(
         24,
         ge=1,
         le=720,
-        title="Horas que se guardan los workers parados o caídos",
+        title="Retención (h)",
+        description="Horas que se guardan los workers parados o caídos.",
     )
 
     @model_validator(mode="after")

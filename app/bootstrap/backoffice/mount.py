@@ -80,6 +80,56 @@ def add_brand(
     return changed
 
 
+# Texts Mateu's Python server writes in English whatever the locale (B-119), and their Spanish.
+MATEU_TEXTS = {
+    "New": "Nuevo",
+    "Edit": "Editar",
+    "Save": "Guardar",
+    "Cancel": "Cancelar",
+    "Delete": "Borrar",
+    "Back to list": "Volver a la lista",
+    "Select": "Elegir",
+    "Prev": "Anterior",
+    "Next": "Siguiente",
+    "Add another": "Añadir otro",
+    "Save and add another": "Guardar y añadir otro",
+    "Saved": "Guardado",
+    "Saved successfully": "Guardado",
+    "Deleted": "Borrado",
+}
+
+
+def translate_mateu_texts(payload: object, texts: dict[str, str] = MATEU_TEXTS) -> bool:
+    """Put in Spanish the button labels, drawer titles and notices Mateu writes in English.
+
+    Why it exists:
+        Mateu's Python server writes «New», «Save», «Back to list», «Saved»…
+        in English, ignoring ``locale`` and the translator (B-119). Only those
+        places are touched (a ``Button``'s label, a ``Drawer``'s title and the
+        answer's ``messages``), and only an exact known text, so a clip titled
+        «Delete» stays as it is. Remove this once Mateu translates them.
+        Returns whether anything changed.
+    """
+    changed = False
+    if isinstance(payload, dict):
+        kind = payload.get("type")
+        key = "label" if kind == "Button" else "headerTitle" if kind == "Drawer" else None
+        if key and payload.get(key) in texts:
+            payload[key] = texts[payload[key]]
+            changed = True
+        for name, value in payload.items():
+            if name == "messages" and isinstance(value, list):
+                for message in value:
+                    if isinstance(message, dict) and message.get("text") in texts:
+                        message["text"] = texts[message["text"]]
+                        changed = True
+            changed = translate_mateu_texts(value, texts) or changed
+    elif isinstance(payload, list):
+        for value in payload:
+            changed = translate_mateu_texts(value, texts) or changed
+    return changed
+
+
 def prefix_navigations(payload: dict, base: str = BACKOFFICE_PATH) -> bool:
     """Put the backoffice prefix in front of the ``NavigateTo`` paths Mateu answers.
 
@@ -152,7 +202,10 @@ def mount_backoffice(app: FastAPI) -> None:
             body = b"".join([chunk async for chunk in response.body_iterator])
             payload = json.loads(body) if body else None
             if isinstance(payload, dict) and (
-                prefix_navigations(payload) | keep_bulk_actions_local(payload) | add_brand(payload)
+                prefix_navigations(payload)
+                | keep_bulk_actions_local(payload)
+                | add_brand(payload)
+                | translate_mateu_texts(payload)
             ):
                 body = json.dumps(payload).encode()
             headers = {k: v for k, v in response.headers.items() if k.lower() != "content-length"}

@@ -28,31 +28,31 @@ class SessionSettings(SettingsSection):
         15,
         ge=1,
         le=1440,
-        title="Duración del token de acceso (minutos)",
-        description="También es lo que dura la sesión del backoffice. Afecta a los tokens nuevos.",
+        title="Token de acceso (min)",
+        description="Cuánto dura el token de acceso. También es lo que dura la sesión del backoffice. Afecta a los tokens nuevos.",
     )
     browser_session_hours: int = Field(
         12,
         ge=1,
         le=168,
-        title="Sesión sin «Recuérdame» (horas)",
-        description="Desde el inicio de sesión. Además, la cookie se borra al cerrar el navegador.",
+        title="Sin «Recuérdame» (h)",
+        description="Sesión sin «Recuérdame», desde el inicio de sesión. Además, la cookie se borra al cerrar el navegador.",
     )
     remember_days: int = Field(
-        30, ge=1, le=365, title="Sesión con «Recuérdame» (días)", description="Desde el último uso: cada renovación la alarga."
+        30, ge=1, le=365, title="Con «Recuérdame» (días)", description="Sesión con «Recuérdame», desde el último uso: cada renovación la alarga."
     )
     absolute_days: int = Field(
         90,
         ge=1,
         le=3650,
-        title="Tope de una sesión (días)",
+        title="Tope de sesión (días)",
         description="Desde el inicio de sesión, con o sin «Recuérdame». Después hay que volver a entrar.",
     )
     reuse_grace_seconds: int = Field(
         30,
         ge=0,
         le=300,
-        title="Margen al renovar (segundos)",
+        title="Margen al renovar (s)",
         description=(
             "Tras renovar, el token anterior aún sirve una vez durante este tiempo, para dos pestañas que renuevan a "
             "la vez. Fuera de él, reutilizarlo cierra la sesión. 0: sin margen."
@@ -62,8 +62,8 @@ class SessionSettings(SettingsSection):
         30,
         ge=0,
         le=3650,
-        title="Conservar sesiones cerradas (días)",
-        description="La purga diaria borra las sesiones cerradas o caducadas hace más de estos días. 0: no se borran.",
+        title="Retención (días)",
+        description="Sesiones cerradas o caducadas: la purga diaria borra las de hace más de estos días. 0: no se borran.",
     )
     refresh_token_delivery: RefreshTokenDelivery = Field(
         RefreshTokenDelivery.COOKIE,

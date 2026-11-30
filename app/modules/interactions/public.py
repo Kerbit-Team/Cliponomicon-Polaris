@@ -13,13 +13,13 @@ class InteractionsSettings(SettingsSection):
         2,
         ge=1,
         le=20,
-        title="Máximo de reacciones por usuario",
-        description="Tipos de reacción distintos que una persona puede dejar en un mismo vídeo.",
+        title="Reacciones por usuario",
+        description="Máximo de tipos de reacción distintos que una persona puede dejar en un mismo vídeo.",
     )
     max_comment_length: int = Field(
         2000,
         ge=1,
         le=10000,
-        title="Longitud máxima de un comentario",
-        description="Caracteres, sin contar los espacios de los extremos. Afecta a los comentarios nuevos y a las ediciones.",
+        title="Longitud máxima",
+        description="De un comentario, en caracteres, sin contar los espacios de los extremos. Afecta a los comentarios nuevos y a las ediciones.",
     )

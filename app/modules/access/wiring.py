@@ -41,16 +41,16 @@ class AccessSettings(SettingsSection):
     section_title = "Acceso"
 
     link_default_days: int = Field(
-        7, ge=1, le=365, title="Duración por defecto de un enlace (días)",
-        description="Si se crea un enlace sin duración. Si supera el máximo, se usa el máximo.",
+        7, ge=1, le=365, title="Por defecto (días)",
+        description="Duración de un enlace que se crea sin ella. Si supera el máximo, se usa el máximo.",
     )
     link_max_days: int = Field(
-        30, ge=1, le=365, title="Duración máxima de un enlace (días)",
-        description="Ningún enlace temporal dura más.",
+        30, ge=1, le=365, title="Duración máxima (días)",
+        description="De un enlace temporal: ninguno dura más.",
     )
     link_retention_days: int = Field(
-        30, ge=1, le=365, title="Días que se guardan los enlaces caducados o revocados",
-        description="Pasado este tiempo, se borran.",
+        30, ge=1, le=365, title="Retención (días)",
+        description="Días que se guardan los enlaces caducados o revocados; después se borran.",
     )
 
 

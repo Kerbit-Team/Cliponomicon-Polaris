@@ -1,12 +1,12 @@
 # Aspecto del backoffice
 
-**Estado:** Fase A HECHA; fase B PENDIENTE
+**Estado:** HECHO (2026-11-30)
 **Backlog:** B-138, B-113, B-119 · **Requisitos:** — · **Conduce:** SrSpooderman
 
 | Fase | Se ocupa de | Necesita | Estado |
 |---|---|---|---|
 | A | Marca y estructura: logo, favicon, color, título, menú por grupos, modo oscuro y login | — | `HECHA (2026-11-29)` |
-| B | Pantallas: «Estado» como panel, etiquetas cortadas (B-113) y botones en inglés (B-119) | A (color y marca) | `PENDIENTE` |
+| B | Pantallas: «Estado» como panel, etiquetas cortadas (B-113) y botones en inglés (B-119) | A (color y marca) | `HECHA (2026-11-30)` |
 
 ## El encargo
 
@@ -37,13 +37,24 @@
 - **¿Renderizador Redwood?** Se probó en el stack y funciona con nuestras pantallas, pero no tiene modo oscuro y carga
   sus ficheros desde la web de Oracle (71 peticiones a `static.oracle.com` al entrar). Se queda Vaadin.
 - **¿Renderizador propio?** Se descartó: sería un frontend aparte (semanas de trabajo y mantenerlo con cada versión de
-  Mateu) y va contra la regla de [backoffice.md](../rules/backoffice.md).
+  Mateu) y va contra la regla de [backoffice.md](../../rules/backoffice.md).
 - **Disposición:** `HAMBURGER_MENU`, la única que tiene a la vez cabecera (título e interruptor), menú por grupos a la
   izquierda y color de marca. El logo no sale en su cabecera; sí en el favicon y el login.
 
+### Respondido al abrir la fase B (2026-11-30)
+
+- **Tarjetas de «Estado»:** cada una lleva a su pantalla al pulsarla («Fallidos» a «Vídeos», «Flujos muertos» a
+  «Flujos muertos»…).
+- **B-119:** los textos están escritos a mano en el servidor de Mateu y no hay forma oficial de traducirlos. Se
+  traducen en nuestras respuestas, con una lista fija en `mount.py` (rodeo como `add_brand`), hasta que Mateu lo
+  arregle.
+- **B-113:** primero se eligió ensanchar los campos con `Colspan`. Al probarlo, ni `Colspan` ni `Style` ensanchan el
+  control numérico de Mateu (unos 190 px fijos): crece el hueco, no el campo. Segunda respuesta (2026-11-30): títulos
+  más cortos en los números que se cortan, y lo que se quita pasa a la ayuda.
+
 ## Contra qué corre
 
-- **Todo backoffice se hace con Mateu** ([backoffice.md](../rules/backoffice.md)), sin frontend a mano. El login es la
+- **Todo backoffice se hace con Mateu** ([backoffice.md](../../rules/backoffice.md)), sin frontend a mano. El login es la
   excepción que ya existe: una página nuestra (`accounts/entrypoints/backoffice_auth.py`).
 - **Lo que falla o falta en Mateu se apunta como hallazgo `[MATEU]`**, y el rodeo en el código es el mínimo.
 - **`mateu-ui==3.0.6` y el jar del renderizador van fijados a la misma versión**; este plan no los cambia.
@@ -84,20 +95,20 @@
   si el sistema lo usa (`prefers-color-scheme`).
 - [x] Tests: el menú y sus grupos, el logo y el favicon en la respuesta de sincronización, las rutas de las imágenes y
   el HTML del login.
-- [x] Notas: [backoffice.md](../notes/backoffice.md) (marca y menú) y [backoffice.md](../rules/backoffice.md) (dónde
+- [x] Notas: [backoffice.md](../../notes/backoffice.md) (marca y menú) y [backoffice.md](../../rules/backoffice.md) (dónde
   va una pantalla nueva en el menú).
 
 ## Fase B: pantallas
 
-- [ ] «Estado» como `Dashboard`: tarjetas con las cifras clave (clips listos, pendientes y fallidos; flujos en curso y
+- [x] «Estado» como `Dashboard`: tarjetas con las cifras clave (clips listos, pendientes y fallidos; flujos en curso y
   muertos; workers; mensajes sin publicar) y los fallos recientes en un panel. Las cifras que indican un problema
   (fallidos, muertos) se resaltan cuando no son cero.
-- [ ] B-113: títulos más cortos en los campos de Configuración que Mateu corta, con el detalle en la ayuda.
-- [ ] B-119: traducir desde nuestro lado los botones que pone el servidor de Python («New», «Edit», «Save», «Cancel»,
+- [x] B-113: títulos más cortos en los campos numéricos de Configuración que Mateu corta, con el detalle en la ayuda.
+- [x] B-119: traducir desde nuestro lado los botones que pone el servidor de Python («New», «Edit», «Save», «Cancel»,
   «Delete», «Back to list» y el aviso «Saved») si Mateu da cómo hacerlo. Si no, el hallazgo `[MATEU]` queda abierto
   con lo que se probó.
-- [ ] Tests: las cifras y el resaltado de «Estado» con `MateuTest`; los títulos de Configuración.
-- [ ] Notas: [backoffice.md](../notes/backoffice.md).
+- [x] Tests: las cifras y el resaltado de «Estado» con `MateuTest`; los títulos de Configuración.
+- [x] Notas: [backoffice.md](../../notes/backoffice.md).
 
 ## Cómo se verá
 
@@ -129,6 +140,19 @@
 - **Verificado:** `./run check` en verde; en el stack, con Playwright y un super_admin temporal ya borrado, capturas
   del login, «Estado» y «Vídeos» en claro y en oscuro, el interruptor de tema con el sistema en claro, el favicon y las
   cinco disposiciones de menú.
+
+### Fase B (2026-11-30)
+
+- **Construido:** «Estado» como `Dashboard` en `app/bootstrap/backoffice/status.py` (diez tarjetas con `build_cards`, rojo
+  en las cifras de problema, enlace de cada tarjeta a su pantalla y paneles Workers, Últimos clips fallidos e
+  Instancia); `translate_mateu_texts` en `mount.py` (B-119); 40 títulos numéricos de Configuración más cortos, con lo
+  quitado en la ayuda (B-113).
+- **En qué se apartó del plan:** B-113 se pensó con `Colspan`, pero ni `Colspan` ni `Style` ensanchan el control
+  numérico, así que se acortaron los títulos (segunda respuesta del usuario). Eran 40, no unos 15 como se estimó. El
+  límite medido en el navegador es 23 caracteres. «Fallidos» abre «Vídeos» ya filtrado (`?status=FAILED`).
+- **Verificado:** `./run check` en verde; en el stack, con Playwright y un super_admin temporal ya borrado: «Estado» en
+  claro y en oscuro, el clic en «Fallidos» y «Flujos muertos», «Vídeos» filtrado, los botones de usuarios en castellano y
+  el aviso «Guardado», y las once pantallas de Configuración antes y después.
 
 ## Al terminar
 

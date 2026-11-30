@@ -40,6 +40,10 @@ mínimo.
   `mount.py` (hallazgo `2026-11-29-mateu-app-logo`). La disposición es `HAMBURGER_MENU`, la única que tiene cabecera,
   menú a la izquierda y color (B-138). Una
   pantalla nueva va en su grupo del menú en `shell.py` (Contenido, Usuarios, Operación o Configuración);
+- los botones y avisos que escribe Mateu («New», «Save», «Back to list», «Saved»…) salen en inglés: `translate_mateu_texts`
+  en `mount.py` los pasa a castellano con una lista fija (`MATEU_TEXTS`, B-119). Uno nuevo se añade a esa lista;
+- el campo numérico mide unos 190 px y corta un título de más de 23 caracteres, y ningún marcador lo ensancha: el título
+  se acorta y el resto va a la ayuda (B-113, test en `tests/settings/test_module_sections.py`);
 - al arrancar avisa una vez de que «Mateu does not authenticate»: es informativo, la identidad la pone nuestro middleware;
 - los campos son editables salvo que se marque la vista con `@read_only` o el campo con `Disabled()`;
 - una tabla (`list[Fila]`) dentro de una vista editable sale con botones para añadir, quitar y editar filas, y ningún

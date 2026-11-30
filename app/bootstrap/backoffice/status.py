@@ -5,14 +5,21 @@ know about each other; each module only gives its own figures.
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, fields
 from datetime import datetime
 from typing import Annotated
 
-from mateu_ui.uidl import Label, Section, button, eyes_only, read_only, title, ui
+from mateu_ui.uidl import Dashboard, Label, Panel, action, button, eyes_only, title, ui
+from mateu_ui.uidl.components import Component, MetricCard, Text
+from mateu_ui.uidl.listing import PageResult
+from mateu_ui.uidl.more_components import Grid, GridColumn
 
 from app.modules.accounts.application.overview import AccountsOverview, get_accounts_overview
 from app.modules.accounts.domain.ports import UserRepository
+from app.modules.accounts.entrypoints.backoffice import USERS_ROUTE
+from app.modules.media.entrypoints.backoffice import WORKER_EVENTS_ROUTE
+from app.modules.orchestration.entrypoints.backoffice import DEAD_FLOWS_ROUTE, FLOWS_ROUTE
+from app.modules.videos.entrypoints.backoffice import VIDEOS_ROUTE
 from app.modules.media.public import VideoProcessingStatus
 from app.modules.orchestration.domain.model import FlowStatus
 from app.modules.videos.application.list_videos import ListVideos, ListVideosQuery
@@ -167,27 +174,107 @@ def _failed_row(video: Video) -> FailedClipRow:
     )
 
 
+# Where each card leads (B-138): the screen where its figure is dealt with.
+CARD_ROUTES = {
+    "openVideos": f"/{VIDEOS_ROUTE}",
+    "openFailedVideos": f"/{VIDEOS_ROUTE}?status=FAILED",  # the listing reads its filters from the URL
+    "openFlows": f"/{FLOWS_ROUTE}",
+    "openDeadFlows": f"/{DEAD_FLOWS_ROUTE}",
+    "openWorkerEvents": f"/{WORKER_EVENTS_ROUTE}",
+    "openUsers": f"/{USERS_ROUTE}",
+}
+# A card whose figure means something is wrong is drawn in the error colour.
+ALERT_STYLE = "color: var(--lumo-error-text-color); border-color: var(--lumo-error-color-50pct)"
+
+
+def _card(title: str, value: object, action_id: str | None = None, alert: bool = False, description: str | None = None):
+    return MetricCard(
+        title=title,
+        value=str(value),
+        action_id=action_id,
+        description=description,
+        style=ALERT_STYLE if alert else None,
+    )
+
+
+def build_cards(
+    overview: InstanceOverview, messaging: MessagingOverview, workers: list[WorkerNodeRow]
+) -> dict[str, MetricCard]:
+    """The figures of the panel as cards, keyed by the view field that holds each one.
+
+    Why it exists:
+        Which figure counts as a problem is the point of the panel: failed
+        clips, dead flows, a NATS that does not answer, a fallen worker or no
+        super admin are drawn in the error colour so they stand out.
+    """
+    clips = overview.clips
+    running = sum(1 for row in workers if row.state == NODE_STATES[NodeState.RUNNING])
+    fallen = any(row.state == NODE_STATES[NodeState.DOWN] for row in workers)
+    nats_down = messaging.queued_jobs is None
+    accounts = overview.accounts
+    return {
+        "ready": _card("Clips listos", clips[VideoProcessingStatus.READY], "openVideos"),
+        "pending": _card("Pendientes", clips[VideoProcessingStatus.PENDING], "openVideos"),
+        "processing": _card("Procesando", clips[VideoProcessingStatus.PROCESSING], "openVideos"),
+        "failed": _card(
+            "Fallidos", clips[VideoProcessingStatus.FAILED], "openFailedVideos",
+            alert=clips[VideoProcessingStatus.FAILED] > 0,
+        ),
+        "running_flows": _card("Flujos en curso", messaging.running_flows, "openFlows"),
+        "dead_flows": _card("Flujos muertos", messaging.dead_flows, "openDeadFlows", alert=messaging.dead_flows > 0),
+        "unpublished": _card("Mensajes sin publicar", messaging.unpublished, description="Outbox"),
+        "queued_orders": _card(
+            "Trabajos en cola", "NATS no responde" if nats_down else messaging.queued_jobs,
+            description="Flujo JOBS", alert=nats_down,
+        ),
+        "workers": _card(
+            "Workers activos", f"{running} de {len(workers)}", "openWorkerEvents", alert=fallen or not workers,
+        ),
+        "users": _card(
+            "Usuarios", accounts.total_users, "openUsers", alert=not accounts.has_super_admin,
+            description=f"{accounts.active_users} activos" + ("" if accounts.has_super_admin else " · sin super admin"),
+        ),
+    }
+
+
+def _camel(name: str) -> str:
+    head, *rest = name.split("_")
+    return head + "".join(part.capitalize() for part in rest)
+
+
+def _grid(row_type: type, rows: list) -> Grid:
+    """A read-only table of dataclass rows, with the column titles of their ``Label`` markers."""
+    columns = []
+    for f in fields(row_type):
+        label = next(m.value for m in f.type.__metadata__ if isinstance(m, Label))
+        columns.append(GridColumn(id=_camel(f.name), label=label))
+    content = [{_camel(f.name): getattr(row, f.name) for f in fields(row_type)} for row in rows]
+    return Grid(content=tuple(columns), page=PageResult(content=content, total_elements=len(rows)), compact=True)
+
+
+def _empty(text: str) -> Text:
+    return Text(text=text)
+
+
 @ui("status")
 @title("Estado de la instancia")
-@read_only
 @eyes_only(roles=[Role.ADMIN.value, Role.SUPER_ADMIN.value])
-class InstanceStatus:
-    version: Annotated[str, Label("Versión"), Section("Instancia")] = ""
-    has_super_admin: Annotated[bool, Label("Hay super admin")] = False
-    total_users: Annotated[int, Label("Usuarios")] = 0
-    active_users: Annotated[int, Label("Usuarios activos")] = 0
-    pending: Annotated[int, Label("Pendientes"), Section("Clips")] = 0
-    processing: Annotated[int, Label("Procesando")] = 0
-    ready: Annotated[int, Label("Listos")] = 0
-    failed: Annotated[int, Label("Fallidos")] = 0
-    running_flows: Annotated[int, Label("Flujos en curso"), Section("Flujos y mensajería")] = 0
-    dead_flows: Annotated[int, Label("Flujos muertos")] = 0
-    unpublished: Annotated[int, Label("Mensajes sin publicar (outbox)")] = 0
-    queued_orders: Annotated[str, Label("Trabajos pendientes en JOBS")] = ""
-    worker_nodes: Annotated[list[WorkerNodeRow], Label("Workers"), Section("Workers")] = field(default_factory=list)
-    recent_failures: Annotated[list[FailedClipRow], Label("Últimos clips fallidos"), Section("Fallos recientes")] = field(
-        default_factory=list
-    )
+class InstanceStatus(Dashboard):
+    """The backoffice home: a band of cards and, below, the workers, the failures and the instance."""
+
+    ready: MetricCard | None = None
+    pending: MetricCard | None = None
+    processing: MetricCard | None = None
+    failed: MetricCard | None = None
+    running_flows: MetricCard | None = None
+    dead_flows: MetricCard | None = None
+    unpublished: MetricCard | None = None
+    queued_orders: MetricCard | None = None
+    workers: MetricCard | None = None
+    users: MetricCard | None = None
+    worker_nodes: Annotated[Component | None, Panel("Workers", col_span=3)] = None
+    recent_failures: Annotated[Component | None, Panel("Últimos clips fallidos", col_span=2)] = None
+    instance: Annotated[Component | None, Panel("Instancia")] = None
 
     def __init__(self) -> None:
         # Mateu builds a new view on every request, so the data is always fresh.
@@ -195,23 +282,43 @@ class InstanceStatus:
 
     def _load(self) -> None:
         overview = _load_overview(backoffice_actor())
-        self.version = APP_VERSION
-        self.has_super_admin = overview.accounts.has_super_admin
-        self.total_users = overview.accounts.total_users
-        self.active_users = overview.accounts.active_users
-        self.pending = overview.clips[VideoProcessingStatus.PENDING]
-        self.processing = overview.clips[VideoProcessingStatus.PROCESSING]
-        self.ready = overview.clips[VideoProcessingStatus.READY]
-        self.failed = overview.clips[VideoProcessingStatus.FAILED]
-        self.recent_failures = [_failed_row(video) for video in overview.recent_failures]
         messaging = _load_messaging()
-        self.running_flows = messaging.running_flows
-        self.dead_flows = messaging.dead_flows
-        self.unpublished = messaging.unpublished
-        self.queued_orders = "NATS no responde" if messaging.queued_jobs is None else str(messaging.queued_jobs)
-        self.worker_nodes = _load_workers()
+        workers = _load_workers()
+        for name, card in build_cards(overview, messaging, workers).items():
+            setattr(self, name, card)
+        self.worker_nodes = _grid(WorkerNodeRow, workers) if workers else _empty("Ningún worker ha dado señales.")
+        failures = [_failed_row(video) for video in overview.recent_failures]
+        self.recent_failures = _grid(FailedClipRow, failures) if failures else _empty("Ningún clip ha fallado.")
+        self.instance = Text(text=f"Versión {APP_VERSION}")
+
+    def columns(self) -> int:
+        return 3
 
     @button("Refrescar")
     def refresh(self):
         self._load()
         return self
+
+    @action()
+    def open_videos(self) -> str:
+        return CARD_ROUTES["openVideos"]
+
+    @action()
+    def open_failed_videos(self) -> str:
+        return CARD_ROUTES["openFailedVideos"]
+
+    @action()
+    def open_flows(self) -> str:
+        return CARD_ROUTES["openFlows"]
+
+    @action()
+    def open_dead_flows(self) -> str:
+        return CARD_ROUTES["openDeadFlows"]
+
+    @action()
+    def open_worker_events(self) -> str:
+        return CARD_ROUTES["openWorkerEvents"]
+
+    @action()
+    def open_users(self) -> str:
+        return CARD_ROUTES["openUsers"]
