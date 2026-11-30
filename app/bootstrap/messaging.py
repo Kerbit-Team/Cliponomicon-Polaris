@@ -21,27 +21,27 @@ class MessagingSettings(SettingsSection):
         5,
         ge=1,
         le=60,
-        title="Revisión del outbox (segundos)",
+        title="Revisión outbox (s)",
         description="Cada cuánto mira el relay si hay mensajes sin publicar, por si se perdió el aviso.",
     )
     outbox_retention_days: int = Field(
-        7, ge=0, le=365, title="Días que se guardan los mensajes publicados", description="0: no se borran nunca."
+        7, ge=0, le=365, title="Publicados (días)", description="Días que se guardan los mensajes publicados del outbox. 0: no se borran nunca."
     )
     processed_retention_days: int = Field(
         14,
         ge=0,
         le=365,
-        title="Días que se recuerdan los mensajes ya procesados",
-        description="Conviene que sean más que los días de los eventos. 0: no se borran nunca.",
+        title="Procesados (días)",
+        description="Días que se recuerdan los mensajes ya procesados. Conviene que sean más que los días de los eventos. 0: no se borran nunca.",
     )
-    events_retention_days: int = Field(7, ge=1, le=365, title="Días que se guardan los eventos en NATS")
-    events_max_size_mb: int = Field(1024, ge=16, title="Tamaño máximo de los eventos en NATS (MB)")
-    jobs_max_size_mb: int = Field(1024, ge=16, title="Tamaño máximo de la cola de trabajos en NATS (MB)")
+    events_retention_days: int = Field(7, ge=1, le=365, title="Eventos NATS (días)", description="Días que se guardan los eventos en NATS.")
+    events_max_size_mb: int = Field(1024, ge=16, title="Eventos NATS (MB)", description="Tamaño máximo de los eventos en NATS.")
+    jobs_max_size_mb: int = Field(1024, ge=16, title="Cola de trabajos (MB)", description="Tamaño máximo de la cola de trabajos en NATS.")
     job_heartbeat_seconds: int = Field(
         30,
         ge=5,
         le=600,
-        title="Aviso de trabajo en marcha (segundos)",
+        title="Aviso en marcha (s)",
         description="Cada cuánto dice un trabajo largo que sigue vivo. Sin aviso en el triple de este tiempo, "
         "otro ejecutor lo retoma.",
     )

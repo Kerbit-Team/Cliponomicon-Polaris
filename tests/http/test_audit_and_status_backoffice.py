@@ -91,8 +91,27 @@ def test_audit_detail_shows_the_changes(audit_screen) -> None:
     assert '"after": "admin"' in detail.field("metadata").value
 
 
-@pytest.mark.http
-def test_status_panel_joins_the_figures_of_every_module(monkeypatch) -> None:
+def _cards(screen) -> dict[str, dict]:
+    """The metric cards of a rendered dashboard, by title."""
+    found = {}
+
+    def walk(node):
+        if isinstance(node, dict):
+            metadata = node.get("metadata") or {}
+            if metadata.get("type") == "MetricCard":
+                found[metadata["title"]] = {**metadata, "style": node.get("style") or metadata.get("style")}
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    walk(screen.component)
+    return found
+
+
+@pytest.fixture
+def status_screen(monkeypatch):
     owner = make_user(username="ana")
     videos = FakeVideoRepository(
         [
@@ -130,31 +149,67 @@ def test_status_panel_joins_the_figures_of_every_module(monkeypatch) -> None:
 
     nodes = [node("w-live", 5, memory=62.4), node("w-killed", 31), node("w-stopped", 600, stopped=True)]
     monkeypatch.setattr(status_backoffice, "_load_workers", lambda: status_backoffice.worker_rows(nodes, now, 30))
+    return nats
 
+
+@pytest.mark.http
+def test_status_panel_shows_a_card_per_figure_and_marks_the_problems(status_screen) -> None:
+    screen = MateuTest(status_backoffice).open("/status", _identity())
+    cards = _cards(screen)
+
+    values = {title: card["value"] for title, card in cards.items()}
+    assert values == {
+        "Clips listos": "1", "Pendientes": "1", "Procesando": "0", "Fallidos": "1",
+        "Flujos en curso": "2", "Flujos muertos": "1", "Mensajes sin publicar": "3", "Trabajos en cola": "4",
+        "Workers activos": "1 de 3", "Usuarios": "2",
+    }
+    alerts = {title for title, card in cards.items() if card["style"]}
+    # A failed clip, a dead flow, a fallen worker and no super admin; the rest are fine.
+    assert alerts == {"Fallidos", "Flujos muertos", "Workers activos", "Usuarios"}
+    assert screen.shows("Roto") and screen.shows("w-killed") and screen.shows("Caído") and screen.shows("62 %")
+
+    status_screen["up"] = False
+    refreshed = screen.button("Refrescar").press()
+    assert _cards(refreshed)["Trabajos en cola"]["value"] == "NATS no responde"
+    assert _cards(refreshed)["Trabajos en cola"]["style"]
+
+
+@pytest.mark.http
+@pytest.mark.parametrize(
+    ("action", "route"),
+    [
+        ("openFailedVideos", "/videos?status=FAILED"),
+        ("openDeadFlows", "/dead-flows"),
+        ("openFlows", "/flows"),
+        ("openWorkerEvents", "/worker-events"),
+        ("openUsers", "/users"),
+    ],
+)
+def test_each_status_card_leads_to_its_screen(status_screen, action, route) -> None:
     screen = MateuTest(status_backoffice).open("/status", _identity())
 
-    names = ("totalUsers", "hasSuperAdmin", "pending", "ready", "failed")
-    assert {name: screen.field(name).value for name in names} == {
-        "totalUsers": 2, "hasSuperAdmin": False, "pending": 1, "ready": 1, "failed": 1,
-    }
-    assert not {"redis", "workers", "queuedJobs", "failedJobs"} & set(screen.state)  # «Cola» left with RQ (1.8b)
-    assert [row["title"] for row in screen.state["recentFailures"]] == ["Roto"]
+    assert any(action == card.get("actionId") for card in _cards(screen).values())
+    after = screen.run(action)
+    assert [command.data for command in after.commands if command.type == "NavigateTo"] == [route]
 
-    names = ("runningFlows", "deadFlows", "unpublished", "queuedOrders")
-    assert {name: screen.field(name).value for name in names} == {
-        "runningFlows": 2, "deadFlows": 1, "unpublished": 3, "queuedOrders": "4",
-    }
 
-    workers = screen.state["workerNodes"]
-    assert [(row["node"], row["state"], row["memory"]) for row in workers] == [
-        ("w-live", "Activo", "62 %"), ("w-killed", "Caído", "—"), ("w-stopped", "Parado", "—"),
-    ]
-    assert (workers[0]["busy"], workers[0]["processes"], workers[0]["maxProcesses"]) == (1, 2, 3)
-    assert workers[0]["lastSeen"] == "2026-11-27 09:59:55"
+@pytest.mark.unit
+def test_status_cards_without_problems_carry_no_alert() -> None:
+    from app.modules.accounts.application.overview import AccountsOverview
 
-    nats["up"] = False
-    refreshed = next(button for button in screen.buttons if button.label == "Refrescar").press()
-    assert refreshed.field("queuedOrders").value == "NATS no responde"
+    overview = status_backoffice.InstanceOverview(
+        accounts=AccountsOverview(total_users=1, active_users=1, has_super_admin=True),
+        clips={status: 0 for status in VideoProcessingStatus},
+        recent_failures=[],
+    )
+    messaging = status_backoffice.MessagingOverview(running_flows=0, dead_flows=0, unpublished=0, queued_jobs=0)
+    workers = [status_backoffice.WorkerNodeRow(node="w", state="Activo")]
+
+    cards = status_backoffice.build_cards(overview, messaging, workers)
+
+    assert [name for name, card in cards.items() if card.style] == []
+    # No worker at all is a problem too: nothing would process the clips.
+    assert status_backoffice.build_cards(overview, messaging, [])["workers"].style
 
 
 @pytest.mark.http

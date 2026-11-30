@@ -121,6 +121,11 @@ sequenceDiagram
   `accounts`, `videos` y `media`. Vive en `bootstrap` porque esos módulos no se conocen entre sí. Desde el 1.6d, también
   flujos en curso y muertos, mensajes sin publicar del outbox y trabajos pendientes en `JOBS` («NATS no responde» si no contesta).
   Desde el 1.7c, la sección «Workers»: una fila por supervisor de `worker_nodes`, con estado Activo, Parado o Caído.
+  Desde B-138 (2026-11-30) es un `Dashboard` de Mateu: una banda de tarjetas (`MetricCard`, `build_cards`) y debajo los
+  paneles Workers, Últimos clips fallidos e Instancia. Las cifras que indican un problema salen en rojo: fallidos o
+  flujos muertos por encima de cero, NATS sin responder, un worker caído o ninguno, y ningún super admin. Cada tarjeta
+  lleva a su pantalla (`CARD_ROUTES`); «Fallidos» abre «Vídeos» con `?status=FAILED`, porque el listado lee sus
+  filtros de la URL.
 - Pantallas de todos los módulos obtienen quién actúa con `backoffice_actor()` (`app/shared/entrypoints/backoffice.py`).
 
 ## Ya decidido

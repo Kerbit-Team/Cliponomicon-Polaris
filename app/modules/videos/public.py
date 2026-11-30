@@ -14,5 +14,5 @@ class VideosSettings(SettingsSection):
     section_title = "Vídeos"
 
     max_tags_per_video: int = Field(
-        6, ge=0, le=50, title="Máximo de etiquetas por vídeo", description="0: los vídeos no pueden llevar etiquetas."
+        6, ge=0, le=50, title="Etiquetas por vídeo", description="Máximo por vídeo. 0: los vídeos no pueden llevar etiquetas."
     )

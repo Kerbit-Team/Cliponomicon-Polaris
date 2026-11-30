@@ -23,9 +23,14 @@ Probado en el navegador, con el renderizador Vaadin 3.0.6 (2026-11-29):
 `prefix_navigations` añade el prefijo (B-118). Respeta los valores que Mateu ponga. El `style` lleva las variables de
 Lumo del color con `light-dark()`, para que sirva en claro y en oscuro.
 
+- **El campo numérico tiene un ancho fijo** (unos 190 px) y corta los títulos de más de 23 caracteres. `Colspan` y
+  `Style("width: 100%")` ensanchan el hueco del campo, no el control (2026-11-30). Rodeo: títulos cortos (B-113).
+- **Los textos del servidor salen en inglés** («New», «Save», «Back to list», «Saved»…) aunque se use `locale="es"`
+  (B-119). Rodeo: `translate_mateu_texts` en `mount.py`.
+
 **Propuesta para Mateu:** `@app(logo=..., favicon=...)`, quizá un `logo_dark` para el modo oscuro, que `accentColor`
-cambie el color primario (con un valor para el modo oscuro) y que el logo y el `style` se pinten en todas las
-disposiciones.
+cambie el color primario (con un valor para el modo oscuro) que el logo y el `style` se pinten en todas las
+disposiciones, que el campo numérico siga el ancho de su columna y que los textos del servidor usen el `locale`.
 
 **Arreglarlo cuesta:** un aviso a Mateu. Cuando lo tenga, pasar los valores a `@app` y borrar `add_brand` con sus
 tests.

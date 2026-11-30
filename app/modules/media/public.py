@@ -54,10 +54,10 @@ class UploadSettings(SettingsSection):
     min_size_mb: int | None = Field(None, ge=1, title="Tamaño mínimo (MB)", description="Vacío: sin mínimo.")
     max_size_mb: int | None = Field(500, ge=1, title="Tamaño máximo (MB)", description="Vacío: sin máximo.")
     min_duration_seconds: int | None = Field(
-        None, ge=1, title="Duración mínima (segundos)", description="Vacío: sin mínimo."
+        None, ge=1, title="Duración mínima (s)", description="Vacío: sin mínimo."
     )
     max_duration_seconds: int | None = Field(
-        300, ge=1, title="Duración máxima (segundos)", description="Vacío: sin máximo."
+        300, ge=1, title="Duración máxima (s)", description="Vacío: sin máximo."
     )
     allowed_mime_types: list[str] = Field(
         ["video/mp4", "video/webm"],
@@ -108,8 +108,8 @@ class ProcessingSettings(SettingsSection):
         900,
         ge=60,
         le=14400,
-        title="Tiempo máximo por trabajo (segundos)",
-        description="Límite de cada paso de FFmpeg; si se pasa, se corta y se reintenta. Los reintentos son los de «Orquestación».",
+        title="Límite por trabajo (s)",
+        description="Tiempo máximo de cada paso de FFmpeg; si se pasa, se corta y se reintenta. Los reintentos son los de «Orquestación».",
     )
 
 
@@ -123,13 +123,12 @@ class ThumbnailSettings(SettingsSection):
         0.0,
         ge=0,
         le=3600,
-        title="Instante por defecto (segundos)",
+        title="Instante (s)",
         description=(
-            "Fotograma que se usa al procesar un clip y al restablecer su miniatura. Si el clip es más corto, se usa "
-            "su último fotograma. No cambia las miniaturas que ya existen."
+            "Instante por defecto: el fotograma que se usa al procesar un clip y al restablecer su miniatura. Si el clip es más corto, se usa su último fotograma. No cambia las miniaturas que ya existen."
         ),
     )
     max_image_mb: int = Field(
-        5, ge=1, le=50, title="Tamaño máximo de una imagen subida (MB)", description="JPEG, PNG o WebP."
+        5, ge=1, le=50, title="Imagen máxima (MB)", description="Tamaño máximo de una imagen subida: JPEG, PNG o WebP."
     )
 

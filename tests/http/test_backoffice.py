@@ -70,30 +70,44 @@ def test_status_view_is_refused_without_an_admin_session(backoffice, as_user) ->
     assert backoffice.sync("status", as_user=as_user).status_code == 403
 
 
+def metric_cards(response) -> dict[str, dict]:
+    """The «Estado» cards of a sync answer, by title."""
+    found = {}
+
+    def walk(node):
+        if isinstance(node, dict):
+            if node.get("type") == "MetricCard":
+                found[node["title"]] = node
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    walk(response.json())
+    return found
+
+
 @pytest.mark.http
 @pytest.mark.parametrize("as_user", ["root", "boss"])
 def test_status_view_shows_accounts_overview_to_admins(backoffice, as_user) -> None:
     response = backoffice.sync("status", as_user=as_user)
 
     assert response.status_code == 200
-    assert "Estado de la instancia" in response.text
-    state = view_state(response)
-    assert {key: state[key] for key in ("version", "hasSuperAdmin", "totalUsers", "activeUsers")} == {
-        "version": APP_VERSION,
-        "hasSuperAdmin": True,
-        "totalUsers": 4,
-        "activeUsers": 3,
-    }
+    assert "Estado de la instancia" in response.text and f"Versión {APP_VERSION}" in response.text
+    users = metric_cards(response)["Usuarios"]
+    # With a super admin the card is not marked as a problem.
+    assert (users["value"], users["description"], users.get("style")) == ("4", "3 activos", None)
 
 
 @pytest.mark.http
 def test_status_view_refresh_reloads_data(backoffice, user_factory) -> None:
     backoffice.users.add(user_factory(username="new"))
 
-    response = backoffice.sync("status", "refresh", as_user="root", state={"totalUsers": 0})
+    response = backoffice.sync("status", "refresh", as_user="root")
 
     assert response.status_code == 200
-    assert view_state(response)["totalUsers"] == 5
+    assert metric_cards(response)["Usuarios"]["value"] == "5"
 
 
 @pytest.mark.http

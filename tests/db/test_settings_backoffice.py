@@ -80,7 +80,7 @@ def test_super_admin_sees_current_values(backoffice) -> None:
 
     assert response.status_code == 200
     assert state_of(response)["maxReactionsPerUser"] == 2
-    assert "Máximo de reacciones por usuario" in response.text
+    assert "Reacciones por usuario" in response.text
 
 
 @pytest.mark.db
@@ -237,7 +237,7 @@ def test_the_access_section_shows_and_saves_the_link_durations(backoffice) -> No
 
     shown = backoffice(route="settings/access")
 
-    assert shown.status_code == 200 and "Duración máxima de un enlace (días)" in shown.text
+    assert shown.status_code == 200 and "Duración máxima (días)" in shown.text
     assert {key: state_of(shown)[key] for key in ("linkDefaultDays", "linkMaxDays", "linkRetentionDays")} == {
         "linkDefaultDays": 7, "linkMaxDays": 30, "linkRetentionDays": 30
     }
