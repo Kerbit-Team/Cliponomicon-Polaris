@@ -19,9 +19,18 @@ Probado en el navegador, con el renderizador Vaadin 3.0.6 (2026-11-29):
 - **El logo no se pinta en todas las disposiciones con cabecera**: sí en `HAMBURGER_SECTIONS` y `MENU_ON_TOP`, no en
   `HAMBURGER_MENU`. `MENU_ON_LEFT` y `RAIL` no tienen cabecera, ni título ni interruptor de tema.
 
-**Rodeo:** `add_brand` rellena `logo`, `favicon` y `style` en las respuestas de `/backoffice/mateu/v3/sync`, igual que
-`prefix_navigations` añade el prefijo (B-118). Respeta los valores que Mateu ponga. El `style` lleva las variables de
-Lumo del color con `light-dark()`, para que sirva en claro y en oscuro.
+Con el renderizador Primer y Mateu 3.0.11 (2026-11-30):
+
+- `@app` sigue sin logo ni favicon.
+- `accentColor` se aplica, pero solo en modo claro y solo a la raya del menú seleccionado y a algunos bordes; los
+  enlaces y el botón principal siguen los colores de Primer.
+- Ni el `style` del `App` ni el de un componente (una `MetricCard`) se aplican.
+- Primer pone él mismo `/backoffice` delante de las rutas de `NavigateTo`: el rodeo `prefix_navigations` (B-118)
+  daba `/backoffice/backoffice/…` y se quitó.
+- El campo numérico ocupa todo el ancho y el título largo pasa de línea: lo de B-113 no ocurre.
+
+**Rodeo:** `add_brand` rellena `logo` y `favicon` en las respuestas de `/backoffice/mateu/v3/sync`. Respeta los valores que Mateu ponga. Con Vaadin también ponía el color
+como `style`; con Primer no sirve y se quitó.
 
 - **El campo numérico tiene un ancho fijo** (unos 190 px) y corta los títulos de más de 23 caracteres. `Colspan` y
   `Style("width: 100%")` ensanchan el hueco del campo, no el control (2026-11-30). Rodeo: títulos cortos (B-113).

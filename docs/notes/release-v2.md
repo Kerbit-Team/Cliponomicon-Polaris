@@ -248,3 +248,10 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
   existe responde 422 en vez de 500: `{"detail": "Unknown categories or tags", "category_ids": [...], "tag_ids": [...]}`,
   con los ids que no existen. No se guarda nada.
 - **Changelog:** un id de categoría o de tag que no existe ya no da un error interno al subir o editar un clip.
+
+## Mateu 3.0.11 con el renderizador Primer (2026-11-30)
+
+- **Devops:** la imagen descarga `io.mateu:mateu-primer:3.0.11` (con su checksum) en lugar de `mateu-vaadin:3.0.6`, y
+  `MATEU_UI` apunta a `/opt/mateu/mateu-primer.jar`; `mateu-ui` pasa a la 3.0.11. Primer no carga nada de fuera, así que
+  no hace falta abrir salida a ningún CDN.
+- **Changelog:** el backoffice cambia de aspecto (renderizador Primer, el estilo de GitHub).

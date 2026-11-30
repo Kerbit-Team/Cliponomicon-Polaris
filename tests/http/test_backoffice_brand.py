@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.bootstrap.backoffice.mount import BRAND_STYLE, FAVICON_URL, LOGO_URL, add_brand
+from app.bootstrap.backoffice.mount import FAVICON_URL, LOGO_URL, add_brand
 from tests.http.test_backoffice import backoffice  # noqa: F401 (fixture)
 
 
@@ -19,25 +19,18 @@ def test_the_shell_carries_the_brand_and_the_header_layout(backoffice):  # noqa:
     shell = _app_metadata(backoffice.sync("", as_user="root").json())
 
     assert (shell["title"], shell["accentColor"], shell["themeToggle"]) == ("Cliponomicon Polaris", "#18181B", True)
-    assert (shell["logo"], shell["favicon"], shell["style"]) == (LOGO_URL, FAVICON_URL, BRAND_STYLE)
+    assert (shell["logo"], shell["favicon"]) == (LOGO_URL, FAVICON_URL)
     assert shell["variant"] == "HAMBURGER_MENU"
 
 
 @pytest.mark.unit
-def test_add_brand_fills_only_an_empty_logo_favicon_and_style():
+def test_add_brand_fills_only_an_empty_logo_and_favicon():
     payload = {"a": [{"type": "App", "menu": [], "logo": None, "favicon": "/own.png"}], "b": {"type": "Form", "logo": None}}
 
     assert add_brand(payload) is True
-    assert payload["a"][0] == {"type": "App", "menu": [], "logo": LOGO_URL, "favicon": "/own.png", "style": BRAND_STYLE}
+    assert payload["a"][0] == {"type": "App", "menu": [], "logo": LOGO_URL, "favicon": "/own.png"}
     assert payload["b"]["logo"] is None  # not a shell
     assert add_brand(payload) is False
-
-
-@pytest.mark.unit
-def test_the_brand_colour_switches_with_the_theme():
-    # Near black links would vanish on the dark background, so every colour has a light and a dark value.
-    assert "--lumo-primary-color: light-dark(#18181B, #FAFAFA)" in BRAND_STYLE
-    assert BRAND_STYLE.count("light-dark(") == 5
 
 
 @pytest.mark.http

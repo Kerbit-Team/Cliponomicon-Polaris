@@ -10,9 +10,11 @@ Las pantallas de lo que ya existe se hacen entre el 1.3 y el 1.10.
 
 ## Cómo está hecho
 
-- Mateu (`mateu-ui==3.0.6` en `requirements/base.txt`) lo sirve **la propia API**, bajo `/backoffice`. Es una interfaz más
+- Mateu (`mateu-ui==3.0.11` en `requirements/base.txt`) lo sirve **la propia API**, bajo `/backoffice`. Es una interfaz más
   del backend, como las rutas HTTP y el comando `app`: sus pantallas llaman a los mismos casos de uso.
-- El renderizador web (`io.mateu:mateu-vaadin`, 1,3 MB) lo descarga el `Dockerfile` con checksum y lo indica `MATEU_UI`.
+- El renderizador web (`io.mateu:mateu-primer`, 0,6 MB, desde el 2026-11-30; antes `mateu-vaadin`) lo descarga el
+  `Dockerfile` con checksum y lo indica `MATEU_UI`. Primer lo lleva todo dentro: no carga nada de fuera (Redwood se
+  descartó porque carga sus ficheros de la web de Oracle).
   Sin `MATEU_UI` solo responde la API de Mateu (`POST /backoffice/mateu/v3/sync/...`), que es lo que usan los tests.
 - **Dónde va cada cosa:**
   - cada módulo pone sus pantallas en `app/modules/<módulo>/entrypoints/backoffice.py`, junto a sus rutas y su `cli.py`;
@@ -22,12 +24,11 @@ Las pantallas de lo que ya existe se hacen entre el 1.3 y el 1.10.
 - **Marca y menú (B-138):**
   - título `APP_NAME` («Cliponomicon Polaris»), color `#18181B` (`ACCENT_COLOR` en `shell.py`) e interruptor de modo
     claro/oscuro en la cabecera;
-  - cabecera con el título y el interruptor, y el menú por grupos a la izquierda (`AppVariant.HAMBURGER_MENU`), con
-    «Estado» arriba y los grupos Contenido, Usuarios, Operación y Configuración. Se probaron las demás disposiciones
-    (2026-11-29): `MENU_ON_LEFT` y `RAIL` no tienen cabecera, `HAMBURGER_SECTIONS` no aplica el color y `MENU_ON_TOP`
-    pone los grupos arriba. En `HAMBURGER_MENU` el renderizador no pinta el logo en la cabecera;
-  - el color: Mateu no aplica `accentColor`, así que `add_brand` pone en el marco las variables de Lumo con
-    `light-dark()` (`BRAND_STYLE`): casi negro en claro y casi blanco en oscuro, para que los enlaces se lean en los dos;
+  - cabecera con el logo, el título y el interruptor, y el menú por grupos a la izquierda (`AppVariant.HAMBURGER_MENU`),
+    con «Estado» arriba y los grupos Contenido, Usuarios, Operación y Configuración;
+  - el color: con Primer (2026-11-30), `accent_color` marca en modo claro la entrada seleccionada del menú y algunos
+    bordes; los enlaces y el botón principal siguen los colores de Primer, y en modo oscuro no cambia nada. Primer no
+    aplica el `style` del marco, así que se quitó el rodeo de color que se usaba con Vaadin;
   - logo y favicon: el logo negro sobre una ficha blanca, que se ve en los dos modos, y el ojo del logo como favicon.
     Están en `app/bootstrap/backoffice/static/` y se sirven en `/backoffice/brand/`, sin sesión, para que el login los
     muestre. Mateu en Python no admite logo: `add_brand` (`mount.py`) los pone en su respuesta, y se ven en el
@@ -122,7 +123,8 @@ sequenceDiagram
   flujos en curso y muertos, mensajes sin publicar del outbox y trabajos pendientes en `JOBS` («NATS no responde» si no contesta).
   Desde el 1.7c, la sección «Workers»: una fila por supervisor de `worker_nodes`, con estado Activo, Parado o Caído.
   Desde B-138 (2026-11-30) es un `Dashboard` de Mateu: una banda de tarjetas (`MetricCard`, `build_cards`) y debajo los
-  paneles Workers, Últimos clips fallidos e Instancia. Las cifras que indican un problema salen en rojo: fallidos o
+  paneles Workers, Últimos clips fallidos e Instancia, a lo ancho; las columnas las elige el renderizador. Las cifras
+  que indican un problema llevan «▼ Revisar» en rojo (`trend=down`, porque Primer no aplica el `style`): fallidos o
   flujos muertos por encima de cero, NATS sin responder, un worker caído o ninguno, y ningún super admin. Cada tarjeta
   lleva a su pantalla (`CARD_ROUTES`); «Fallidos» abre «Vídeos» con `?status=FAILED`, porque el listado lee sus
   filtros de la URL.

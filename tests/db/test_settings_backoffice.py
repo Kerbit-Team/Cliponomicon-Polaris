@@ -186,7 +186,7 @@ def test_after_saving_the_page_reloads_inside_the_backoffice(backoffice) -> None
     response = backoffice("save", state={"maxReactionsPerUser": 4})
 
     commands = [c for c in response.json().get("commands", []) if c.get("type") == "NavigateTo"]
-    assert commands and commands[0]["data"] == "/backoffice/settings/interactions"
+    assert commands and commands[0]["data"] == "/settings/interactions"  # Primer adds /backoffice itself
 
 
 @pytest.mark.db
