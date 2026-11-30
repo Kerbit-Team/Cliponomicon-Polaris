@@ -59,7 +59,8 @@ def test_the_frontend_clip_page_needs_the_clip_id() -> None:
     assert DiscordSettings(frontend_clip_url="https://front.example.com/clips/{id}").frontend_clip_url
 
 
-# Mateu draws a number as a box of fixed width (about 190 px) and cuts a longer title (B-113).
+# Vaadin drew a number as a box of fixed width (about 190 px) that cut a longer title (B-113); Primer wraps it,
+# but the titles stay short.
 NUMBER_TITLE_LIMIT = 23  # measured in the browser: «Con «Recuérdame» (días)» still fits
 
 

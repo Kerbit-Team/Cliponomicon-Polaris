@@ -341,13 +341,13 @@ El backoffice lo sirve la propia API, hecho con [Mateu](https://github.com/migue
 - El backoffice viejo (React, en `backoffice/`) se retiró el 2026-11-25, y su API `/admin/*` en el 1.10. Usuarios,
   sesiones, vídeos, eventos del worker, flujos y auditoría tienen su pantalla en Mateu.
 
-La imagen Docker ya trae la página (el renderizador `mateu-vaadin`, indicado en `MATEU_UI`). Fuera de Docker hay que
+La imagen Docker ya trae la página (el renderizador `mateu-primer`, indicado en `MATEU_UI`). Fuera de Docker hay que
 descargarlo una vez y decir dónde está; sin `MATEU_UI` solo responde la API de Mateu, sin página:
 
 ```bash
-curl -fLo /tmp/mateu-vaadin.jar https://repo1.maven.org/maven2/io/mateu/mateu-vaadin/3.0.6/mateu-vaadin-3.0.6.jar
-echo "78e68798e5c4ccd1d00be3c210ca3b696c9bf5faaa42998e0e2dcf18d8cf23d6  /tmp/mateu-vaadin.jar" | sha256sum -c
-MATEU_UI=/tmp/mateu-vaadin.jar uvicorn run:app --reload
+curl -fLo /tmp/mateu-primer.jar https://repo1.maven.org/maven2/io/mateu/mateu-primer/3.0.11/mateu-primer-3.0.11.jar
+echo "b0a5f995d3d5a0535ce839d24ce199a409f55008a8f05262793a0c138e861990  /tmp/mateu-primer.jar" | sha256sum -c
+MATEU_UI=/tmp/mateu-primer.jar uvicorn run:app --reload
 ```
 
 La versión del jar debe ser la misma que la de `mateu-ui` en `requirements/base.txt`.

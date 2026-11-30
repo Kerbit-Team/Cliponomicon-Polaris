@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import Annotated
 
 from mateu_ui.uidl import Dashboard, Label, Panel, action, button, eyes_only, title, ui
-from mateu_ui.uidl.components import Component, MetricCard, Text
+from mateu_ui.uidl.components import Component, MetricCard, MetricTrend, Text
 from mateu_ui.uidl.listing import PageResult
 from mateu_ui.uidl.more_components import Grid, GridColumn
 
@@ -183,8 +183,8 @@ CARD_ROUTES = {
     "openWorkerEvents": f"/{WORKER_EVENTS_ROUTE}",
     "openUsers": f"/{USERS_ROUTE}",
 }
-# A card whose figure means something is wrong is drawn in the error colour.
-ALERT_STYLE = "color: var(--lumo-error-text-color); border-color: var(--lumo-error-color-50pct)"
+# A card whose figure means something is wrong shows a red «▼ Revisar» (the renderer ignores a card's style).
+ALERT_LABEL = "Revisar"
 
 
 def _card(title: str, value: object, action_id: str | None = None, alert: bool = False, description: str | None = None):
@@ -193,7 +193,8 @@ def _card(title: str, value: object, action_id: str | None = None, alert: bool =
         value=str(value),
         action_id=action_id,
         description=description,
-        style=ALERT_STYLE if alert else None,
+        trend=MetricTrend.down if alert else None,
+        trend_label=ALERT_LABEL if alert else None,
     )
 
 
@@ -290,9 +291,6 @@ class InstanceStatus(Dashboard):
         failures = [_failed_row(video) for video in overview.recent_failures]
         self.recent_failures = _grid(FailedClipRow, failures) if failures else _empty("Ningún clip ha fallado.")
         self.instance = Text(text=f"Versión {APP_VERSION}")
-
-    def columns(self) -> int:
-        return 3
 
     @button("Refrescar")
     def refresh(self):

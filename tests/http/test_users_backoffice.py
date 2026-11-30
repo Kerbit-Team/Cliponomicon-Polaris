@@ -241,30 +241,8 @@ def test_menu_has_the_users_screen(screens, quiet_status_panel) -> None:
     assert "Usuarios > Usuarios" in shell.menu
 
 
-@pytest.mark.unit
-def test_navigations_get_the_backoffice_prefix_once() -> None:
-    from app.bootstrap.backoffice.mount import prefix_navigations
-
-    payload = {
-        "commands": [
-            {"type": "NavigateTo", "data": "/users/42"},
-            {"type": "NavigateTo", "data": "/backoffice/settings/cors"},
-            {"type": "NavigateTo", "data": "https://example.com/x"},
-            {"type": "MarkAsClean", "data": "/users"},
-        ]
-    }
-
-    assert prefix_navigations(payload) is True
-    assert [command["data"] for command in payload["commands"]] == [
-        "/backoffice/users/42",
-        "/backoffice/settings/cors",
-        "https://example.com/x",
-        "/users",
-    ]
-
-
 @pytest.mark.http
-def test_opening_a_row_through_http_stays_inside_the_backoffice(app, client, monkeypatch) -> None:
+def test_opening_a_row_through_http_answers_a_route_without_the_mount_point(app, client, monkeypatch) -> None:
     root = make_user(username="root", role=UserRole.SUPER_ADMIN)
     ana = make_user(username="ana")
     users = FakeUserRepository([root, ana])
@@ -283,7 +261,8 @@ def test_opening_a_row_through_http_stays_inside_the_backoffice(app, client, mon
     ).json()
 
     [navigate] = [command for command in answer["commands"] if command["type"] == "NavigateTo"]
-    assert navigate["data"] == f"/backoffice/users/{ana.id}"
+    # Primer puts /backoffice in front itself; a second prefix would lead to /backoffice/backoffice/… (B-118).
+    assert navigate["data"] == f"/users/{ana.id}"
 
 
 
@@ -422,3 +401,24 @@ def test_translate_mateu_texts_touches_only_mateu_places() -> None:
         "rows": [{"title": "Delete", "label": "Cancel"}],
     }
     assert translate_mateu_texts(payload) is False
+
+
+@pytest.mark.unit
+def test_actions_that_ask_first_get_a_spanish_confirmation() -> None:
+    from app.bootstrap.backoffice.mount import CONFIRMATION_TEXTS, DELETE_CONFIRMATION_TEXTS, translate_mateu_texts
+
+    own = {"title": "¿Revocar?"}
+    payload = {
+        "actions": [
+            {"id": "action-on-row-reprocess", "confirmationRequired": True, "confirmationTexts": None},
+            {"id": "deleteSelected", "confirmationRequired": True},
+            {"id": "revoke", "confirmationRequired": True, "confirmationTexts": own},
+            {"id": "search", "confirmationRequired": False},
+        ]
+    }
+
+    assert translate_mateu_texts(payload) is True
+    reprocess, delete, revoke, search = payload["actions"]
+    assert reprocess["confirmationTexts"] == CONFIRMATION_TEXTS
+    assert delete["confirmationTexts"] == DELETE_CONFIRMATION_TEXTS
+    assert revoke["confirmationTexts"] is own and "confirmationTexts" not in search

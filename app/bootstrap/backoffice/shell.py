@@ -78,9 +78,8 @@ def build_shell(settings_views: list[tuple[str, type]]) -> type:
         item.__name__ = f"settings_{view.__name__.lower()}"
         namespace[item.__name__] = menu_item(label, group=SETTINGS)(item)
 
-    # Header (title, theme switch) plus the grouped menu on the left. With groups, Mateu's automatic
-    # choice moves the menu to the top; MENU_ON_LEFT has no header, and HAMBURGER_SECTIONS ignores the
-    # shell style that carries the brand colour (finding 2026-11-29-mateu-app-logo).
+    # Header (logo, title, theme switch) plus the grouped menu on the left. With groups, Mateu's
+    # automatic choice would move the menu to the top.
     shell = app(APP_NAME, variant=AppVariant.HAMBURGER_MENU, theme_toggle=True, accent_color=ACCENT_COLOR)(
         type("BackofficeShell", (), namespace)
     )

@@ -163,7 +163,7 @@ def test_status_panel_shows_a_card_per_figure_and_marks_the_problems(status_scre
         "Flujos en curso": "2", "Flujos muertos": "1", "Mensajes sin publicar": "3", "Trabajos en cola": "4",
         "Workers activos": "1 de 3", "Usuarios": "2",
     }
-    alerts = {title for title, card in cards.items() if card["style"]}
+    alerts = {title for title, card in cards.items() if card.get("trend") == "down"}
     # A failed clip, a dead flow, a fallen worker and no super admin; the rest are fine.
     assert alerts == {"Fallidos", "Flujos muertos", "Workers activos", "Usuarios"}
     assert screen.shows("Roto") and screen.shows("w-killed") and screen.shows("Caído") and screen.shows("62 %")
@@ -171,7 +171,7 @@ def test_status_panel_shows_a_card_per_figure_and_marks_the_problems(status_scre
     status_screen["up"] = False
     refreshed = screen.button("Refrescar").press()
     assert _cards(refreshed)["Trabajos en cola"]["value"] == "NATS no responde"
-    assert _cards(refreshed)["Trabajos en cola"]["style"]
+    assert _cards(refreshed)["Trabajos en cola"].get("trend") == "down"
 
 
 @pytest.mark.http
@@ -207,9 +207,9 @@ def test_status_cards_without_problems_carry_no_alert() -> None:
 
     cards = status_backoffice.build_cards(overview, messaging, workers)
 
-    assert [name for name, card in cards.items() if card.style] == []
+    assert [name for name, card in cards.items() if card.trend] == []
     # No worker at all is a problem too: nothing would process the clips.
-    assert status_backoffice.build_cards(overview, messaging, [])["workers"].style
+    assert status_backoffice.build_cards(overview, messaging, [])["workers"].trend_label == "Revisar"
 
 
 @pytest.mark.http

@@ -38,45 +38,29 @@ BRAND_PATH = f"{BACKOFFICE_PATH}/brand"
 BRAND_FILES = frozenset({"logo-256.png", "logo-192.png", "favicon-32.png", "favicon-64.png"})
 LOGO_URL = f"{BRAND_PATH}/logo-192.png"
 FAVICON_URL = f"{BRAND_PATH}/favicon-64.png"
-# The brand colour as Lumo variables on the shell: near black in light mode, near white in dark mode,
-# so links and the selected menu entry stay readable after the theme toggle (light-dark()).
-_DARK, _LIGHT = "#18181B", "#FAFAFA"
-BRAND_STYLE = "; ".join(
-    f"{name}: light-dark({light}, {dark})"
-    for name, light, dark in (
-        ("--lumo-primary-color", _DARK, _LIGHT),
-        ("--lumo-primary-text-color", _DARK, _LIGHT),
-        ("--lumo-primary-contrast-color", _LIGHT, _DARK),
-        ("--lumo-primary-color-50pct", "rgba(24, 24, 27, 0.5)", "rgba(250, 250, 250, 0.5)"),
-        ("--lumo-primary-color-10pct", "rgba(24, 24, 27, 0.1)", "rgba(250, 250, 250, 0.1)"),
-    )
-)
 
-
-def add_brand(
-    payload: object, logo: str = LOGO_URL, favicon: str = FAVICON_URL, style: str = BRAND_STYLE
-) -> bool:
-    """Fill the logo, favicon and brand colour of the app shell in a Mateu answer.
+def add_brand(payload: object, logo: str = LOGO_URL, favicon: str = FAVICON_URL) -> bool:
+    """Fill the logo and favicon of the app shell in a Mateu answer.
 
     Why it exists:
-        The renderer draws ``logo``, ``favicon`` and ``style`` from the shell's
-        metadata, but Mateu's Python ``@app`` cannot set them, and the
-        renderer ignores ``accentColor`` (finding 2026-11-29-mateu-app-logo).
-        Values a future Mateu sets itself are kept. Remove this once ``@app``
-        takes them. Returns whether anything changed.
+        The renderer draws ``logo`` and ``favicon`` from the shell's metadata,
+        but Mateu's Python ``@app`` cannot set them (finding
+        2026-11-29-mateu-app-logo). Values a future Mateu sets itself are
+        kept. Remove this once ``@app`` takes them. Returns whether anything
+        changed.
     """
     changed = False
     if isinstance(payload, dict):
         if payload.get("type") == "App" and "menu" in payload:
-            for key, value in (("logo", logo), ("favicon", favicon), ("style", style)):
+            for key, value in (("logo", logo), ("favicon", favicon)):
                 if not payload.get(key):
                     payload[key] = value
                     changed = True
         for value in payload.values():
-            changed = add_brand(value, logo, favicon, style) or changed
+            changed = add_brand(value, logo, favicon) or changed
     elif isinstance(payload, list):
         for value in payload:
-            changed = add_brand(value, logo, favicon, style) or changed
+            changed = add_brand(value, logo, favicon) or changed
     return changed
 
 
@@ -99,6 +83,22 @@ MATEU_TEXTS = {
 }
 
 
+# The confirmation dialog of an action that asks first; the renderer would word it in English.
+CONFIRMATION_TEXTS = {
+    "title": "Confirmar",
+    "message": "¿Seguro que quieres continuar?",
+    "confirmationText": "Sí",
+    "denialText": "No",
+}
+DELETE_CONFIRMATION_TEXTS = {
+    "title": "¿Borrar los elementos seleccionados?",
+    "message": "No se puede deshacer.",
+    "confirmationText": "Borrar",
+    "denialText": "Cancelar",
+}
+DELETE_ACTIONS = {"delete", "deleteSelected", "action-on-row-delete"}
+
+
 def translate_mateu_texts(payload: object, texts: dict[str, str] = MATEU_TEXTS) -> bool:
     """Put in Spanish the button labels, drawer titles and notices Mateu writes in English.
 
@@ -107,11 +107,17 @@ def translate_mateu_texts(payload: object, texts: dict[str, str] = MATEU_TEXTS) 
         in English, ignoring ``locale`` and the translator (B-119). Only those
         places are touched (a ``Button``'s label, a ``Drawer``'s title and the
         answer's ``messages``), and only an exact known text, so a clip titled
-        «Delete» stays as it is. Remove this once Mateu translates them.
-        Returns whether anything changed.
+        «Delete» stays as it is. An action that asks for confirmation gets
+        Spanish dialog texts when it brings none: ``@list_toolbar_button``
+        cannot set them and Primer falls back to English. Remove this once
+        Mateu translates them. Returns whether anything changed.
     """
     changed = False
     if isinstance(payload, dict):
+        if payload.get("confirmationRequired") is True and not payload.get("confirmationTexts"):
+            delete = payload.get("id") in DELETE_ACTIONS
+            payload["confirmationTexts"] = dict(DELETE_CONFIRMATION_TEXTS if delete else CONFIRMATION_TEXTS)
+            changed = True
         kind = payload.get("type")
         key = "label" if kind == "Button" else "headerTitle" if kind == "Drawer" else None
         if key and payload.get(key) in texts:
@@ -127,27 +133,6 @@ def translate_mateu_texts(payload: object, texts: dict[str, str] = MATEU_TEXTS) 
     elif isinstance(payload, list):
         for value in payload:
             changed = translate_mateu_texts(value, texts) or changed
-    return changed
-
-
-def prefix_navigations(payload: dict, base: str = BACKOFFICE_PATH) -> bool:
-    """Put the backoffice prefix in front of the ``NavigateTo`` paths Mateu answers.
-
-    Why it exists:
-        Mateu's own listing flows (open a row, save, create, cancel) answer
-        ``NavigateTo /users/<id>`` without the mount point, and the renderer
-        sends the browser there as is, so it lands on the API instead of the
-        backoffice (B-118). Paths that already carry the prefix, relative
-        ones and full URLs are left alone. Remove this once Mateu adds the
-        base itself. Returns whether anything changed.
-    """
-    changed = False
-    for command in payload.get("commands") or []:
-        target = command.get("data") if command.get("type") == "NavigateTo" else None
-        if isinstance(target, str) and target.startswith("/") and not target.startswith("//"):
-            if target != base and not target.startswith(f"{base}/"):
-                command["data"] = f"{base}{target}"
-                changed = True
     return changed
 
 
@@ -182,7 +167,7 @@ def mount_backoffice(app: FastAPI) -> None:
         The backoffice is one more entrypoint of the backend, like the HTTP
         routes and the ``app`` command: its screens call the same use cases.
         The renderer page is served only when ``MATEU_UI`` points to the
-        ``mateu-vaadin`` jar (the Docker image sets it); without it only the
+        ``mateu-primer`` jar (the Docker image sets it); without it only the
         Mateu API answers, which is what the tests use. API routes always win
         over the page.
     """
@@ -202,8 +187,7 @@ def mount_backoffice(app: FastAPI) -> None:
             body = b"".join([chunk async for chunk in response.body_iterator])
             payload = json.loads(body) if body else None
             if isinstance(payload, dict) and (
-                prefix_navigations(payload)
-                | keep_bulk_actions_local(payload)
+                keep_bulk_actions_local(payload)
                 | add_brand(payload)
                 | translate_mateu_texts(payload)
             ):

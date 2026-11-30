@@ -36,22 +36,25 @@ mínimo.
 
 - sus ficheros estáticos se sirven en `/assets/...` y la subida de ficheros en `/mateu/v3/upload`, en la raíz, sin prefijo;
 - las rutas de la API siempre ganan a la página;
-- `@app` de Python no tiene logo ni favicon, y el renderizador no aplica `accentColor`: los tres los pone `add_brand` en
-  `mount.py` (hallazgo `2026-11-29-mateu-app-logo`). La disposición es `HAMBURGER_MENU`, la única que tiene cabecera,
-  menú a la izquierda y color (B-138). Una
+- `@app` de Python no tiene logo ni favicon: los pone `add_brand` en `mount.py` (hallazgo `2026-11-29-mateu-app-logo`).
+  El renderizador es Primer, con `HAMBURGER_MENU`: cabecera y menú a la izquierda (B-138). Una
   pantalla nueva va en su grupo del menú en `shell.py` (Contenido, Usuarios, Operación o Configuración);
 - los botones y avisos que escribe Mateu («New», «Save», «Back to list», «Saved»…) salen en inglés: `translate_mateu_texts`
-  en `mount.py` los pasa a castellano con una lista fija (`MATEU_TEXTS`, B-119). Uno nuevo se añade a esa lista;
-- el campo numérico mide unos 190 px y corta un título de más de 23 caracteres, y ningún marcador lo ensancha: el título
-  se acorta y el resto va a la ayuda (B-113, test en `tests/settings/test_module_sections.py`);
+  en `mount.py` los pasa a castellano con una lista fija (`MATEU_TEXTS`, B-119). Uno nuevo se añade a esa lista. También
+  pone en castellano el diálogo de una acción con `confirmation_required` (`CONFIRMATION_TEXTS`), que Primer escribe en
+  inglés y `@list_toolbar_button` no deja cambiar;
+- los títulos de los ajustes numéricos tienen 23 caracteres como mucho y el resto va a la ayuda (B-113, test en
+  `tests/settings/test_module_sections.py`). Con Vaadin, el campo los cortaba; Primer los pasa de línea, pero se
+  mantienen cortos;
 - al arrancar avisa una vez de que «Mateu does not authenticate»: es informativo, la identidad la pone nuestro middleware;
 - los campos son editables salvo que se marque la vista con `@read_only` o el campo con `Disabled()`;
 - una tabla (`list[Fila]`) dentro de una vista editable sale con botones para añadir, quitar y editar filas, y ningún
   marcador de campo lo quita: las tablas de consulta van en una vista `@read_only` aparte (como el historial de configuración);
 - los ids de acción viajan en camelCase (`select_change` → `selectChange`);
-- `Navigate` recibe la ruta desde la raíz del sitio: hay que añadir `/backoffice` (en la acción, `current_request().base_url`).
-  Los listados de Mateu (abrir fila, guardar, crear) responden `NavigateTo /<ruta>` sin el prefijo; `prefix_navigations` en
-  `app/bootstrap/backoffice/mount.py` se lo añade a las respuestas de `/backoffice/mateu/v3/sync` (B-118);
+- `Navigate` y las rutas que devuelve una acción van sin `/backoffice` (`/users/42`): Primer añade él mismo el punto de
+  montaje, y con el prefijo se llega a `/backoffice/backoffice/…` (B-118, comprobado 2026-11-30);
+- el renderizador no aplica el `style` de un componente: una tarjeta de «Estado» que pide atención lleva `trend=down` y
+  la etiqueta «Revisar», en rojo;
 - `add_mateu(locale="es")` pone en castellano los textos del cliente (buscador, contador, confirmación de borrado), pero no los
   botones que genera el servidor de Python («New», «Edit», «Save», «Cancel», «Delete», «Back to list») ni el aviso «Saved» (B-119);
 - el texto de una opción de un desplegable es el `__str__` del enum (si el enum lo define); si no, el nombre humanizado;

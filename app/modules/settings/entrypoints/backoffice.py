@@ -174,10 +174,8 @@ def _change_rows(section: type[SettingsSection], changes: list[SettingChange]) -
 
 
 def _reload(route: str) -> Navigate:
-    # Navigate takes a path from the site root, so it needs the mount point (/backoffice).
-    request = current_request()
-    base = (request.base_url or "") if request is not None else ""
-    return Navigate(f"{base.rstrip('/')}/{route}")
+    # The renderer (Primer) puts the mount point (/backoffice) in front of the route itself.
+    return Navigate(f"/{route}")
 
 
 def _error_message(error: Exception) -> Message:
