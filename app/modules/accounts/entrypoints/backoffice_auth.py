@@ -97,6 +97,14 @@ def safe_continue_path(value: str | None, request: Request) -> str:
     return path + (f"?{parts.query}" if parts.query else "")
 
 
+# Served by app.bootstrap.backoffice (B-138); the login shows them before anyone signs in.
+_LOGO_URL = f"{BACKOFFICE_PATH}/brand/logo-192.png"
+_FAVICON_URL = f"{BACKOFFICE_PATH}/brand/favicon-64.png"
+# The backoffice brand colour (app.bootstrap.backoffice.shell.ACCENT_COLOR) and Mateu's font stack.
+_ACCENT = "#18181B"
+_FONT = '-apple-system, BlinkMacSystemFont, "Roboto", "Segoe UI", Helvetica, Arial, sans-serif'
+
+
 def _login_page(*, continue_path: str, username: str = "", error: str | None = None) -> str:
     error_html = f'<p class="error" role="alert">{escape(error)}</p>' if error else ""
     return f"""<!doctype html>
@@ -104,23 +112,41 @@ def _login_page(*, continue_path: str, username: str = "", error: str | None = N
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Entrar · {escape(APP_NAME)} backoffice</title>
+<meta name="color-scheme" content="light dark">
+<title>Entrar · {escape(APP_NAME)} · Backoffice</title>
+<link rel="icon" type="image/png" href="{_FAVICON_URL}">
 <style>
-  body {{ font-family: system-ui, sans-serif; background: #f4f5f7; margin: 0; }}
-  main {{ max-width: 340px; margin: 12vh auto; background: #fff; padding: 2rem; border-radius: 8px;
-          box-shadow: 0 1px 4px rgba(0,0,0,.12); }}
-  h1 {{ font-size: 1.3rem; margin-top: 0; }}
-  label {{ display: block; margin: 1rem 0 .3rem; font-size: .9rem; }}
-  input {{ width: 100%; box-sizing: border-box; padding: .55rem; font-size: 1rem; }}
-  button {{ margin-top: 1.4rem; width: 100%; padding: .6rem; font-size: 1rem; cursor: pointer; }}
-  .error {{ color: #b00020; }}
+  :root {{ --bg: #f4f4f5; --card: #fff; --text: #18181b; --muted: #71717a; --line: #d4d4d8;
+           --button: {_ACCENT}; --button-text: #fff; --error: #b91c1c; }}
+  @media (prefers-color-scheme: dark) {{
+    :root {{ --bg: #09090b; --card: #18181b; --text: #fafafa; --muted: #a1a1aa; --line: #3f3f46;
+             --button: #fafafa; --button-text: {_ACCENT}; --error: #f87171; }}
+  }}
+  body {{ font-family: {_FONT}; background: var(--bg); color: var(--text); margin: 0; }}
+  main {{ max-width: 360px; margin: 10vh auto; background: var(--card); padding: 2rem 2rem 2.2rem;
+          border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 8px 24px rgba(0,0,0,.06); }}
+  header {{ text-align: center; margin-bottom: 1.2rem; }}
+  header img {{ width: 96px; height: 96px; border-radius: 20px; }}
+  h1 {{ font-size: 1.3rem; margin: .6rem 0 .1rem; }}
+  header p {{ margin: 0; color: var(--muted); font-size: .9rem; }}
+  label {{ display: block; margin: 1rem 0 .35rem; font-size: .9rem; }}
+  input {{ width: 100%; box-sizing: border-box; padding: .6rem .7rem; font: inherit; color: inherit;
+           background: transparent; border: 1px solid var(--line); border-radius: 6px; }}
+  input:focus {{ outline: 2px solid var(--button); outline-offset: 1px; }}
+  button {{ margin-top: 1.5rem; width: 100%; padding: .65rem; font: inherit; font-weight: 600; cursor: pointer;
+            border: 0; border-radius: 6px; background: var(--button); color: var(--button-text); }}
+  .error {{ color: var(--error); }}
   label.check {{ display: flex; gap: .5rem; align-items: center; }}
   label.check input {{ width: auto; }}
 </style>
 </head>
 <body>
 <main>
-  <h1>{escape(APP_NAME)} backoffice</h1>
+  <header>
+    <img src="{_LOGO_URL}" alt="">
+    <h1>{escape(APP_NAME)}</h1>
+    <p>Backoffice</p>
+  </header>
   {error_html}
   <form method="post" action="{BACKOFFICE_PATH}/login">
     <input type="hidden" name="continue" value="{escape(continue_path)}">

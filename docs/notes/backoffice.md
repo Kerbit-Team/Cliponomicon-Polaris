@@ -17,8 +17,23 @@ Las pantallas de lo que ya existe se hacen entre el 1.3 y el 1.10.
 - **Dónde va cada cosa:**
   - cada módulo pone sus pantallas en `app/modules/<módulo>/entrypoints/backoffice.py`, junto a sus rutas y su `cli.py`;
   - `app/bootstrap/backoffice/` solo monta las piezas: el menú (`shell.py`, `@app` + `@menu_item`) y `mount.py`
-    (`add_mateu`, middleware de identidad, router de login). Una pantalla nueva se añade a `shell.py` y su módulo a `mount.py`;
+    (`add_mateu`, middleware de identidad, router de login). Una pantalla nueva se añade a `shell.py`, en su grupo del menú, y su módulo a `mount.py`;
     las de configuración se generan solas (ver abajo).
+- **Marca y menú (B-138):**
+  - título `APP_NAME` («Cliponomicon Polaris»), color `#18181B` (`ACCENT_COLOR` en `shell.py`) e interruptor de modo
+    claro/oscuro en la cabecera;
+  - cabecera con el título y el interruptor, y el menú por grupos a la izquierda (`AppVariant.HAMBURGER_MENU`), con
+    «Estado» arriba y los grupos Contenido, Usuarios, Operación y Configuración. Se probaron las demás disposiciones
+    (2026-11-29): `MENU_ON_LEFT` y `RAIL` no tienen cabecera, `HAMBURGER_SECTIONS` no aplica el color y `MENU_ON_TOP`
+    pone los grupos arriba. En `HAMBURGER_MENU` el renderizador no pinta el logo en la cabecera;
+  - el color: Mateu no aplica `accentColor`, así que `add_brand` pone en el marco las variables de Lumo con
+    `light-dark()` (`BRAND_STYLE`): casi negro en claro y casi blanco en oscuro, para que los enlaces se lean en los dos;
+  - logo y favicon: el logo negro sobre una ficha blanca, que se ve en los dos modos, y el ojo del logo como favicon.
+    Están en `app/bootstrap/backoffice/static/` y se sirven en `/backoffice/brand/`, sin sesión, para que el login los
+    muestre. Mateu en Python no admite logo: `add_brand` (`mount.py`) los pone en su respuesta, y se ven en el
+    favicon y el login
+    (hallazgo `2026-11-29-mateu-app-logo`);
+  - el login usa el mismo logo, color y fuentes, y sigue el modo oscuro del sistema.
 - **Login** (`accounts/entrypoints/backoffice_auth.py`):
 
 ```mermaid

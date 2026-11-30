@@ -36,6 +36,10 @@ mínimo.
 
 - sus ficheros estáticos se sirven en `/assets/...` y la subida de ficheros en `/mateu/v3/upload`, en la raíz, sin prefijo;
 - las rutas de la API siempre ganan a la página;
+- `@app` de Python no tiene logo ni favicon, y el renderizador no aplica `accentColor`: los tres los pone `add_brand` en
+  `mount.py` (hallazgo `2026-11-29-mateu-app-logo`). La disposición es `HAMBURGER_MENU`, la única que tiene cabecera,
+  menú a la izquierda y color (B-138). Una
+  pantalla nueva va en su grupo del menú en `shell.py` (Contenido, Usuarios, Operación o Configuración);
 - al arrancar avisa una vez de que «Mateu does not authenticate»: es informativo, la identidad la pone nuestro middleware;
 - los campos son editables salvo que se marque la vista con `@read_only` o el campo con `Disabled()`;
 - una tabla (`list[Fila]`) dentro de una vista editable sale con botones para añadir, quitar y editar filas, y ningún

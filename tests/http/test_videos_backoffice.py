@@ -195,7 +195,7 @@ def test_menu_has_the_videos_screen(quiet_status_panel) -> None:
 
     shell = MateuTest(build_shell([]), status_backoffice, accounts_backoffice, videos_backoffice).open("/", Identity(roles=("admin",), name="boss", claims={"sub": "00000000-0000-0000-0000-000000000001"}))
 
-    assert "Vídeos" in shell.menu
+    assert "Contenido > Vídeos" in shell.menu
 
 
 @pytest.mark.http

@@ -238,7 +238,7 @@ def test_menu_has_the_users_screen(screens, quiet_status_panel) -> None:
 
     shell = MateuTest(build_shell([]), status_backoffice, accounts_backoffice).open("/", Identity(roles=("admin",), name="boss", claims={"sub": "00000000-0000-0000-0000-000000000001"}))
 
-    assert "Usuarios" in shell.menu
+    assert "Usuarios > Usuarios" in shell.menu
 
 
 @pytest.mark.unit

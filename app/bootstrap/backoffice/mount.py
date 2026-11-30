@@ -1,8 +1,10 @@
 """Mount the Mateu backoffice inside the API (step 1.2, B-090)."""
 
 import json
+from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 from starlette.responses import Response
 from mateu_ui.fastapi import add_mateu
 from starlette.concurrency import run_in_threadpool
@@ -29,6 +31,53 @@ from app.modules.settings.wiring import section_registry
 # Mateu answers some calls outside the prefix (uploads under /mateu/v3).
 _IDENTITY_PREFIXES = (BACKOFFICE_PATH, "/mateu/")
 _SYNC_PREFIX = f"{BACKOFFICE_PATH}/mateu/v3/sync"
+
+# Brand images (B-138), served by the API itself so the login page can show them before signing in.
+BRAND_DIR = Path(__file__).parent / "static"
+BRAND_PATH = f"{BACKOFFICE_PATH}/brand"
+BRAND_FILES = frozenset({"logo-256.png", "logo-192.png", "favicon-32.png", "favicon-64.png"})
+LOGO_URL = f"{BRAND_PATH}/logo-192.png"
+FAVICON_URL = f"{BRAND_PATH}/favicon-64.png"
+# The brand colour as Lumo variables on the shell: near black in light mode, near white in dark mode,
+# so links and the selected menu entry stay readable after the theme toggle (light-dark()).
+_DARK, _LIGHT = "#18181B", "#FAFAFA"
+BRAND_STYLE = "; ".join(
+    f"{name}: light-dark({light}, {dark})"
+    for name, light, dark in (
+        ("--lumo-primary-color", _DARK, _LIGHT),
+        ("--lumo-primary-text-color", _DARK, _LIGHT),
+        ("--lumo-primary-contrast-color", _LIGHT, _DARK),
+        ("--lumo-primary-color-50pct", "rgba(24, 24, 27, 0.5)", "rgba(250, 250, 250, 0.5)"),
+        ("--lumo-primary-color-10pct", "rgba(24, 24, 27, 0.1)", "rgba(250, 250, 250, 0.1)"),
+    )
+)
+
+
+def add_brand(
+    payload: object, logo: str = LOGO_URL, favicon: str = FAVICON_URL, style: str = BRAND_STYLE
+) -> bool:
+    """Fill the logo, favicon and brand colour of the app shell in a Mateu answer.
+
+    Why it exists:
+        The renderer draws ``logo``, ``favicon`` and ``style`` from the shell's
+        metadata, but Mateu's Python ``@app`` cannot set them, and the
+        renderer ignores ``accentColor`` (finding 2026-11-29-mateu-app-logo).
+        Values a future Mateu sets itself are kept. Remove this once ``@app``
+        takes them. Returns whether anything changed.
+    """
+    changed = False
+    if isinstance(payload, dict):
+        if payload.get("type") == "App" and "menu" in payload:
+            for key, value in (("logo", logo), ("favicon", favicon), ("style", style)):
+                if not payload.get(key):
+                    payload[key] = value
+                    changed = True
+        for value in payload.values():
+            changed = add_brand(value, logo, favicon, style) or changed
+    elif isinstance(payload, list):
+        for value in payload:
+            changed = add_brand(value, logo, favicon, style) or changed
+    return changed
 
 
 def prefix_navigations(payload: dict, base: str = BACKOFFICE_PATH) -> bool:
@@ -102,11 +151,21 @@ def mount_backoffice(app: FastAPI) -> None:
         ):
             body = b"".join([chunk async for chunk in response.body_iterator])
             payload = json.loads(body) if body else None
-            if isinstance(payload, dict) and (prefix_navigations(payload) | keep_bulk_actions_local(payload)):
+            if isinstance(payload, dict) and (
+                prefix_navigations(payload) | keep_bulk_actions_local(payload) | add_brand(payload)
+            ):
                 body = json.dumps(payload).encode()
             headers = {k: v for k, v in response.headers.items() if k.lower() != "content-length"}
             return Response(body, status_code=response.status_code, headers=headers, media_type="application/json")
         return response
+
+    @app.get(f"{BRAND_PATH}/{{name}}", include_in_schema=False)
+    def brand_image(name: str) -> FileResponse:
+        if name not in BRAND_FILES:
+            raise HTTPException(status_code=404, detail="Not found")
+        return FileResponse(
+            BRAND_DIR / name, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"}
+        )
 
     app.include_router(backoffice_auth_router)
     settings_views = {section.section_title: build_section_views(section) for section in section_registry.all()}

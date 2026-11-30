@@ -1,6 +1,6 @@
 """The backoffice app shell: title and menu. Each screen lives in its module's entrypoints/backoffice.py."""
 
-from mateu_ui.uidl import app, menu_item
+from mateu_ui.uidl import AppVariant, app, menu_item
 
 from app.bootstrap.backoffice.status import InstanceStatus
 from app.modules.access.entrypoints.backoffice import AccessRulesListing, TemporaryLinksListing
@@ -13,6 +13,10 @@ from app.shared.entrypoints.audit_backoffice import AuditListing
 from config.settings import APP_NAME
 
 _SHELLS: dict[tuple, type] = {}
+
+# Brand of the backoffice (B-138): near black, like the black and white logo.
+ACCENT_COLOR = "#18181B"
+CONTENT, PEOPLE, OPERATIONS, SETTINGS = "Contenido", "Usuarios", "Operación", "Configuración"
 
 
 def build_shell(settings_views: list[tuple[str, type]]) -> type:
@@ -53,26 +57,32 @@ def build_shell(settings_views: list[tuple[str, type]]) -> type:
 
     namespace = {
         "__module__": __name__,
+        # Grouped by topic (B-138); the menu keeps this order. A new screen joins its group here.
         "status": menu_item("Estado")(status),
-        "users": menu_item("Usuarios")(users),
-        "sessions": menu_item("Sesiones")(sessions),
-        "videos": menu_item("Vídeos")(videos),
-        "access_rules": menu_item("Reglas de acceso")(access_rules),
-        "temporary_links": menu_item("Enlaces temporales")(temporary_links),
-        "comments": menu_item("Comentarios")(comments),
-        "worker_events": menu_item("Eventos del worker")(worker_events),
-        "flows": menu_item("Flujos")(flows),
-        "dead_flows": menu_item("Flujos muertos")(dead_flows),
-        "scheduled_tasks": menu_item("Tareas programadas")(scheduled_tasks),
-        "audit": menu_item("Auditoría")(audit),
+        "videos": menu_item("Vídeos", group=CONTENT)(videos),
+        "comments": menu_item("Comentarios", group=CONTENT)(comments),
+        "access_rules": menu_item("Reglas de acceso", group=CONTENT)(access_rules),
+        "temporary_links": menu_item("Enlaces temporales", group=CONTENT)(temporary_links),
+        "users": menu_item("Usuarios", group=PEOPLE)(users),
+        "sessions": menu_item("Sesiones", group=PEOPLE)(sessions),
+        "flows": menu_item("Flujos", group=OPERATIONS)(flows),
+        "dead_flows": menu_item("Flujos muertos", group=OPERATIONS)(dead_flows),
+        "scheduled_tasks": menu_item("Tareas programadas", group=OPERATIONS)(scheduled_tasks),
+        "worker_events": menu_item("Eventos del worker", group=OPERATIONS)(worker_events),
+        "audit": menu_item("Auditoría", group=OPERATIONS)(audit),
     }
     for label, view in settings_views:
         def item(self): ...
 
         item.__annotations__ = {"return": view}
         item.__name__ = f"settings_{view.__name__.lower()}"
-        namespace[item.__name__] = menu_item(label, group="Configuración")(item)
+        namespace[item.__name__] = menu_item(label, group=SETTINGS)(item)
 
-    shell = app(f"{APP_NAME} backoffice")(type("BackofficeShell", (), namespace))
+    # Header (title, theme switch) plus the grouped menu on the left. With groups, Mateu's automatic
+    # choice moves the menu to the top; MENU_ON_LEFT has no header, and HAMBURGER_SECTIONS ignores the
+    # shell style that carries the brand colour (finding 2026-11-29-mateu-app-logo).
+    shell = app(APP_NAME, variant=AppVariant.HAMBURGER_MENU, theme_toggle=True, accent_color=ACCENT_COLOR)(
+        type("BackofficeShell", (), namespace)
+    )
     _SHELLS[cache_key] = shell
     return shell
