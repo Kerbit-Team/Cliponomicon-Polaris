@@ -118,4 +118,4 @@ def test_menu_has_the_comments_screen(quiet_status_panel) -> None:
         "/", Identity(roles=("admin",), name="boss", claims={"sub": "00000000-0000-0000-0000-000000000001"})
     )
 
-    assert "Comentarios" in shell.menu
+    assert "Contenido > Comentarios" in shell.menu

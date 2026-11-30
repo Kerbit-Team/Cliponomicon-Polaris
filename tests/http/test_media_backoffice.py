@@ -93,4 +93,4 @@ def test_menu_has_worker_events_and_no_longer_the_queue(quiet_status_panel) -> N
 
     shell = MateuTest(build_shell([]), status_backoffice, accounts_backoffice, media_backoffice).open("/", Identity(roles=("admin",), name="boss", claims={"sub": "00000000-0000-0000-0000-000000000001"}))
 
-    assert "Eventos del worker" in shell.menu and "Cola" not in shell.menu
+    assert "Operación > Eventos del worker" in shell.menu and not any(item.endswith("Cola") for item in shell.menu)

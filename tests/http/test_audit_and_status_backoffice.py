@@ -164,4 +164,11 @@ def test_menu_has_the_audit_screen_and_the_status_home(quiet_status_panel) -> No
 
     shell = MateuTest(build_shell([]), accounts_backoffice, audit_backoffice, status_backoffice).open("/", _identity())
 
-    assert {"Estado", "Auditoría", "Flujos", "Flujos muertos", "Tareas programadas"} <= set(shell.menu)
+    # Grouped by topic with «Estado» first (B-138); the settings group is empty here.
+    assert shell.menu == [
+        "Estado",
+        "Contenido > Vídeos", "Contenido > Comentarios", "Contenido > Reglas de acceso", "Contenido > Enlaces temporales",
+        "Usuarios > Usuarios", "Usuarios > Sesiones",
+        "Operación > Flujos", "Operación > Flujos muertos", "Operación > Tareas programadas",
+        "Operación > Eventos del worker", "Operación > Auditoría",
+    ]

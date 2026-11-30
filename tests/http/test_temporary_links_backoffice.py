@@ -110,4 +110,4 @@ def test_menu_has_the_links_screen(quiet_status_panel) -> None:
         "/", Identity(roles=("admin",), name="boss", claims={"sub": "00000000-0000-0000-0000-000000000001"})
     )
 
-    assert "Enlaces temporales" in shell.menu
+    assert "Contenido > Enlaces temporales" in shell.menu
