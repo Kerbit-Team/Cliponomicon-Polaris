@@ -191,3 +191,23 @@ def test_the_avatar_is_served_only_for_a_visible_clipper(world):
     world.refresh.refresh(user_id=world.other)
     with pytest.raises(ClipperNotFoundError):
         world.queries.avatar(world.other)  # visible, but without an avatar
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("survivor_has_star", [False, True])
+def test_a_merge_recounts_the_survivor_and_keeps_one_star_clip(world, survivor_has_star):
+    # B-082, decision 40: the survivor's star clip or, if it has none, the removed account's.
+    from app.modules.clippers.domain.profiles import ClipperProfile
+
+    own, theirs = world.clip(), world.clip(owner=world.other)
+    world.profiles.save(ClipperProfile(world.other, "bea", None, clip_count=1, star_clip_id=theirs.id))
+    if survivor_has_star:
+        world.profiles.save(ClipperProfile(world.owner, "ana", "Ana", clip_count=1, star_clip_id=own.id))
+    world.videos.reassign_owner(world.other, world.owner)  # the videos step goes first
+
+    profile = world.refresh.merge(world.owner, world.other)
+    world.refresh.merge(world.owner, world.other)  # repeating it changes nothing more
+
+    assert profile.clip_count == 2
+    assert world.profiles.get(world.owner).star_clip_id == (own.id if survivor_has_star else theirs.id)
+    assert world.other not in world.profiles.profiles

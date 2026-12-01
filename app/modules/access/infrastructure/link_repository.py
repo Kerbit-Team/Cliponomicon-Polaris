@@ -84,6 +84,15 @@ class SqlAlchemyTemporaryLinkRepository(TemporaryLinkRepository):
         flush_changes(self.session)
         return result.rowcount or 0
 
+    def reassign_creator(self, from_user_id: UUID, to_user_id: UUID) -> int:
+        result = self.session.execute(
+            update(TemporaryLinkModel)
+            .where(TemporaryLinkModel.created_by == str(from_user_id))
+            .values(created_by=str(to_user_id))
+        )
+        flush_changes(self.session)
+        return result.rowcount or 0
+
     def by_code_hash(self, code_hash: str) -> TemporaryLink | None:
         model = self.session.scalar(select(TemporaryLinkModel).where(TemporaryLinkModel.code_hash == code_hash))
         return _to_domain(model) if model is not None else None

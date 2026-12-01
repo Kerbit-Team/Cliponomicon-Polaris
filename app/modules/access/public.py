@@ -22,7 +22,9 @@ from app.modules.access.application.links import (
     OpenLinks,
 )
 from app.modules.access.domain.events import RulesChanged
-from app.modules.access.domain.jobs import DeleteClipRules, PurgeLinks
+from app.modules.access.application.merge_user import RuleConflictsOfMerge
+from app.modules.access.domain.jobs import DeleteClipRules, MergeUserAccess, PurgeLinks
+from app.modules.access.domain.merge import RuleConflict
 from app.modules.access.domain.links import InvalidLinkError, LinkAudience, LinkStatus, TemporaryLink
 from app.modules.access.domain.rules import (
     ANONYMOUS,
@@ -63,6 +65,9 @@ __all__ = [
     "CheckAccess",
     "ClipFacts",
     "DeleteClipRules",
+    "MergeUserAccess",
+    "RuleConflict",
+    "RuleConflictsOfMerge",
     "RulesChanged",
     "PurgeLinks",
     "DuplicateRuleError",

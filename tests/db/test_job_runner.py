@@ -190,11 +190,14 @@ def test_the_instance_routes_each_order_to_its_module():
     assert [route.order.job_type for route in job_routes()] == [
         "access.clip_rules.delete",
         "access.links.purge",
+        "access.user.merge",
         "accounts.sessions.purge",
         "accounts.user.delete_merged",
         "clippers.profile.refresh",
         "clippers.profiles.rebuild",
+        "clippers.user.merge",
         "discovery.carousel.select",
+        "interactions.user.merge",
         "media.files.delete",
         "media.clip.process",
         "media.thumbnail.extract",
@@ -202,6 +205,7 @@ def test_the_instance_routes_each_order_to_its_module():
         "notifications.discord.clip_ready",
         "notifications.discord.carousel",
         "orchestration.flows.purge",
+        "videos.clips.reassign",
     ]
 
 

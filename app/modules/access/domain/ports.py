@@ -24,6 +24,10 @@ class AccessRuleRepository(ABC):
         pass
 
     @abstractmethod
+    def of_subject(self, subject: Subject) -> list[AccessRule]:
+        """The rules of one subject (a user's, for an account merge)."""
+
+    @abstractmethod
     def of_scope(self, scope: Scope) -> list[AccessRule]:
         pass
 
@@ -145,6 +149,10 @@ class TemporaryLinkRepository(ABC):
     @abstractmethod
     def remove_of_clip(self, clip_id: UUID) -> int:
         """Delete the links of a clip; returns how many."""
+
+    @abstractmethod
+    def reassign_creator(self, from_user_id: UUID, to_user_id: UUID) -> int:
+        """Give the links one user created to another (account merge, B-082); returns how many."""
 
     @abstractmethod
     def all(self) -> list[TemporaryLink]:

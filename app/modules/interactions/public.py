@@ -1,5 +1,6 @@
 """What other modules (and app.bootstrap) may use from interactions."""
 
+from app.modules.interactions.domain.jobs import MergeUserInteractions  # noqa: F401 (public: orders interactions runs)
 from app.modules.settings.public import Field, SettingsSection
 
 

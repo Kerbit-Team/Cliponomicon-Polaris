@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime, time, timedelta
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app.modules.videos.domain.ports import (
@@ -151,6 +151,13 @@ class SqlAlchemyVideoRepository(VideoRepository):
         flush_changes(self.session)
 
         return True
+
+    def reassign_owner(self, from_owner_id: UUID, to_owner_id: UUID) -> int:
+        result = self.session.execute(
+            update(VideoModel).where(VideoModel.owner_id == str(from_owner_id)).values(owner_id=str(to_owner_id))
+        )
+        flush_changes(self.session)
+        return result.rowcount or 0
 
     def _comment_count(self, video_id: UUID) -> int:
         from app.modules.interactions.infrastructure.models import VideoCommentModel  # B-099, see .importlinter

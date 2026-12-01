@@ -46,6 +46,15 @@ flowchart LR
   guarda; si se borra, el recuento lo vacía y no se reasigna.
 - El avatar público (`/clippers/{id}/avatar`) solo se sirve mientras el perfil es visible.
 
+## Fusión de cuentas (B-082)
+
+- Orden `jobs.clippers.user.merge` (`RefreshClippers.merge`), después de que `videos` reasigne los clips:
+  - recuenta a la cuenta que se queda;
+  - le da el clip estrella de la eliminada si no tenía uno (decisión 40);
+  - borra el perfil de la eliminada.
+
+  Plan [2026-11-30-fusion-cuentas.md](../../../docs/plans/2026-11-30-fusion-cuentas.md).
+
 ## Pendiente
 
 - Si se cambia un nombre de usuario, el orden y la búsqueda esperan al siguiente recuento: `accounts` no emite

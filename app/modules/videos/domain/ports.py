@@ -96,6 +96,10 @@ class VideoRepository(ABC):
         pass
 
     @abstractmethod
+    def reassign_owner(self, from_owner_id: UUID, to_owner_id: UUID) -> int:
+        """Give every clip of ``from_owner_id`` to ``to_owner_id`` (account merge, B-082); returns how many."""
+
+    @abstractmethod
     def ready_clips(self, access: ViewFilter, owner_id: UUID | None = None) -> list[ReadyClip]:
         """Ready clips that ``access`` admits, of one owner or of all, without loading the whole clips."""
 

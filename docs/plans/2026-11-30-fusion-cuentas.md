@@ -1,12 +1,12 @@
 # Fusión de cuenta local y SSO
 
-**Estado:** Fase A HECHA 2026-11-30
+**Estado:** Fase B HECHA 2026-12-01
 **Backlog:** B-082 · **Requisitos:** RNF-01 · **Conduce:** SrSpooderman
 
 | Fase | Se ocupa de | Necesita | Estado |
 |---|---|---|---|
 | A | `accounts`: caso de uso de la fusión, evento `accounts.users.merged` y flujo con su último paso | — | `HECHA (2026-11-30)` |
-| B | Pasos del flujo en `videos`, `interactions`, `access` y `clippers` | A | `PENDIENTE` |
+| B | Pasos del flujo en `videos`, `interactions`, `access` y `clippers` | A | `HECHA (2026-12-01)` |
 | C | Comparador en el backoffice y prueba en el navegador | B | `PENDIENTE` |
 
 ## El encargo
@@ -35,6 +35,13 @@ El usuario eligió esta tarea como la siguiente de la fase 2 de V2 (2026-11-30):
 
 - **`app/modules/accounts/AGENTS.md` ya tenía 149 líneas (límite 150): ¿cómo se hace sitio para la fusión?** Los dos
   diagramas de login pasan a `app/modules/accounts/flows.md`, enlazado desde el `AGENTS.md`.
+
+*Respondido al abrir la fase B (2026-12-01):*
+
+- **Vistos del mismo clip en las dos cuentas: ¿cómo se juntan?** Queda visto si cualquiera de las dos lo estaba, con
+  la fecha de visto más antigua. Las reproducciones se suman. El último origen y el último dispositivo son los de la
+  fila vista más recientemente. La primera fecha es la menor y la última, la mayor.
+- **Favorito del mismo clip en las dos: ¿qué fecha se queda?** La más antigua.
 
 ## Contra qué corre
 
@@ -122,23 +129,23 @@ Rama `fusion-cuentas/fase-a`.
 
 Rama `fusion-cuentas/fase-b`. Cada módulo declara su orden en `public.py`, su manejador repetible y sus tests `db`. El flujo los ejecuta en este orden, antes de borrar la cuenta:
 
-- [ ] `videos`, `jobs.videos.clips.reassign`: `owner_id` de los clips.
-- [ ] `interactions`, `jobs.interactions.user.merge`:
+- [x] `videos`, `jobs.videos.clips.reassign`: `owner_id` de los clips.
+- [x] `interactions`, `jobs.interactions.user.merge`:
   - favoritos: uno por clip;
   - vistos: uno por clip, con la primera fecha y la última;
   - reacciones: unión sin repetir emoji, y por encima del máximo de `InteractionsSettings`, las más recientes;
   - comentarios: autor y `deleted_by`.
-- [ ] `access`, `jobs.access.user.merge`:
+- [x] `access`, `jobs.access.user.merge`:
   - reglas cuyo sujeto es la cuenta eliminada: pasan a la que se queda, y en un choque gana el bloqueo;
   - `temporary_links.created_by`;
   - `access_rules.created_by` no se toca.
-- [ ] `clippers`, `jobs.clippers.user.merge`:
+- [x] `clippers`, `jobs.clippers.user.merge`:
   - clip estrella de la que se queda o, si no tiene, el de la otra;
   - recuento del perfil de la que se queda.
 
   El perfil de la eliminada se va con ella.
-- [ ] Una consulta de solo lectura de `access` para que el comparador muestre los choques de reglas antes de confirmar.
-- [ ] Notas: `events.md` y el `AGENTS.md` de cada módulo.
+- [x] Una consulta de solo lectura de `access` para que el comparador muestre los choques de reglas antes de confirmar.
+- [x] Notas: `events.md` y el `AGENTS.md` de cada módulo.
 
 ## Fase C: el comparador
 
@@ -197,6 +204,19 @@ Ninguna.
 - La revisión encontró un fallo. Con dos fusiones del mismo par a la vez (un doble clic), la segunda copiaba a la cuenta
   que se queda una identidad SSO ya vacía. Ahora `MergeUsers` lee las dos cuentas con `SELECT … FOR UPDATE`
   (`get_by_id(lock=True)`), y la segunda se rechaza por cuenta bloqueada. Lleva su test de regresión.
+
+### Fase B (2026-12-01)
+
+- Hecho como estaba escrito. Al abrir la fase se respondieron cómo se juntan los vistos y la fecha del favorito
+  (arriba).
+- `interactions` mueve sus filas con un puerto propio, `InteractionMergeStore`; las decisiones están en
+  `interactions/domain/merge.py` (`merge_views`, `merge_reactions`). Al quitar un favorito repetido mantiene
+  `videos.favorite_count`, como ya hacía `add_favorite` (excepción conocida B-098, sin imports nuevos).
+- `access`: una lectura nueva, `of_subject`; los cambios se hacen con `remove` y `add`, conservando el id, el autor y la
+  fecha. `plan_rule_merge` también da los choques a `RuleConflictsOfMerge`, para el comparador.
+- `videos` no ejecutaba ninguna orden hasta ahora: gana su `JOB_ROUTES`, que reúne `app/bootstrap/messaging.py`.
+- Test de punta a punta (`tests/db/test_user_merge.py`): dos cuentas con clips, favoritos, vistos, reacciones,
+  comentario, reglas, enlace y perfil; la fusión; y cada paso del flujo, dos veces, por la ruta del ejecutor.
 
 ## Al terminar
 

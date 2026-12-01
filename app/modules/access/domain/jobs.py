@@ -19,3 +19,13 @@ class PurgeLinks(JobOrder):
 
     job_type = "access.links.purge"
     module = "access"
+
+
+class MergeUserAccess(JobOrder):
+    """Give the rules and temporary links of a merged-away account to the one that stays (B-082)."""
+
+    job_type = "access.user.merge"
+    module = "access"
+
+    survivor_id: UUID
+    removed_id: UUID

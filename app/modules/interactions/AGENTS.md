@@ -37,6 +37,18 @@ sobre un clip. Rutas
   - `comment_count` no se guarda: lo calcula la consulta del listado de `videos` (subconsulta, excepción B-099) y la
     de «Mis favoritos».
 
+## Fusión de cuentas (B-082)
+
+- Orden `jobs.interactions.user.merge` (`MergeInteractionsOfUser`), con el puerto `InteractionMergeStore`. Las reglas
+  están en `domain/merge.py`:
+  - favorito del mismo clip en las dos cuentas: uno, con la fecha más antigua;
+  - visto (`merge_views`): visto si cualquiera lo estaba, con la fecha de visto más antigua; las reproducciones se suman;
+    el origen y el dispositivo, del visto más reciente; la primera fecha, la menor, y la última, la mayor;
+  - reacciones (`merge_reactions`): unión sin repetir emoji y, por encima de «Reacciones por usuario», las más recientes;
+  - comentarios: autor y `deleted_by`.
+- Borra primero las filas de la cuenta eliminada y luego reescribe las de la que se queda en esos clips. Mantiene
+  `videos.favorite_count` como `add_favorite` (B-098). Repetida, no cambia nada. Plan [2026-11-30-fusion-cuentas.md](../../../docs/plans/2026-11-30-fusion-cuentas.md).
+
 ## Pendiente
 
 - Escribe el `favorite_count` de `videos` (B-098) y «Mis favoritos» cruza tablas con `videos`

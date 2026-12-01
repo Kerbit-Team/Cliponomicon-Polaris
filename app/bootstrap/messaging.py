@@ -71,13 +71,16 @@ def job_routes() -> tuple:
     from app.modules.accounts.wiring import JOB_ROUTES as ACCOUNTS_JOB_ROUTES
     from app.modules.clippers.wiring import JOB_ROUTES as CLIPPERS_JOB_ROUTES
     from app.modules.discovery.wiring import JOB_ROUTES as DISCOVERY_JOB_ROUTES
+    from app.modules.interactions.wiring import JOB_ROUTES as INTERACTIONS_JOB_ROUTES
     from app.modules.media.wiring import JOB_ROUTES as MEDIA_JOB_ROUTES
     from app.modules.notifications.wiring import JOB_ROUTES as NOTIFICATIONS_JOB_ROUTES
     from app.modules.orchestration.wiring import JOB_ROUTES as ORCHESTRATION_JOB_ROUTES
+    from app.modules.videos.wiring import JOB_ROUTES as VIDEOS_JOB_ROUTES
 
     return (
-        *ACCESS_JOB_ROUTES, *ACCOUNTS_JOB_ROUTES, *CLIPPERS_JOB_ROUTES, *DISCOVERY_JOB_ROUTES, *MEDIA_JOB_ROUTES,
-        *NOTIFICATIONS_JOB_ROUTES, *ORCHESTRATION_JOB_ROUTES,
+        *ACCESS_JOB_ROUTES, *ACCOUNTS_JOB_ROUTES, *CLIPPERS_JOB_ROUTES, *DISCOVERY_JOB_ROUTES, *INTERACTIONS_JOB_ROUTES,
+        *MEDIA_JOB_ROUTES,
+        *NOTIFICATIONS_JOB_ROUTES, *ORCHESTRATION_JOB_ROUTES, *VIDEOS_JOB_ROUTES,
     )
 
 

@@ -23,3 +23,13 @@ class RebuildClipperProfiles(JobOrder):
 
     job_type = "clippers.profiles.rebuild"
     module = "clippers"
+
+
+class MergeClipperProfiles(JobOrder):
+    """Recount the account that stays after a merge, keep a star clip and drop the other profile (B-082)."""
+
+    job_type = "clippers.user.merge"
+    module = "clippers"
+
+    survivor_id: UUID
+    removed_id: UUID

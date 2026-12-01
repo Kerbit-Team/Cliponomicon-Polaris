@@ -3,14 +3,20 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import case, func, select, update
+from sqlalchemy import case, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.modules.access.public import ViewFilter
 from app.modules.interactions.domain.interaction import VideoReaction
 from app.modules.interactions.domain.comments import CommentPage, VideoComment
-from app.modules.interactions.domain.ports import CommentRepository, InteractionRepository, ViewRepository
+from app.modules.interactions.domain.merge import ReactionRow
+from app.modules.interactions.domain.ports import (
+    CommentRepository,
+    InteractionMergeStore,
+    InteractionRepository,
+    ViewRepository,
+)
 from app.modules.interactions.domain.views import VideoView, ViewOrigin
 from app.modules.interactions.infrastructure.mappers import video_reaction_model_to_domain
 from app.modules.interactions.infrastructure.models import VideoFavoriteModel, VideoCommentModel, VideoReactionModel, VideoViewModel
@@ -412,3 +418,117 @@ class SqlAlchemyCommentRepository(CommentRepository):
             .order_by(VideoCommentModel.created_at.desc(), VideoCommentModel.id)
         )
         return [(_comment_to_domain(model), title) for model, title in rows]
+
+
+class SqlAlchemyInteractionMergeStore(InteractionMergeStore):
+    """The rows of one user for an account merge (B-082).
+
+    Like ``add_favorite``, it keeps ``videos.favorite_count`` in step with the
+    favourites (B-098, the counter lives in ``videos``).
+    """
+
+    def __init__(self, session: Session) -> None:
+        self.session = session
+
+    def favorites(self, user_id: UUID) -> dict[UUID, datetime]:
+        rows = self.session.execute(
+            select(VideoFavoriteModel.video_id, VideoFavoriteModel.created_at).where(
+                VideoFavoriteModel.user_id == str(user_id)
+            )
+        )
+        return {UUID(video_id): created_at for video_id, created_at in rows}
+
+    def reactions(self, user_id: UUID) -> dict[UUID, list[ReactionRow]]:
+        models = self.session.scalars(select(VideoReactionModel).where(VideoReactionModel.user_id == str(user_id)))
+        grouped: dict[UUID, list[ReactionRow]] = {}
+        for model in models:
+            video_id = UUID(model.video_id)
+            grouped.setdefault(video_id, []).append(
+                ReactionRow(video_id, model.reaction_type, model.created_at, model.updated_at)
+            )
+        return grouped
+
+    def views(self, user_id: UUID) -> dict[UUID, VideoView]:
+        models = self.session.scalars(select(VideoViewModel).where(VideoViewModel.user_id == str(user_id)))
+        return {UUID(model.video_id): _view_to_domain(model) for model in models}
+
+    def drop_user_rows(self, user_id: UUID) -> None:
+        favorite_clips = select(VideoFavoriteModel.video_id).where(VideoFavoriteModel.user_id == str(user_id))
+        self.session.execute(
+            update(VideoModel)
+            .where(VideoModel.id.in_(favorite_clips))
+            .values(favorite_count=case((VideoModel.favorite_count > 0, VideoModel.favorite_count - 1), else_=0))
+        )
+        for model in (VideoFavoriteModel, VideoReactionModel, VideoViewModel):
+            self.session.execute(delete(model).where(model.user_id == str(user_id)))
+        flush_changes(self.session)
+
+    def put_favorite(self, user_id: UUID, video_id: UUID, created_at: datetime) -> None:
+        model = self.session.scalar(
+            select(VideoFavoriteModel).where(
+                VideoFavoriteModel.video_id == str(video_id), VideoFavoriteModel.user_id == str(user_id)
+            )
+        )
+        if model is not None:
+            model.created_at = created_at
+        else:
+            self.session.add(VideoFavoriteModel(video_id=str(video_id), user_id=str(user_id), created_at=created_at))
+            self.session.execute(
+                update(VideoModel)
+                .where(VideoModel.id == str(video_id))
+                .values(favorite_count=VideoModel.favorite_count + 1)
+            )
+        flush_changes(self.session)
+
+    def put_reactions(self, user_id: UUID, video_id: UUID, rows: list[ReactionRow]) -> None:
+        self.session.execute(
+            delete(VideoReactionModel).where(
+                VideoReactionModel.video_id == str(video_id), VideoReactionModel.user_id == str(user_id)
+            )
+        )
+        for row in rows:
+            self.session.add(
+                VideoReactionModel(
+                    video_id=str(video_id),
+                    user_id=str(user_id),
+                    reaction_type=row.reaction_type,
+                    created_at=row.created_at,
+                    updated_at=row.updated_at,
+                )
+            )
+        flush_changes(self.session)
+
+    def put_view(self, view: VideoView) -> None:
+        self.session.execute(
+            delete(VideoViewModel).where(
+                VideoViewModel.video_id == str(view.video_id), VideoViewModel.user_id == str(view.user_id)
+            )
+        )
+        self.session.add(
+            VideoViewModel(
+                video_id=str(view.video_id),
+                user_id=str(view.user_id),
+                seen=view.seen,
+                seen_at=view.seen_at,
+                first_seen_at=view.first_seen_at,
+                last_seen_at=view.last_seen_at,
+                view_count=view.view_count,
+                last_origin=view.last_origin.value if view.last_origin else None,
+                last_device=view.last_device,
+            )
+        )
+        flush_changes(self.session)
+
+    def reassign_comments(self, from_user_id: UUID, to_user_id: UUID) -> int:
+        authored = self.session.execute(
+            update(VideoCommentModel)
+            .where(VideoCommentModel.author_id == str(from_user_id))
+            .values(author_id=str(to_user_id))
+        )
+        deleted = self.session.execute(
+            update(VideoCommentModel)
+            .where(VideoCommentModel.deleted_by == str(from_user_id))
+            .values(deleted_by=str(to_user_id))
+        )
+        flush_changes(self.session)
+        return (authored.rowcount or 0) + (deleted.rowcount or 0)
