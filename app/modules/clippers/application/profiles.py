@@ -98,6 +98,27 @@ class RefreshClippers:
         logger.info("Clipper profiles rebuilt profiles=%s visible=%s", len(user_ids), visible)
         return visible
 
+    def merge(self, survivor_id: UUID, removed_id: UUID) -> ClipperProfile | None:
+        """Recount the survivor of an account merge and drop the removed account's profile (B-082).
+
+        Why it exists:
+            Decision 40: the star clip is the survivor's or, if it has none,
+            the removed account's. By now ``videos`` gave that clip to the
+            survivor; one deleted meanwhile is cleared by the recount.
+            Repeating it changes nothing more.
+        """
+        removed = self.profiles.get(removed_id)
+        stored = self.profiles.get(survivor_id)
+        if removed is not None and removed.star_clip_id and (stored is None or stored.star_clip_id is None):
+            profile = self.stage(survivor_id)  # creates it if the survivor had none
+            if profile is not None:
+                profile.star_clip_id = removed.star_clip_id
+                self.profiles.save(profile)
+        profile = self.stage(survivor_id)
+        self.profiles.remove(removed_id)
+        self.unit_of_work.commit()
+        return profile
+
     def stage(self, user_id: UUID) -> ClipperProfile | None:
         """Recount one profile without committing; None if the user no longer exists."""
         user = self.users.users([user_id]).get(user_id)

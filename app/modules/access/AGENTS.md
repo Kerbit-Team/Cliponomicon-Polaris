@@ -68,6 +68,17 @@ desde la fase B; la gestión por API y backoffice es de la fase C.
   nunca va a los logs ni a la auditoría. Un SHA-256 simple basta porque el código son 128 bits al azar. Revocar no
   borra: marca `revoked_at`, y la limpieza de los viejos es una tarea programada.
 
+## Fusión de cuentas (B-082)
+
+- Orden `jobs.access.user.merge` (`MergeAccessOfUser`). `plan_rule_merge` (`domain/merge.py`) reparte las reglas de la
+  cuenta eliminada:
+  - sin regla de la que se queda para esa acción y ámbito: pasa a la que se queda con su id, su autor y su fecha;
+  - con la misma: sobra;
+  - con la contraria: gana el bloqueo (decisión 40).
+- `RuleConflictsOfMerge` da esos choques sin cambiar nada, para el comparador.
+- El autor de los enlaces temporales se reasigna, porque decide «mis enlaces»; el de las reglas no, porque es historia
+  (respuestas del usuario, 2026-11-30). Tras el commit se vacía la caché de decisiones. Plan [2026-11-30-fusion-cuentas.md](../../../docs/plans/2026-11-30-fusion-cuentas.md).
+
 ## Pendiente
 
 - Las reglas de una categoría, un tag o un usuario borrados se quedan, porque no hay eventos de esos borrados. No

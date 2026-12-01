@@ -20,13 +20,18 @@ from app.modules.interactions.domain.ports import (
 from app.modules.interactions.public import InteractionsSettings
 from app.modules.interactions.infrastructure.repository import (
     SqlAlchemyCommentRepository,
+    SqlAlchemyInteractionMergeStore,
     SqlAlchemyInteractionRepository,
     SqlAlchemyViewRepository,
 )
 from app.modules.videos.domain.ports import VideoRepository
 from app.modules.settings.public import read_settings
 from app.modules.videos.wiring import get_video_repository
-from app.shared.infrastructure.db.session import get_db
+from app.shared.infrastructure.db.session import SessionLocal, get_db
+from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
+from app.shared.domain.jobs import JobRoute
+from app.modules.interactions.application.merge_user import MergeInteractionsOfUser
+from app.modules.interactions.domain.jobs import MergeUserInteractions
 from app.shared.infrastructure.db.types import utc_now
 from app.shared.domain.unit_of_work import UnitOfWork
 from app.shared.domain.audit import AuditLog
@@ -206,7 +211,16 @@ def build_comments_console(session: Session) -> CommentsConsole:
 @contextmanager
 def open_comments_console() -> Iterator[CommentsConsole]:
     """The «Comentarios» screen lives outside FastAPI's ``Depends``."""
-    from app.shared.infrastructure.db.session import SessionLocal
-
     with SessionLocal() as session:
         yield build_comments_console(session)
+
+
+def _merge_user_interactions(order: MergeUserInteractions) -> None:
+    with SessionLocal() as session:
+        MergeInteractionsOfUser(SqlAlchemyInteractionMergeStore(session), SqlAlchemyUnitOfWork(session)).execute(
+            order.survivor_id, order.removed_id, read_settings(InteractionsSettings).max_reactions_per_user
+        )
+
+
+# The orders interactions runs; app.bootstrap gives them to the job runner.
+JOB_ROUTES = (JobRoute(MergeUserInteractions, _merge_user_interactions),)

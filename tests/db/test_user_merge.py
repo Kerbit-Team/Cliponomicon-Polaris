@@ -1,6 +1,6 @@
 """Merging accounts against the database (B-082): unique columns, the outbox and the flow's last step."""
 
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select
@@ -100,3 +100,111 @@ def test_a_second_merge_of_the_same_pair_is_refused_and_keeps_the_sso_identity(s
     [survivor] = read(select(UserModel).where(UserModel.id == str(ana)))
     assert survivor.oidc_subject == "subject-ana"
     assert len(read(select(OutboxMessageModel))) == 1
+
+
+# --- The whole flow (phase B): every module moves what the removed account had ------------------
+
+
+def _clip(session_factory, owner_id: UUID) -> UUID:
+    from io import BytesIO
+
+    from sqlalchemy import update
+
+    from app.modules.videos.application.upload_video import UploadVideoCommand
+    from app.modules.videos.infrastructure.models import VideoModel
+    from app.shared.domain.actor import Actor, Role
+    from tests.db.builders import sql_upload_video
+
+    with session_factory() as db:
+        clip = sql_upload_video(db).execute(
+            UploadVideoCommand(
+                owner_id=owner_id, title="clip", description="", original_filename="clip.mp4",
+                content_type="video/mp4", file=BytesIO(b"video"),
+            ),
+            Actor(id=owner_id, role=Role.USER),
+        )
+        db.execute(update(VideoModel).where(VideoModel.id == str(clip.id)).values(processing_status="ready"))
+        db.commit()
+        return clip.id
+
+
+@pytest.mark.db
+def test_the_merge_flow_moves_everything_and_leaves_no_repeats(session_factory, accounts, read, monkeypatch) -> None:
+    from datetime import timedelta
+
+    import app.modules.access.wiring as access_wiring
+    import app.modules.accounts.wiring as accounts_wiring
+    import app.modules.clippers.wiring as clippers_wiring
+    import app.modules.interactions.wiring as interactions_wiring
+    import app.modules.videos.wiring as videos_wiring
+    from app.bootstrap.messaging import job_routes
+    from app.modules.access.infrastructure.models import AccessRuleModel, TemporaryLinkModel
+    from app.modules.access.infrastructure.repository import SqlAlchemyAccessRuleRepository
+    from app.modules.access.public import AccessRule, Action, Effect, Scope, Subject
+    from app.modules.clippers.infrastructure.models import ClipperProfileModel
+    from app.modules.interactions.domain.views import ViewOrigin
+    from app.modules.interactions.infrastructure.models import (
+        VideoCommentModel,
+        VideoFavoriteModel,
+        VideoReactionModel,
+        VideoViewModel,
+    )
+    from app.modules.interactions.infrastructure.repository import (
+        SqlAlchemyInteractionRepository,
+        SqlAlchemyViewRepository,
+    )
+    from app.modules.orchestration.flows.user_merge import USER_MERGE
+    from app.modules.videos.infrastructure.models import VideoModel
+    from app.shared.infrastructure.db.types import utc_now
+
+    root, ana, sso = accounts
+    own_clip, their_clip = _clip(session_factory, ana), _clip(session_factory, sso)
+    now = utc_now()
+    with session_factory() as db:
+        likes, views = SqlAlchemyInteractionRepository(db), SqlAlchemyViewRepository(db)
+        for user in (ana, sso):  # the same favourite, view and reaction in both accounts
+            likes.add_favorite(own_clip, user)
+            likes.set_reaction(own_clip, user, "👍")
+            views.record_view(own_clip, user, now, ViewOrigin.DIRECT, None)
+        likes.add_favorite(their_clip, sso)
+        likes.set_reaction(own_clip, sso, "🔥")
+        db.add(VideoCommentModel(video_id=str(own_clip), author_id=str(sso), text="hola", created_at=now))
+        rules = SqlAlchemyAccessRuleRepository(db)
+        rules.add(AccessRule(Subject.user(ana), Effect.ALLOW, Action.DOWNLOAD, Scope.clip(own_clip), created_at=now))
+        rules.add(AccessRule(Subject.user(sso), Effect.BLOCK, Action.DOWNLOAD, Scope.clip(own_clip), created_at=now))
+        db.add(
+            TemporaryLinkModel(
+                id=str(uuid4()), clip_id=str(their_clip), code_hash="h" * 64, code_prefix="abcdef", audience="anyone",
+                actions="view", expires_at=now + timedelta(days=1), created_by=str(sso), created_at=now,
+            )
+        )
+        db.add(ClipperProfileModel(user_id=str(sso), username="ana.sso", clip_count=1, star_clip_id=str(their_clip)))
+        db.commit()
+
+    _merge(session_factory, root, MergeUsersCommand(ana, sso))
+    for module in (accounts_wiring, videos_wiring, interactions_wiring, access_wiring, clippers_wiring):
+        monkeypatch.setattr(module, "SessionLocal", session_factory)
+    [message] = read(select(OutboxMessageModel).where(OutboxMessageModel.message_type == "accounts.users.merged"))
+    context = USER_MERGE.context(message.envelope["data"])
+    routes = {route.order: route.handler for route in job_routes()}
+    for _ in range(2):  # every step may run twice
+        for step in USER_MERGE.steps:
+            order = step.order(context, None)
+            routes[type(order)](order)
+
+    assert {user.username for user in read(select(UserModel))} == {"root", "ana"}
+    assert {clip.owner_id for clip in read(select(VideoModel))} == {str(ana)}
+    assert {(f.video_id, f.user_id) for f in read(select(VideoFavoriteModel))} == {
+        (str(own_clip), str(ana)), (str(their_clip), str(ana)),
+    }
+    counts = {clip.id: clip.favorite_count for clip in read(select(VideoModel))}
+    assert counts == {str(own_clip): 1, str(their_clip): 1}
+    [view] = read(select(VideoViewModel))
+    assert (view.user_id, view.view_count, view.seen) == (str(ana), 2, True)
+    assert sorted(r.reaction_type for r in read(select(VideoReactionModel))) == ["👍", "🔥"]
+    assert [c.author_id for c in read(select(VideoCommentModel))] == [str(ana)]
+    [rule] = read(select(AccessRuleModel))
+    assert (rule.subject_id, rule.effect) == (str(ana), "block")
+    assert [link.created_by for link in read(select(TemporaryLinkModel))] == [str(ana)]
+    [profile] = read(select(ClipperProfileModel))
+    assert (profile.user_id, profile.clip_count, profile.star_clip_id) == (str(ana), 2, str(their_clip))

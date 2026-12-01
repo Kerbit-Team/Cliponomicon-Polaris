@@ -419,6 +419,12 @@ class FakeVideoRepository:
 
         return ordered_videos + sorted(null_values, key=lambda video: video.id)
 
+    def reassign_owner(self, from_owner_id: UUID, to_owner_id: UUID) -> int:
+        mine = [video for video in self.videos.values() if video.owner_id == from_owner_id]
+        for video in mine:
+            self.videos[video.id] = replace(video, owner_id=to_owner_id)
+        return len(mine)
+
     def delete(self, video_id: UUID) -> bool:
         self.deleted.append(video_id)
         return self.videos.pop(video_id, None) is not None
@@ -1640,6 +1646,9 @@ class FakeAccessRuleRepository:
     def remove(self, rule_id) -> None:
         self.rules.pop(rule_id, None)
 
+    def of_subject(self, subject):
+        return [r for r in self.rules.values() if r.subject == subject]
+
     def of_scope(self, scope):
         return [r for r in self.rules.values() if r.scope == scope]
 
@@ -1852,6 +1861,14 @@ class FakeTemporaryLinkRepository:
         for link_id in gone:
             del self.links[link_id]
         return len(gone)
+
+    def reassign_creator(self, from_user_id, to_user_id) -> int:
+        from dataclasses import replace
+
+        mine = [link for link in self.links.values() if link.created_by == from_user_id]
+        for link in mine:
+            self.links[link.id] = replace(link, created_by=to_user_id)
+        return len(mine)
 
 
 class FakeViewRepository:
@@ -2085,3 +2102,52 @@ class FakeCatalogReferences:
     def unknown(self, category_ids, tag_ids):
         pick = lambda ids: [i for i in dict.fromkeys(ids) if i in self.missing]  # noqa: E731
         return pick(category_ids), pick(tag_ids)
+
+
+class FakeInteractionMergeStore:
+    """In-memory ``InteractionMergeStore`` (B-082): rows by (user, clip), and each clip's favourite count."""
+
+    def __init__(self) -> None:
+        self.favorite_rows: dict = {}  # (user_id, video_id) -> created_at
+        self.reaction_rows: dict = {}  # (user_id, video_id) -> list[ReactionRow]
+        self.view_rows: dict = {}  # (user_id, video_id) -> VideoView
+        self.favorite_counts: dict = {}  # video_id -> int
+        self.comment_authors: dict = {}  # comment_id -> [author_id, deleted_by]
+
+    def favorites(self, user_id):
+        return {video: at for (user, video), at in self.favorite_rows.items() if user == user_id}
+
+    def reactions(self, user_id):
+        return {video: list(rows) for (user, video), rows in self.reaction_rows.items() if user == user_id}
+
+    def views(self, user_id):
+        return {video: view for (user, video), view in self.view_rows.items() if user == user_id}
+
+    def drop_user_rows(self, user_id) -> None:
+        for user, video in [key for key in self.favorite_rows if key[0] == user_id]:
+            del self.favorite_rows[(user, video)]
+            self.favorite_counts[video] = max(self.favorite_counts.get(video, 0) - 1, 0)
+        for rows in (self.reaction_rows, self.view_rows):
+            for key in [key for key in rows if key[0] == user_id]:
+                del rows[key]
+
+    def put_favorite(self, user_id, video_id, created_at) -> None:
+        if (user_id, video_id) not in self.favorite_rows:
+            self.favorite_counts[video_id] = self.favorite_counts.get(video_id, 0) + 1
+        self.favorite_rows[(user_id, video_id)] = created_at
+
+    def put_reactions(self, user_id, video_id, rows) -> None:
+        self.reaction_rows[(user_id, video_id)] = list(rows)
+
+    def put_view(self, view) -> None:
+        self.view_rows[(view.user_id, view.video_id)] = view
+
+    def reassign_comments(self, from_user_id, to_user_id) -> int:
+        changed = 0
+        for people in self.comment_authors.values():
+            for index, person in enumerate(people):
+                if person == from_user_id:
+                    people[index] = to_user_id
+                    changed += 1
+        return changed
+

@@ -95,6 +95,12 @@ class SqlAlchemyAccessRuleRepository(AccessRuleRepository):
         models = self.session.scalars(select(AccessRuleModel).order_by(AccessRuleModel.created_at, AccessRuleModel.id))
         return [_to_domain(model) for model in models]
 
+    def of_subject(self, subject: Subject) -> list[AccessRule]:
+        models = self.session.scalars(
+            select(AccessRuleModel).where(_is_subject(subject)).order_by(AccessRuleModel.created_at, AccessRuleModel.id)
+        )
+        return [_to_domain(model) for model in models]
+
     def of_scope(self, scope: Scope) -> list[AccessRule]:
         models = self.session.scalars(
             select(AccessRuleModel)

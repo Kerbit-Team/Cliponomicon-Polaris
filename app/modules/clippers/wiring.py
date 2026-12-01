@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.modules.access.public import Action, CheckAccess
 from app.modules.access.wiring import get_check_access, open_check_access
 from app.modules.clippers.application.profiles import ClipperQueries, RefreshClippers, StarClip
-from app.modules.clippers.domain.jobs import RebuildClipperProfiles, RefreshClipperProfile
+from app.modules.clippers.domain.jobs import MergeClipperProfiles, RebuildClipperProfiles, RefreshClipperProfile
 from app.modules.clippers.domain.ports import (
     CategoryNames,
     ClipCards,
@@ -196,8 +196,14 @@ def _rebuild_profiles(_order: RebuildClipperProfiles) -> None:
         _refresh_clippers(session).rebuild()
 
 
+def _merge_profiles(order: MergeClipperProfiles) -> None:
+    with SessionLocal() as session:
+        _refresh_clippers(session).merge(order.survivor_id, order.removed_id)
+
+
 # The orders clippers runs; app.bootstrap gives them to the job runner.
 JOB_ROUTES = (
     JobRoute(RefreshClipperProfile, _refresh_profile),
     JobRoute(RebuildClipperProfiles, _rebuild_profiles),
+    JobRoute(MergeClipperProfiles, _merge_profiles),
 )

@@ -7,7 +7,8 @@ from fastapi import Depends
 from sqlalchemy.orm import Session
 
 from app.modules.access.application.rules import CheckAccess, DeleteClipRules, ManageRules
-from app.modules.access.domain.jobs import DeleteClipRules as DeleteClipRulesOrder, PurgeLinks
+from app.modules.access.domain.jobs import DeleteClipRules as DeleteClipRulesOrder, MergeUserAccess, PurgeLinks
+from app.modules.access.application.merge_user import MergeAccessOfUser
 from app.modules.access.application.console import RulesConsole
 from app.modules.access.domain.ports import AccessDecisionCache, AccessRuleRepository, RuleTargets, UserDirectory
 from app.modules.access.infrastructure.decision_cache import RedisAccessDecisionCache
@@ -223,5 +224,19 @@ def _purge_links(_order: PurgeLinks) -> None:
         ).execute()
 
 
+def _merge_user_access(order: MergeUserAccess) -> None:
+    with SessionLocal() as session:
+        MergeAccessOfUser(
+            SqlAlchemyAccessRuleRepository(session),
+            SqlAlchemyTemporaryLinkRepository(session),
+            SqlAlchemyUnitOfWork(session),
+            get_decision_cache(),
+        ).execute(order.survivor_id, order.removed_id)
+
+
 # The orders access runs; app.bootstrap gives them to the job runner.
-JOB_ROUTES = (JobRoute(DeleteClipRulesOrder, _delete_clip_rules), JobRoute(PurgeLinks, _purge_links))
+JOB_ROUTES = (
+    JobRoute(DeleteClipRulesOrder, _delete_clip_rules),
+    JobRoute(PurgeLinks, _purge_links),
+    JobRoute(MergeUserAccess, _merge_user_access),
+)

@@ -408,3 +408,21 @@ def test_the_catalog_adapter_reports_each_unknown_id_once_in_order():
     first, second = uuid4(), uuid4()
 
     assert adapter.unknown([second, category.id, first, second], [tag.id]) == ([second, first], [])
+
+
+@pytest.mark.unit
+def test_reassigning_clips_moves_only_the_removed_accounts_and_can_repeat() -> None:
+    # B-082: the first step of the merge flow.
+    from uuid import uuid4
+
+    from app.modules.videos.application.reassign_clips import ReassignClipsOfUser
+    from tests.factories import make_video
+    from tests.fakes import FakeUnitOfWork, FakeVideoRepository
+
+    survivor, removed, someone = uuid4(), uuid4(), uuid4()
+    videos = FakeVideoRepository([make_video(owner_id=removed), make_video(owner_id=removed), make_video(owner_id=someone)])
+    reassign = ReassignClipsOfUser(videos, FakeUnitOfWork())
+
+    assert reassign.execute(survivor, removed) == 2
+    assert reassign.execute(survivor, removed) == 0
+    assert sorted(str(v.owner_id) for v in videos.videos.values()) == sorted(map(str, [survivor, survivor, someone]))

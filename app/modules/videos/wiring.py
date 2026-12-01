@@ -23,6 +23,8 @@ from app.modules.videos.application.get_video import GetVideo
 from app.modules.videos.application.list_videos import ListVideos
 from app.modules.videos.application.upload_video import UploadVideo
 from app.modules.videos.application.update_video import UpdateVideo
+from app.modules.videos.application.reassign_clips import ReassignClipsOfUser
+from app.modules.videos.domain.jobs import ReassignClips
 from app.modules.media.domain.ports import VideoStorage
 from app.modules.catalog.domain.ports import VideoCategoryRepository, VideoTagRepository
 from app.modules.catalog.wiring import get_video_category_repository, get_video_tag_repository
@@ -38,6 +40,7 @@ from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
 from app.shared.infrastructure.messaging.outbox import SqlAlchemyOutbox
 from app.shared.domain.unit_of_work import UnitOfWork
 from app.shared.domain.audit import AuditLog
+from app.shared.domain.jobs import JobRoute
 from app.shared.wiring import get_audit_log, get_unit_of_work
 
 
@@ -188,3 +191,14 @@ def get_daily_carousel(
 ) -> DailyCarousel:
     """``GET /carousel`` lives in videos, which renders the clips; discovery chooses them (B-078, plan answer)."""
     return build_daily_carousel(videos, check_access, store)
+
+
+def _reassign_clips(order: ReassignClips) -> None:
+    with SessionLocal() as session:
+        ReassignClipsOfUser(SqlAlchemyVideoRepository(session), SqlAlchemyUnitOfWork(session)).execute(
+            order.survivor_id, order.removed_id
+        )
+
+
+# The orders videos runs; app.bootstrap gives them to the job runner.
+JOB_ROUTES = (JobRoute(ReassignClips, _reassign_clips),)

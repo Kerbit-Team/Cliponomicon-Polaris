@@ -7,6 +7,7 @@ from uuid import UUID
 from app.modules.access.public import ClipFacts, ViewFilter
 from app.modules.interactions.domain.interaction import VideoReaction
 from app.modules.interactions.domain.comments import CommentPage, VideoComment
+from app.modules.interactions.domain.merge import ReactionRow
 from app.modules.interactions.domain.views import VideoView, ViewOrigin
 from app.modules.videos.domain.ports import VideoListResult
 
@@ -136,3 +137,43 @@ class AuthorNames(ABC):
     @abstractmethod
     def usernames(self, user_ids: list[UUID]) -> dict[UUID, str]:
         pass
+
+
+class InteractionMergeStore(ABC):
+    """Reads and rewrites the interactions of one user, for an account merge (B-082).
+
+    The use case decides what the survivor keeps (``domain/merge.py``); this only moves rows.
+    """
+
+    @abstractmethod
+    def favorites(self, user_id: UUID) -> dict[UUID, datetime]:
+        """Clip -> when the user marked it."""
+
+    @abstractmethod
+    def reactions(self, user_id: UUID) -> dict[UUID, list[ReactionRow]]:
+        """Clip -> the user's reactions on it."""
+
+    @abstractmethod
+    def views(self, user_id: UUID) -> dict[UUID, VideoView]:
+        """Clip -> the user's view of it."""
+
+    @abstractmethod
+    def drop_user_rows(self, user_id: UUID) -> None:
+        """Delete the user's favorites (lowering each clip's favourite count), reactions and views."""
+
+    @abstractmethod
+    def put_favorite(self, user_id: UUID, video_id: UUID, created_at: datetime) -> None:
+        """Add the favorite, raising the clip's count, or change the date of the one there is."""
+
+    @abstractmethod
+    def put_reactions(self, user_id: UUID, video_id: UUID, rows: list[ReactionRow]) -> None:
+        """Make ``rows`` the user's only reactions on the clip."""
+
+    @abstractmethod
+    def put_view(self, view: VideoView) -> None:
+        """Write the view of ``view.user_id`` on its clip, replacing the one there is."""
+
+    @abstractmethod
+    def reassign_comments(self, from_user_id: UUID, to_user_id: UUID) -> int:
+        """Author and «deleted by» of the comments; returns how many comments changed."""
+

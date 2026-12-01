@@ -64,7 +64,7 @@ La columna «Consumidores previstos» indica a qué módulos acaba llegando el e
 | `media.thumbnail.failed` | `media` (el cambio falló del todo; la anterior se queda) | registro; sin consumidor todavía | `clip_id`, `request_id`, `error` |
 | `accounts.user.updated` | `accounts` | módulos con copia local del nombre o avatar | por definir |
 | `accounts.user.deleted` | `accounts` | `videos`, `interactions`, `clippers` | por definir |
-| `accounts.users.merged` | `accounts` (`MergeUsers`, en la misma transacción que la fusión; B-082) | orquestador (flujo `accounts.users.merge`: cada módulo pasa lo suyo a la cuenta que se queda y `accounts` borra la otra al final) | `survivor_id`, `removed_id` |
+| `accounts.users.merged` | `accounts` (`MergeUsers`, en la misma transacción que la fusión; B-082) | orquestador (flujo `accounts.users.merge`: `videos`, `interactions`, `access` y `clippers` pasan lo suyo a la cuenta que se queda, en ese orden, y `accounts` borra la otra al final) | `survivor_id`, `removed_id` |
 | `worker.job.succeeded` | `worker` (ejecutor de trabajos) | orquestador (avanza el flujo) | `job_id`, `job_type` |
 | `worker.job.failed` | `worker` (ejecutor de trabajos) | orquestador (reintenta o marca muerto) | `job_id`, `job_type`, `error`, `permanent` |
 | `worker.started` | `worker` (supervisor) | orquestador, vista de actividad | `node`, `processes` |
@@ -93,6 +93,10 @@ y cada una es un paso de un flujo.
 | --- | --- | --- | --- |
 | `jobs.orchestration.flows.purge` | `orchestration` | orquestador (tarea programada de purga) | sin campos |
 | `jobs.accounts.sessions.purge` | `accounts` | orquestador (tarea programada `accounts.sessions.purge`, 1.9c) | sin campos |
+| `jobs.videos.clips.reassign` | `videos` | orquestador (flujo `accounts.users.merge`, primer paso; B-082) | `survivor_id`, `removed_id` |
+| `jobs.interactions.user.merge` | `interactions` | orquestador (flujo `accounts.users.merge`, segundo paso): favoritos, vistos, reacciones y comentarios, sin repetidos | `survivor_id`, `removed_id` |
+| `jobs.access.user.merge` | `access` | orquestador (flujo `accounts.users.merge`, tercer paso): reglas (gana el bloqueo) y autor de los enlaces temporales | `survivor_id`, `removed_id` |
+| `jobs.clippers.user.merge` | `clippers` | orquestador (flujo `accounts.users.merge`, cuarto paso): recuento, clip estrella y perfil de la eliminada | `survivor_id`, `removed_id` |
 | `jobs.accounts.user.delete_merged` | `accounts` | orquestador (flujo `accounts.users.merge`, último paso; B-082). Borra la cuenta eliminada solo si sigue bloqueada con el nombre `merged-<id>`; repetida, no hace nada | `survivor_id`, `removed_id` |
 | `jobs.access.links.purge` | `access` | orquestador (tarea programada `access.links.purge`, cada día a las 04:15 en la zona de las tareas; B-069) | sin campos |
 | `jobs.media.files.delete` | `media` | orquestador (flujo `videos.clip.deletion`) | `clip_id` |
