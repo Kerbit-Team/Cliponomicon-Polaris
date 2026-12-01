@@ -6,9 +6,17 @@ from typing import Annotated
 from uuid import UUID
 
 from mateu_ui.core.request_context import current_request
+from mateu_ui.dtos import Option
 from mateu_ui.uidl import (
     Creatable,
     Deletable,
+    Disabled,
+    Lookup,
+    Navigate,
+    Section,
+    action_options,
+    button,
+    toolbar,
     Editable,
     Filterable,
     Help,
@@ -47,7 +55,9 @@ from app.modules.accounts.application.user_management import (
     UsernameTakenError,
     UserNotFoundError,
 )
+from app.modules.accounts.application.merge import MergeUsersCommand
 from app.modules.accounts.application.session_management import SessionNotFoundError
+from app.modules.accounts.domain.merge import MergeNotAllowedError, MergeRefusal, MergeSide
 from app.modules.accounts.domain.sessions import AuthSession, RevokeReason, SessionClient
 from app.modules.accounts.domain.user import AuthProvider, User, UserRole
 from app.modules.accounts.entrypoints.backoffice_auth import BACKOFFICE_ADMIN_ROLES
@@ -482,3 +492,180 @@ class SessionsListing(Listing[SessionRowView], Searchable, Filterable[SessionFil
         if problems:
             raise UserFacingException(f"Cerradas: {done}. No se pudo con: " + ", ".join(problems) + ".")
         return Message(f"Cerradas: {done}.")
+
+
+# ── Fusionar cuentas (B-082, decision 40) ─────────────────────────────────────
+
+MERGE_ROUTE = "users-merge"
+
+MERGE_REFUSALS = {
+    MergeRefusal.NOT_SUPER_ADMIN: "Solo un super admin puede fusionar cuentas.",
+    MergeRefusal.NOT_FOUND: "Una de las dos cuentas ya no existe.",
+    MergeRefusal.SAME_ACCOUNT: "Elige dos cuentas distintas.",
+    MergeRefusal.NOT_LOCAL_AND_SSO: "Solo se fusiona una cuenta local con una SSO.",
+    MergeRefusal.INACTIVE: "Las dos cuentas tienen que estar activas. Si una ya se fusionó, espera a que acabe el flujo.",
+    MergeRefusal.UNKNOWN_FIELD: "Uno de los campos no se puede elegir.",
+    MergeRefusal.NO_SUPER_ADMIN_LEFT: "Con ese rol no quedaría ningún super admin.",
+}
+
+
+class Keeps(Enum):
+    LOCAL = "local"
+    SSO = "sso"
+
+    def __str__(self) -> str:
+        return "La local" if self is Keeps.LOCAL else "La SSO"
+
+
+class ValueFrom(Enum):
+    """Which account a field's final value comes from; ``options`` names the value of each."""
+
+    SURVIVOR = "survivor"
+    REMOVED = "removed"
+
+
+# Field of the screen -> field of MERGE_FIELDS.
+_CHOICE_FIELDS = {
+    "username_from": "username",
+    "display_name_from": "display_name",
+    "bio_from": "bio",
+    "avatar_from": "avatar_image",
+    "role_from": "role",
+}
+
+_AFTER_COMPARING = "!state.comparedPair"
+
+
+def _shown_value(user: User, name: str) -> str:
+    if name == "username":
+        return user.username
+    if name == "display_name":
+        return user.display_name or "(sin nombre)"
+    if name == "bio":
+        bio = (user.bio or "").strip()
+        return (bio[:60] + "…" if len(bio) > 60 else bio) or "(sin bio)"
+    if name == "avatar_image":
+        return "Con imagen" if user.avatar_image else "Sin imagen"
+    return ROLE_LABELS[user.role]
+
+
+def _account_label(user: User) -> str:
+    return f"{user.username} ({user.display_name})" if user.display_name else user.username
+
+
+@ui(MERGE_ROUTE)
+@title("Fusionar cuentas")
+@eyes_only(roles=[UserRole.SUPER_ADMIN.value])
+class MergeAccounts:
+    """Join a person's local account and SSO account into one (B-082).
+
+    «Comparar» fills the choices with the values of the two accounts and the warnings; «Fusionar»
+    asks for confirmation and runs ``MergeUsers``. The rest moves in the ``accounts.users.merge`` flow.
+    """
+
+    local_id: Annotated[str, Label("Cuenta local"), Lookup(), Required(), Section("Cuentas")] = ""
+    sso_id: Annotated[str, Label("Cuenta SSO"), Lookup(), Required()] = ""
+    keeps: Annotated[
+        Keeps,
+        Label("Se queda"),
+        Required(),
+        Help("La otra se bloquea al momento y se borra cuando cada módulo haya pasado lo suyo."),
+    ] = Keeps.LOCAL
+    username_from: Annotated[ValueFrom, Label("Usuario"), Section("Valores finales"), Hidden(_AFTER_COMPARING)] = (
+        ValueFrom.SURVIVOR
+    )
+    display_name_from: Annotated[ValueFrom, Label("Nombre"), Hidden(_AFTER_COMPARING)] = ValueFrom.SURVIVOR
+    bio_from: Annotated[ValueFrom, Label("Bio"), Hidden(_AFTER_COMPARING)] = ValueFrom.SURVIVOR
+    avatar_from: Annotated[ValueFrom, Label("Avatar"), Hidden(_AFTER_COMPARING)] = ValueFrom.SURVIVOR
+    role_from: Annotated[ValueFrom, Label("Rol"), Hidden(_AFTER_COMPARING)] = ValueFrom.SURVIVOR
+    warnings: Annotated[str, Label("Avisos"), Multiline(), Disabled(), Hidden("!state.warnings")] = ""
+    # The pair and the account kept when «Comparar» was pressed: «Fusionar» refuses another one.
+    # Hidden("true"): a bare Hidden() does not hide a form field (finding 2026-12-01-mateu-hidden-form-field).
+    compared_pair: Annotated[str, Hidden("true")] = ""
+
+    def options(self, field_name: str) -> list[Option]:
+        with _open_accounts_services() as services:
+            if field_name in ("localId", "ssoId"):
+                wanted = Origin.LOCAL if field_name == "localId" else Origin.OIDC
+                users = services.list_users.execute(_actor(services))
+                return [
+                    Option(value=str(user.id), label=_account_label(user))
+                    for user in sorted(users, key=lambda user: user.username)
+                    if user.is_active and _origin(user) is wanted
+                ]
+            name = next((merge for view, merge in _CHOICE_FIELDS.items() if _camel(view) == field_name), None)
+            pair = self._pair(services) if name else None
+        if pair is None:
+            return []
+        survivor, removed = pair
+        return [
+            Option(value=ValueFrom.SURVIVOR.name, label=f"{_shown_value(survivor, name)} · de la que se queda"),
+            Option(value=ValueFrom.REMOVED.name, label=f"{_shown_value(removed, name)} · de la otra"),
+        ]
+
+    @button("Comparar")
+    def compare(self):
+        with _open_accounts_services() as services:
+            actor = _actor(services)
+            pair = self._pair(services)
+            if pair is None:
+                raise UserFacingException("Elige una cuenta local, una SSO y cuál se queda.")
+            survivor, removed = pair
+            notes = services.merge_rule_conflicts(survivor.id, removed.id)
+        if actor.id in (survivor.id, removed.id):
+            notes.insert(0, "Tu propia cuenta está en la fusión: al terminar se cerrará tu sesión.")
+        self.warnings = "\n".join(f"• {note}" for note in notes)
+        self.compared_pair = self._key()
+        return self
+
+    @toolbar("Fusionar", button_style="primary")
+    @action_options(
+        confirmation_required=True,
+        confirmation_title="Fusionar cuentas",
+        confirmation_message="La otra cuenta se bloquea y se borra al terminar el flujo. No se puede deshacer.",
+        confirmation_text="Fusionar",
+        confirmation_denial_text="Cancelar",
+    )
+    def merge(self):
+        if not self.compared_pair or self.compared_pair != self._key():
+            raise UserFacingException("Pulsa «Comparar» antes de fusionar: las cuentas elegidas han cambiado.")
+        with _open_accounts_services() as services:
+            actor = _actor(services)
+            survivor_id, removed_id = self._ids()
+            choices = {
+                merge: MergeSide.REMOVED if getattr(self, view) is ValueFrom.REMOVED else MergeSide.SURVIVOR
+                for view, merge in _CHOICE_FIELDS.items()
+            }
+            try:
+                result = services.merge_users.execute(actor, MergeUsersCommand(survivor_id, removed_id, choices))
+            except MergeNotAllowedError as error:
+                raise UserFacingException(MERGE_REFUSALS[error.refusal]) from error
+        if result.closed_own_session:
+            return Message(f"Cuentas fusionadas en «{result.survivor.username}». Tu sesión se ha cerrado: vuelve a entrar.")
+        return [Message(f"Cuentas fusionadas en «{result.survivor.username}»."), Navigate(f"/{USERS_ROUTE}")]
+
+    def _ids(self) -> tuple[UUID, UUID]:
+        """The survivor and the removed id. Raises ValueError while an account or «Se queda» is not chosen."""
+        local, sso = UUID(self.local_id), UUID(self.sso_id)
+        if self.keeps is None:  # «Selecciona…» in the dropdown
+            raise ValueError("no account kept")
+        return (local, sso) if self.keeps is Keeps.LOCAL else (sso, local)
+
+    def _key(self) -> str:
+        return f"{self.local_id}|{self.sso_id}|{self.keeps.value if self.keeps else ''}"
+
+    def _pair(self, services) -> tuple[User, User] | None:
+        """The survivor and the removed account as chosen, or None while one is missing or unknown."""
+        try:
+            survivor_id, removed_id = self._ids()
+        except ValueError:
+            return None
+        survivor = services.user_repository.get_by_id(survivor_id)
+        removed = services.user_repository.get_by_id(removed_id)
+        return (survivor, removed) if survivor is not None and removed is not None else None
+
+
+def _camel(name: str) -> str:
+    head, *rest = name.split("_")
+    return head + "".join(part.title() for part in rest)
+

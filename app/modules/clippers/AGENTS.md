@@ -53,7 +53,7 @@ flowchart LR
   - le da el clip estrella de la eliminada si no tenía uno (decisión 40);
   - borra el perfil de la eliminada.
 
-  Plan [2026-11-30-fusion-cuentas.md](../../../docs/plans/2026-11-30-fusion-cuentas.md).
+  Plan [2026-11-30-fusion-cuentas.md](../../../docs/plans/archive/2026-11-30-fusion-cuentas.md).
 
 ## Pendiente
 

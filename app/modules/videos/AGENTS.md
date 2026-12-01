@@ -96,7 +96,7 @@ stateDiagram-v2
 ## Fusión de cuentas (B-082)
 
 - Orden `jobs.videos.clips.reassign`, primer paso del flujo `accounts.users.merge`: `ReassignClipsOfUser` pasa los clips de
-  la cuenta eliminada a la que se queda (`VideoRepository.reassign_owner`). Repetida, no mueve nada más. Plan [2026-11-30-fusion-cuentas.md](../../../docs/plans/2026-11-30-fusion-cuentas.md).
+  la cuenta eliminada a la que se queda (`VideoRepository.reassign_owner`). Repetida, no mueve nada más. Plan [2026-11-30-fusion-cuentas.md](../../../docs/plans/archive/2026-11-30-fusion-cuentas.md).
 
 ## Pendiente
 

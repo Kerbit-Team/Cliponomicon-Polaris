@@ -4,7 +4,7 @@ from mateu_ui.uidl import AppVariant, app, menu_item
 
 from app.bootstrap.backoffice.status import InstanceStatus
 from app.modules.access.entrypoints.backoffice import AccessRulesListing, TemporaryLinksListing
-from app.modules.accounts.entrypoints.backoffice import SessionsListing, UsersListing
+from app.modules.accounts.entrypoints.backoffice import MergeAccounts, SessionsListing, UsersListing
 from app.modules.interactions.entrypoints.backoffice import CommentsListing
 from app.modules.media.entrypoints.backoffice import WorkerEventsListing
 from app.modules.orchestration.entrypoints.backoffice import DeadFlowsListing, FlowsListing, ScheduledTasksListing
@@ -37,6 +37,8 @@ def build_shell(settings_views: list[tuple[str, type]]) -> type:
 
     def sessions(self) -> SessionsListing: ...
 
+    def merge_accounts(self) -> MergeAccounts: ...
+
     def videos(self) -> VideosListing: ...
 
     def access_rules(self) -> AccessRulesListing: ...
@@ -65,6 +67,7 @@ def build_shell(settings_views: list[tuple[str, type]]) -> type:
         "temporary_links": menu_item("Enlaces temporales", group=CONTENT)(temporary_links),
         "users": menu_item("Usuarios", group=PEOPLE)(users),
         "sessions": menu_item("Sesiones", group=PEOPLE)(sessions),
+        "merge_accounts": menu_item("Fusionar cuentas", group=PEOPLE)(merge_accounts),
         "flows": menu_item("Flujos", group=OPERATIONS)(flows),
         "dead_flows": menu_item("Flujos muertos", group=OPERATIONS)(dead_flows),
         "scheduled_tasks": menu_item("Tareas programadas", group=OPERATIONS)(scheduled_tasks),

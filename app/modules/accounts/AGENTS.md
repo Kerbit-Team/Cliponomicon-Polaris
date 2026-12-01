@@ -59,7 +59,7 @@ Usuarios, roles, login local y OIDC, tokens, y la implementación del puerto de 
 
 ## Fusión de cuentas (B-082, decisión 40)
 
-Plan [2026-11-30-fusion-cuentas.md](../../../docs/plans/2026-11-30-fusion-cuentas.md).
+Plan [2026-11-30-fusion-cuentas.md](../../../docs/plans/archive/2026-11-30-fusion-cuentas.md).
 
 - Solo una cuenta local con una SSO, las dos activas, y solo la hace un super admin (`domain/merge.py`, `plan_merge`).
   Cada campo de `MERGE_FIELDS` (usuario, nombre, bio, avatar, rol) toma el valor de la cuenta elegida, y si no se elige,
@@ -74,8 +74,11 @@ Plan [2026-11-30-fusion-cuentas.md](../../../docs/plans/2026-11-30-fusion-cuenta
 - El flujo `accounts.users.merge` del orquestador termina con `jobs.accounts.user.delete_merged`
   (`DeleteRemovedAccount`). La cuenta no se borra antes porque la base borraría en cascada sus clips, favoritos y
   comentarios. Solo se borra si sigue bloqueada con el nombre `merged-<id>`.
+- Antes de borrarla, `videos`, `interactions`, `access` y `clippers` pasan lo suyo a la que se queda (ver el
+  `AGENTS.md` de cada uno). Todos los pasos se pueden repetir.
 - La auditoría, el historial de ajustes y el autor de las reglas de acceso no se reasignan: son historia (respuesta del
   usuario, 2026-11-30).
+- Se hace desde la pantalla «Fusionar cuentas» (`MergeAccounts`, ruta `users-merge`); no hay endpoint de API.
 
 ## Diagramas
 
@@ -85,5 +88,3 @@ El login local con su refresh y su logout, y el login OIDC, están en [flows.md]
 
 - Sesiones con estado, rotación y cookie (B-067, paso 1.9) y código OIDC de un solo uso en vez de
   tokens en la URL (B-003; decisiones 25 y 29).
-- Fusión de cuentas: los pasos de los demás módulos y el comparador del backoffice (B-082, plan
-  [2026-11-30-fusion-cuentas.md](../../../docs/plans/2026-11-30-fusion-cuentas.md)).

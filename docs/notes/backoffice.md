@@ -108,6 +108,13 @@ sequenceDiagram
   En **Usuarios**, «Cerrar sesiones» cierra todas las de los usuarios seleccionados. Va en la barra del listado y no
   en el detalle: Mateu no ejecuta un `view_toolbar_button` en el detalle de un `Listing` (hallazgo
   `2026-11-28-mateu-boton-detalle`).
+- **Fusionar cuentas** (B-082, `accounts/entrypoints/backoffice.py`, ruta `users-merge`), solo `super_admin`:
+  - se eligen la cuenta local, la SSO y cuál se queda;
+  - «Comparar» muestra el valor de cada campo en las dos y avisa de los choques de reglas de acceso y de si se
+    cierra la propia sesión;
+  - «Fusionar» pide confirmación.
+
+  Es una pantalla propia y no una acción del detalle de «Usuarios» por lo mismo que «Cerrar sesiones».
 - **Flujos**, **Flujos muertos** y **Tareas programadas** (1.6d, `orchestration/entrypoints/backoffice.py`, rutas `flows`,
   `dead-flows` y `scheduled-tasks`). Las ven `admin` y `super_admin`; actuar es solo de `super_admin` y queda auditado:
   - Flujos: listado paginado en la base, filtros por estado y tipo, detalle con todos los pasos; «Cancelar» sobre filas
