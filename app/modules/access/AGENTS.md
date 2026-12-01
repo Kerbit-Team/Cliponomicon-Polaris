@@ -77,7 +77,7 @@ desde la fase B; la gestión por API y backoffice es de la fase C.
   - con la contraria: gana el bloqueo (decisión 40).
 - `RuleConflictsOfMerge` da esos choques sin cambiar nada, para el comparador.
 - El autor de los enlaces temporales se reasigna, porque decide «mis enlaces»; el de las reglas no, porque es historia
-  (respuestas del usuario, 2026-11-30). Tras el commit se vacía la caché de decisiones. Plan [2026-11-30-fusion-cuentas.md](../../../docs/plans/2026-11-30-fusion-cuentas.md).
+  (respuestas del usuario, 2026-11-30). Tras el commit se vacía la caché de decisiones. Plan [2026-11-30-fusion-cuentas.md](../../../docs/plans/archive/2026-11-30-fusion-cuentas.md).
 
 ## Pendiente
 

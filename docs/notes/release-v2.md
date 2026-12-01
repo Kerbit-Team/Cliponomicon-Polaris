@@ -110,6 +110,10 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
   backoffice tiene «Recuérdame» y ya no caduca a los 15 minutos. Cambiar la contraseña o desactivar una cuenta cierra
   sus sesiones. Una tarea diaria borra las sesiones cerradas hace más de 30 días (1.9c).
 - Se retira la API `/admin/*`, que usaba el backoffice antiguo: sus funciones están en el backoffice nuevo (1.10).
+- Fusión de una cuenta local con una SSO desde la pantalla «Fusionar cuentas» del backoffice, solo para super admin.
+  Se elige qué cuenta se queda y el valor final de cada campo. Clips, favoritos, vistos, reacciones, comentarios,
+  reglas de acceso y enlaces pasan a la cuenta que se queda, sin repetidos; en un choque de reglas gana el bloqueo. La
+  cuenta resultante solo entra por SSO, y las dos pierden sus sesiones (B-082).
 
 ## ACL, fase B (B-068, 2026-11-28)
 

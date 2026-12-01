@@ -3,10 +3,16 @@
 from dataclasses import replace
 from uuid import UUID
 
+from app.modules.access.application.rule_text import ACTION_LABELS, SCOPE_LABELS
 from app.modules.access.application.rules import forget_cached_decisions
 from app.modules.access.domain.merge import RuleConflict, plan_rule_merge
-from app.modules.access.domain.ports import AccessDecisionCache, AccessRuleRepository, TemporaryLinkRepository
-from app.modules.access.domain.rules import Effect, Subject
+from app.modules.access.domain.ports import (
+    AccessDecisionCache,
+    AccessRuleRepository,
+    RuleTargets,
+    TemporaryLinkRepository,
+)
+from app.modules.access.domain.rules import Effect, ScopeType, Subject
 from app.shared.domain.unit_of_work import UnitOfWork
 from app.shared.infrastructure.logging import get_logger
 
@@ -63,11 +69,32 @@ class MergeAccessOfUser:
         return plan.conflicts
 
 
+_EFFECT_VERBS = {Effect.ALLOW: "permite", Effect.BLOCK: "bloquea"}
+
+
 class RuleConflictsOfMerge:
     """What the comparator warns about before a merge: rules of the two accounts that disagree."""
 
-    def __init__(self, rules: AccessRuleRepository) -> None:
+    def __init__(self, rules: AccessRuleRepository, targets: RuleTargets | None = None) -> None:
         self.rules = rules
+        self.targets = targets
+
+    def describe(self, survivor_id: UUID, removed_id: UUID) -> list[str]:
+        """The conflicts as the comparator shows them: «Descargar en Vídeo «X»: …; queda bloqueado»."""
+        return [self._text(conflict) for conflict in self.between(survivor_id, removed_id)]
+
+    def _text(self, conflict: RuleConflict) -> str:
+        kind = SCOPE_LABELS[conflict.scope.type]
+        if conflict.scope.type == ScopeType.INSTANCE:
+            scope = kind
+        else:
+            name = self.targets.scope_name(conflict.scope) if self.targets is not None else None
+            scope = f"{kind} «{name}»" if name else f"{kind} borrado"
+        return (
+            f"{ACTION_LABELS[conflict.action]} en {scope}: la cuenta que se queda "
+            f"{_EFFECT_VERBS[conflict.survivor_effect]} y la otra {_EFFECT_VERBS[conflict.removed_effect]}; "
+            "queda bloqueado."
+        )
 
     def between(self, survivor_id: UUID, removed_id: UUID) -> list[RuleConflict]:
         return plan_rule_merge(

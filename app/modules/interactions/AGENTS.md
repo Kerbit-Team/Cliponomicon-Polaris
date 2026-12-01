@@ -47,7 +47,7 @@ sobre un clip. Rutas
   - reacciones (`merge_reactions`): unión sin repetir emoji y, por encima de «Reacciones por usuario», las más recientes;
   - comentarios: autor y `deleted_by`.
 - Borra primero las filas de la cuenta eliminada y luego reescribe las de la que se queda en esos clips. Mantiene
-  `videos.favorite_count` como `add_favorite` (B-098). Repetida, no cambia nada. Plan [2026-11-30-fusion-cuentas.md](../../../docs/plans/2026-11-30-fusion-cuentas.md).
+  `videos.favorite_count` como `add_favorite` (B-098). Repetida, no cambia nada. Plan [2026-11-30-fusion-cuentas.md](../../../docs/plans/archive/2026-11-30-fusion-cuentas.md).
 
 ## Pendiente
 

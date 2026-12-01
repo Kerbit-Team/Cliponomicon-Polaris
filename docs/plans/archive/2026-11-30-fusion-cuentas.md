@@ -1,13 +1,13 @@
 # Fusión de cuenta local y SSO
 
-**Estado:** Fase B HECHA 2026-12-01
+**Estado:** HECHO 2026-12-01, archivado
 **Backlog:** B-082 · **Requisitos:** RNF-01 · **Conduce:** SrSpooderman
 
 | Fase | Se ocupa de | Necesita | Estado |
 |---|---|---|---|
 | A | `accounts`: caso de uso de la fusión, evento `accounts.users.merged` y flujo con su último paso | — | `HECHA (2026-11-30)` |
 | B | Pasos del flujo en `videos`, `interactions`, `access` y `clippers` | A | `HECHA (2026-12-01)` |
-| C | Comparador en el backoffice y prueba en el navegador | B | `PENDIENTE` |
+| C | Comparador en el backoffice y prueba en el navegador | B | `HECHA (2026-12-01)` |
 
 ## El encargo
 
@@ -45,7 +45,7 @@ El usuario eligió esta tarea como la siguiente de la fase 2 de V2 (2026-11-30):
 
 ## Contra qué corre
 
-- **Decisión 40** ([decisions.md](../notes/decisions.md)):
+- **Decisión 40** ([decisions.md](../../notes/decisions.md)):
   - los clips, los comentarios y los enlaces temporales se reasignan;
   - de los favoritos repetidos se conserva uno;
   - de los vistos repetidos, uno, con la primera fecha de visualización y la última;
@@ -69,7 +69,7 @@ El usuario eligió esta tarea como la siguiente de la fase 2 de V2 (2026-11-30):
   La fusión no usa esos casos de uso: tiene sus propias reglas, las de arriba.
 - **Backoffice:** el detalle de un listado no puede llevar botones propios (B-122), así que el comparador es una
   pantalla propia del grupo Usuarios, no una acción en el detalle del usuario.
-- **Eventos:** `accounts.users.merged` ya está apuntado en [events.md](../notes/events.md) con `survivor_id` y
+- **Eventos:** `accounts.users.merged` ya está apuntado en [events.md](../../notes/events.md) con `survivor_id` y
   `removed_id`.
 
 ## Lo que se encontró
@@ -151,7 +151,10 @@ Rama `fusion-cuentas/fase-b`. Cada módulo declara su orden en `public.py`, su m
 
 Rama `fusion-cuentas/fase-c`.
 
-- [ ] Pantalla «Fusionar cuentas» en el grupo Usuarios (`accounts/entrypoints/backoffice.py`), solo para super admin:
+- **¿Con qué navegador se prueba la pantalla?** (2026-12-01) En esta sesión no hay extensión de Chrome ni Playwright
+  en el equipo: con la imagen oficial de Playwright en Docker, solo para esta prueba.
+
+- [x] Pantalla «Fusionar cuentas» en el grupo Usuarios (`accounts/entrypoints/backoffice.py`), solo para super admin:
   - se eligen la cuenta local y la SSO;
   - se elige cuál se queda;
   - se muestra cada campo de las dos, con un desplegable para el valor final;
@@ -159,9 +162,9 @@ Rama `fusion-cuentas/fase-c`.
   - el botón «Fusionar» pide confirmación.
 
   Los errores de las reglas salen en castellano.
-- [ ] Tests de la pantalla (permisos, estado inicial, avisos y acción) con `MateuTest` o la API de Mateu.
-- [ ] Prueba en el navegador (ver *Cómo se verá*).
-- [ ] Notas: `docs/notes/backoffice.md` y `release-v2.md` (changelog). Al ser la última fase, pasar las conclusiones a
+- [x] Tests de la pantalla (permisos, estado inicial, avisos y acción) con `MateuTest` o la API de Mateu.
+- [x] Prueba en el navegador (ver *Cómo se verá*).
+- [x] Notas: `docs/notes/backoffice.md` y `release-v2.md` (changelog). Al ser la última fase, pasar las conclusiones a
   los `AGENTS.md` y archivar el plan.
 
 ## Cómo se verá
@@ -218,7 +221,19 @@ Ninguna.
 - Test de punta a punta (`tests/db/test_user_merge.py`): dos cuentas con clips, favoritos, vistos, reacciones,
   comentario, reglas, enlace y perfil; la fusión; y cada paso del flujo, dos veces, por la ruta del ejecutor.
 
-## Al terminar
+### Fase C (2026-12-01)
 
-La MR de la fase C pasa las conclusiones a los `AGENTS.md` de los módulos, mueve este fichero a
-`docs/plans/archive/` y deja el estado en `HECHO`.
+- Pantalla `MergeAccounts` (ruta `users-merge`, grupo Usuarios), solo para `super_admin`:
+  - «Comparar» llena los desplegables de los valores finales: cada opción dice el valor de la cuenta que se queda o
+    el de la otra;
+  - los avisos dicen los choques de reglas (`RuleConflictsOfMerge.describe`, con el nombre del vídeo o la categoría)
+    y si se cerrará la propia sesión;
+  - «Fusionar» pide confirmación y se niega si las cuentas o la que se queda cambiaron desde «Comparar».
+- `AccountsServices` gana `merge_users` y `merge_rule_conflicts`; este último lo monta el `wiring` con
+  `access.wiring.build_rule_conflicts_of_merge`.
+- Hallazgo `2026-12-01-mateu-hidden-form-field`: `Hidden()` sin expresión no oculta un campo de formulario; rodeo
+  `Hidden("true")`.
+- Prueba en el navegador (Playwright en Docker, 2026-12-01): una cuenta local y una SSO de prueba con clips,
+  favorito, visto y reacción repetidos, comentario, reglas que chocan, enlace y perfil; fusión desde la pantalla;
+  el flujo terminó con sus 5 pasos en el primer intento, «Flujos» lo muestra completado y en la base todo quedó en la
+  cuenta que se queda, sin repetidos. Los datos de prueba y la cuenta super admin temporal se borraron después.

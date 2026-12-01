@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.access.application.rules import CheckAccess, DeleteClipRules, ManageRules
 from app.modules.access.domain.jobs import DeleteClipRules as DeleteClipRulesOrder, MergeUserAccess, PurgeLinks
-from app.modules.access.application.merge_user import MergeAccessOfUser
+from app.modules.access.application.merge_user import MergeAccessOfUser, RuleConflictsOfMerge
 from app.modules.access.application.console import RulesConsole
 from app.modules.access.domain.ports import AccessDecisionCache, AccessRuleRepository, RuleTargets, UserDirectory
 from app.modules.access.infrastructure.decision_cache import RedisAccessDecisionCache
@@ -124,6 +124,11 @@ def build_rules_console(session: Session) -> RulesConsole:
         get_decision_cache(), SqlAlchemyOutbox(session),
     )
     return RulesConsole(rules, manage, _RuleTargets(session))
+
+
+def build_rule_conflicts_of_merge(session: Session) -> RuleConflictsOfMerge:
+    """For the «Fusionar cuentas» screen of accounts (B-082), on the session it has open."""
+    return RuleConflictsOfMerge(SqlAlchemyAccessRuleRepository(session), _RuleTargets(session))
 
 
 @contextmanager

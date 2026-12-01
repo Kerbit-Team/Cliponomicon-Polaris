@@ -32,7 +32,8 @@ from app.modules.accounts.application.user_management import ChangePassword, Del
 from app.modules.accounts.infrastructure.jwt_service import JwtService
 from app.modules.accounts.infrastructure.oidc_provider import KeycloakOidcProvider
 from app.modules.accounts.domain.ports import UserRepository
-from app.modules.accounts.application.merge import DeleteRemovedAccount
+from app.modules.accounts.application.merge import DeleteRemovedAccount, MergeUsers
+from app.shared.infrastructure.messaging.outbox import SqlAlchemyOutbox
 from app.modules.accounts.domain.jobs import DeleteMergedUser, PurgeSessions
 from app.modules.accounts.domain.sessions import SessionClient, SessionPolicy, SessionRepository
 from app.modules.accounts.infrastructure.sessions import SqlAlchemySessionRepository
@@ -367,6 +368,9 @@ class AccountsServices:
     close_user_sessions: CloseUserSessions
     resolve_backoffice_session: ResolveBackofficeSession
     backoffice_logout: Logout
+    merge_users: MergeUsers
+    # survivor id, removed id -> the access rule conflicts, as the «Fusionar cuentas» screen shows them (B-082).
+    merge_rule_conflicts: Callable[[UUID, UUID], list[str]]
 
 
 @contextmanager
@@ -407,7 +411,18 @@ def open_accounts_services(
                 sessions, user_repository, session_policy, utc_now, unit_of_work
             ),
             backoffice_logout=Logout(sessions, utc_now, unit_of_work, SessionClient.BACKOFFICE),
+            merge_users=MergeUsers(
+                user_repository, sessions, unit_of_work, audit_log, SqlAlchemyOutbox(session), utc_now
+            ),
+            merge_rule_conflicts=_merge_rule_conflicts(session),
         )
+
+
+def _merge_rule_conflicts(session: Session) -> Callable[[UUID, UUID], list[str]]:
+    # Imported here: access's wiring imports this one.
+    from app.modules.access.wiring import build_rule_conflicts_of_merge
+
+    return build_rule_conflicts_of_merge(session).describe
 
 
 def resolve_user_from_backoffice_session(

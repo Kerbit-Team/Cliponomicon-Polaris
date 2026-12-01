@@ -100,3 +100,20 @@ def test_the_comparator_sees_the_conflicts_without_changing_anything(rules) -> N
         RuleConflict(Action.VIEW, OTHER_CLIP, Effect.BLOCK, Effect.ALLOW),
     }
     assert rules.rules == before
+
+
+class NamedTargets:
+    """Only ``scope_name`` matters here: CLIP is called «Final»; the others are gone."""
+
+    def scope_name(self, scope):
+        return "Final" if scope == CLIP else None
+
+
+@pytest.mark.unit
+def test_the_comparator_describes_each_conflict_in_spanish_with_the_clip_name(rules) -> None:
+    texts = RuleConflictsOfMerge(rules, NamedTargets()).describe(SURVIVOR, REMOVED)
+
+    assert set(texts) == {
+        "Ver en Vídeo «Final»: la cuenta que se queda permite y la otra bloquea; queda bloqueado.",
+        "Ver en Vídeo borrado: la cuenta que se queda bloquea y la otra permite; queda bloqueado.",
+    }
