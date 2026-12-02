@@ -1,0 +1,187 @@
+# Copias de seguridad
+
+**Estado:** Fase A HECHA 2026-12-01
+**Backlog:** B-080 · **Requisitos:** RF-08 · **Conduce:** SrSpooderman
+
+| Fase | Se ocupa de | Necesita | Estado |
+|---|---|---|---|
+| A | Módulo `backups`: ajustes, destinos, volcado de la base, registro y tarea diaria | — | `HECHA (2026-12-01)` |
+| B | «Sigo trabajando» del orquestador y copias de vídeos (cadenas, `manifest.json`, volcado emparejado) | A | `PENDIENTE` |
+| C | Lista de copias en el backoffice: comando para restaurar y borrado a mano | B | `PENDIENTE` |
+| D | `app restore` con modo mantenimiento | C | `PENDIENTE` |
+
+## El encargo
+
+El usuario eligió «Copias de seguridad B-080» como siguiente tarea (2026-12-01). El alcance es B-080 con la decisión
+38 ([decisions.md](../notes/decisions.md)).
+
+*Respondido al escribir el plan* (2026-12-01):
+
+- **¿Dónde vive el código?** En un módulo nuevo, `app/modules/backups`. Lee los vídeos por el `public.py` de `media`.
+- **¿Con qué programa se vuelca la base?** Con el `mysqldump` oficial de Oracle, desde su repositorio APT. Es un cambio
+  del Dockerfile y se avisa a devops. MariaDB (B-096) tendrá su adaptador cuando llegue.
+- **¿Cómo se respeta el máximo de copias de vídeos?** Por cadenas: una cadena es una copia completa más sus
+  incrementales, hasta el máximo. Al llenarse, la siguiente copia es completa y empieza otra cadena; la anterior se
+  borra cuando la nueva está terminada. Durante ese tiempo ocupa el doble.
+- **¿Cómo se emparejan base y vídeos?** Cada copia de vídeos hace antes su propio volcado de la base y se empareja con
+  él. Ese volcado va con su copia de vídeos: se borra con ella y no cuenta para el máximo de copias de la base.
+- **¿Qué pasa con una copia que dura más que «Orquestación › Sin respuesta» (60 min)?** El paso avisa de que sigue
+  vivo: el orquestador gana un «sigo trabajando» que reinicia el plazo. Lo podrán usar otros trabajos largos.
+- **¿Quién la usa?** Solo el super admin: destinos, ajustes y lista de copias.
+- **¿Se borran copias a mano?** Sí, desde la lista, con confirmación y auditado. De vídeos, solo una cadena entera o
+  su última incremental, para no dejar ninguna copia sin poder restaurar.
+- **¿Cómo se comprueba un destino?** Lo comprueba el worker, que es quien tiene la carpeta montada: al guardar un
+  destino, el backoffice manda una orden y el worker prueba a escribir; la lista muestra el resultado.
+- **¿De dónde sale el nombre de la instancia?** De un ajuste nuevo, «Nombre de la instancia», en la sección «Copias
+  de seguridad». Es la carpeta de la instancia dentro de cada destino y el texto de confirmación de `app restore`.
+- **¿Dónde se elige el destino de cada tipo?** En la pantalla «Destinos»: cada destino lleva «Para la base» y «Para
+  vídeos», y marcar uno lo quita del anterior. La frecuencia se cambia en «Tareas programadas» (decisión 21) y el
+  máximo de copias en los ajustes «Copias de seguridad».
+
+*Respondido al abrir la fase A* (2026-12-01):
+
+- **¿Qué versión del cliente se instala?** La regla de los 14 días deja fuera la `8.4.13.1` (publicada el
+  2026-11-20), y el índice firmado del repositorio de Oracle solo ofrece su última versión. Se instala la `8.4.13`
+  (2026-10-15) con sus cuatro `.deb` descargados del repositorio y fijados por URL y checksum, como el jar de Mateu.
+- **¿Qué pasa con la fila de una copia fallida?** Se guardan las últimas N copias completas; las fallidas más antiguas
+  que la más antigua guardada se borran con ellas. Las recientes siguen en la lista para ver el error.
+- **¿Qué nombre de instancia trae por defecto?** `polaris`. Solo minúsculas, números y guiones.
+
+## Contra qué corre
+
+- **Decisión 38** (a, b y c): un tipo por tarea programada, con valores por defecto diaria y 14 copias (base) y
+  semanal y 4 copias (vídeos); volcado nativo comprimido detrás de `DatabaseBackupTool`; vídeos como ficheros normales
+  con `manifest.json`; registro en MySQL con tipo, fecha, destino, ruta, tamaño, checksum, estado y pareja; destinos
+  remotos más adelante; restauración solo por comando.
+- **Decisión 21**: cada tarea programada se declara en código y su frecuencia se cambia en «Tareas programadas».
+- **Decisión 32**: los secretos de los ajustes están cifrados en la base, así que el volcado los lleva cifrados. Perder
+  `ENCRYPTION_KEY` obliga a reescribirlos: se documenta que hay que guardarla junto a las copias.
+- **Arquitectura**: hexagonal por módulo; una dependencia externa nueva (el programa de volcado, el sistema de
+  ficheros del destino) entra por un puerto con su fake; desde fuera solo `public.py`.
+- **Contrato con el frontend**: ninguno. Todo es backoffice y worker.
+
+## Lo que se encontró
+
+- **La imagen no tiene `mysqldump` ni `mariadb-dump`** (comprobado en el contenedor del worker). La API y el worker
+  usan la misma imagen (`python:3.12-slim`).
+- **El orquestador no sabe si un paso sigue vivo**: en `engine.tick`, un paso enviado hace más de
+  `step_timeout_minutes` (60 por defecto) se da por fallido y se reintenta, aunque siga corriendo.
+- **`DistributedLock`** existe con adaptador de MySQL (`app/shared/domain/locks.py`): sirve para que no corran dos
+  copias del mismo tipo a la vez.
+- **Tareas programadas**: `ScheduleDefinition(name, title, flow, cron)` en `orchestration/flows/__init__.py`
+  `SCHEDULES`; el flujo lleva el paso con la orden del módulo.
+- **Los vídeos** viven en `video_storage_path` (`/app/storage/videos`), gestionados por `media`
+  (`LocalVideoStorage`). En el compose de desarrollo, la API y el worker montan `./storage/videos`.
+- **La instancia no tiene nombre configurable.**
+
+## Lo que se encontró
+
+- **La imagen no tiene `mysqldump` ni `mariadb-dump`** (comprobado en el contenedor del worker). La API y el worker
+  usan la misma imagen (`python:3.12-slim`).
+- **El orquestador no sabe si un paso sigue vivo**: en `engine.tick`, un paso enviado hace más de
+  `step_timeout_minutes` (60 por defecto) se da por fallido y se reintenta, aunque siga corriendo.
+- **`DistributedLock`** existe con adaptador de MySQL (`app/shared/domain/locks.py`): sirve para que no corran dos
+  copias del mismo tipo a la vez.
+- **Tareas programadas**: `ScheduleDefinition(name, title, flow, cron)` en `orchestration/flows/__init__.py`
+  `SCHEDULES`; el flujo lleva el paso con la orden del módulo.
+- **Los vídeos** viven en `video_storage_path` (`/app/storage/videos`), gestionados por `media`
+  (`LocalVideoStorage`). En el compose de desarrollo, la API y el worker montan `./storage/videos`.
+- **La instancia no tiene nombre configurable.**
+
+## Fase A: módulo, destinos y copia de la base
+
+Rama `backups/fase-a`. El plan entra en la misma MR.
+
+- [ ] Módulo `app/modules/backups` con sus capas, `public.py`, `AGENTS.md` y contrato en `.importlinter`.
+- [ ] Ajustes `BackupSettings` («Copias de seguridad»): nombre de la instancia, máximo de copias de la base (14) y
+  máximo de copias de vídeos (4).
+- [ ] Destinos: tabla con nombre, carpeta, «Para la base», «Para vídeos» y el resultado de la última comprobación.
+  Pantalla «Destinos» (grupo Operación, solo super admin) para crear, editar y borrar, con la orden
+  `jobs.backups.destination.check`: el worker prueba a escribir en la carpeta y guarda el resultado.
+- [ ] Registro de copias: tabla con tipo, inicio y fin, destino, ruta, tamaño, checksum (SHA-256), estado
+  (`running` → `completed` | `failed`), error y pareja. Migración con `downgrade`.
+- [ ] Puerto `DatabaseBackupTool` con el adaptador de MySQL (`mysqldump --single-transaction` comprimido en
+  `.sql.gz`, con la contraseña por fichero de opciones temporal, nunca en la línea de órdenes) y su fake.
+  Dockerfile: cliente MySQL de Oracle 8.4.13 (ver arriba). Sin `--routines` ni `--events`: la app no los crea y así
+  el usuario de la base necesita menos permisos.
+- [ ] Caso de uso de la copia de la base, con candado: escribe en
+  `<carpeta del destino>/<nombre de la instancia>/database/<fecha>.sql.gz`, registra la copia y borra las que pasan
+  del máximo (fichero y fila). Sin destino para la base, falla con un error claro.
+- [ ] Orden `jobs.backups.database.run`, flujo `backups.database` y tarea programada diaria.
+- [ ] Tests: dominio y casos de uso con fakes, repositorios en `db`, pantalla con `MateuTest` y el adaptador de
+  MySQL contra el `mysql` del stack (marcador `integration`).
+- [ ] Notas: `events.md`, `architecture.md` (módulo nuevo), `release-v2.md` (devops: el paquete nuevo y montar las
+  carpetas de destino en el worker; changelog) y la tabla «Ajustes disponibles» del `README.md`.
+
+## Fase B: copias de vídeos
+
+- [ ] «Sigo trabajando»: un trabajo largo avisa al orquestador mientras corre y el plazo de «Sin respuesta» empieza de
+  nuevo. Tests del motor.
+- [ ] Copia de vídeos: completa o incremental según la cadena; los ficheros se copian tal cual, con la misma
+  estructura de carpetas; `manifest.json` con ficheros, checksums y, en las incrementales, los borrados.
+- [ ] Antes de copiar, un volcado de la base emparejado con la copia de vídeos.
+- [ ] Al cambiar de destino, o al llenarse la cadena, la copia es completa; la cadena anterior se borra cuando la nueva
+  está terminada.
+- [ ] Orden, flujo y tarea programada semanal. Tests con un almacenamiento falso y en `db`.
+
+## Fase C: lista de copias
+
+- [ ] Pantalla «Copias de seguridad» (solo super admin): cada copia con su tipo, fecha, destino, tamaño, estado y pareja,
+  y el comando exacto para restaurarla.
+- [ ] «Borrar», con confirmación y auditado; de vídeos, solo una cadena entera o su última incremental.
+- [ ] Prueba en el navegador con el stack de desarrollo.
+
+## Fase D: restaurar
+
+- [ ] `app restore <copia>` (por id o por ruta, leyendo el `manifest.json`): modo mantenimiento, checksums antes de
+  tocar nada, base, vídeos (completa más incrementales en orden), migraciones y salida de mantenimiento. Pide escribir
+  el nombre de la instancia.
+- [ ] Modo mantenimiento: la API responde «en mantenimiento» y los workers no cogen trabajos.
+
+## Cómo se verá
+
+- **Fase A:** en el stack de desarrollo, con una carpeta de destino montada en el worker: se crea el destino en
+  «Destinos» (y se ve «Comprobado»), se lanza la tarea desde «Tareas programadas», y se ven el `.sql.gz` en la carpeta,
+  su fila en el registro y el flujo terminado en «Flujos». Con el máximo a 2 y tres copias, la más antigua desaparece.
+  El volcado se descomprime y se carga en una base aparte para comprobar que sirve.
+- **Fase B:** dos copias seguidas de un `storage` de prueba: la primera completa y la segunda con solo lo nuevo y lo
+  borrado; los checksums del `manifest.json` coinciden.
+- **Fase C:** la lista en el navegador, el comando de cada copia y un borrado.
+- **Fase D:** restaurar una copia en el stack de desarrollo y comprobar los datos y los vídeos.
+
+## Preguntas abiertas
+
+Para la fase D, al abrirla:
+
+- Dónde vive el estado del modo mantenimiento (no puede estar solo en la base, porque la restauración la sustituye).
+- Qué responde la API en mantenimiento (código y cuerpo) y si el backoffice también se cierra.
+- Qué pasa con los flujos que estaban en marcha cuando se restaura.
+
+## Fuera de este plan
+
+- Destinos remotos (S3, SFTP): más adelante (decisión 38b).
+- Restaurar desde el backoffice: solo por comando (decisión 38c).
+- El adaptador de MariaDB y el de PostgreSQL: B-096.
+- La importación y exportación neutra: B-081.
+
+## Cómo quedó
+
+**Fase A (2026-12-01).** Construida como dice su lista, con estos detalles:
+
+- La pantalla se llama «Destinos de copias» en el menú (grupo Operación), para que no se confunda con otros destinos.
+- El volcado fallido o sin carpeta queda como copia `failed` con su error y hace fallar el paso del flujo, que se
+  reintenta como cualquier otro. Sin destino para la base, el paso falla con `NoDestinationError` y no se registra copia.
+- En el compose de desarrollo, el worker monta `./storage/backups` en `/backups` (ignorado por git).
+- Verificado: `./run check` en verde; el test de integración, con `mysqldump` 8.4.13 dentro del worker contra el MySQL
+  del stack (la imagen no trae pytest: se llamaron las dos funciones del test a mano). En el navegador: alta del
+  destino `/backups` y comprobación del worker («Comprobado …»); ajustes en «Copias de seguridad»; máximo a 2 y tres
+  copias: quedan dos ficheros y dos filas `completed` con su SHA-256, que coincide con el fichero; la última copia se
+  cargó en una base aparte con las mismas 32 tablas, recuentos y versión de Alembic. Datos de prueba borrados.
+- «Lanzar ahora» de «Tareas programadas» no se puede pulsar en el navegador (la tabla no tiene casillas). Es un fallo
+  previo: hallazgo `docs/notes/findings/2026-12-01-tareas-programadas-sin-seleccion.md`. Las copias de la prueba se
+  lanzaron con el mismo caso de uso (`manage_tasks.run_now`).
+
+## Al terminar
+
+La MR de la fase D pasa las conclusiones al `AGENTS.md` de `backups`, mueve este fichero a `docs/plans/archive/` y
+deja el estado en `HECHO`.

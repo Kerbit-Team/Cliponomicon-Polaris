@@ -69,6 +69,7 @@ def job_routes() -> tuple:
     """Every order the instance knows how to run: each module lists its own in its ``wiring.py`` (``JOB_ROUTES``)."""
     from app.modules.access.wiring import JOB_ROUTES as ACCESS_JOB_ROUTES
     from app.modules.accounts.wiring import JOB_ROUTES as ACCOUNTS_JOB_ROUTES
+    from app.modules.backups.wiring import JOB_ROUTES as BACKUPS_JOB_ROUTES
     from app.modules.clippers.wiring import JOB_ROUTES as CLIPPERS_JOB_ROUTES
     from app.modules.discovery.wiring import JOB_ROUTES as DISCOVERY_JOB_ROUTES
     from app.modules.interactions.wiring import JOB_ROUTES as INTERACTIONS_JOB_ROUTES
@@ -78,8 +79,8 @@ def job_routes() -> tuple:
     from app.modules.videos.wiring import JOB_ROUTES as VIDEOS_JOB_ROUTES
 
     return (
-        *ACCESS_JOB_ROUTES, *ACCOUNTS_JOB_ROUTES, *CLIPPERS_JOB_ROUTES, *DISCOVERY_JOB_ROUTES, *INTERACTIONS_JOB_ROUTES,
-        *MEDIA_JOB_ROUTES,
+        *ACCESS_JOB_ROUTES, *ACCOUNTS_JOB_ROUTES, *BACKUPS_JOB_ROUTES, *CLIPPERS_JOB_ROUTES, *DISCOVERY_JOB_ROUTES,
+        *INTERACTIONS_JOB_ROUTES, *MEDIA_JOB_ROUTES,
         *NOTIFICATIONS_JOB_ROUTES, *ORCHESTRATION_JOB_ROUTES, *VIDEOS_JOB_ROUTES,
     )
 

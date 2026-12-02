@@ -13,6 +13,7 @@ from starlette.requests import Request
 from app.bootstrap.backoffice.shell import build_shell
 from app.modules.access.entrypoints import backoffice as access_backoffice
 from app.modules.accounts.entrypoints import backoffice as accounts_backoffice
+from app.modules.backups.entrypoints import backoffice as backups_backoffice
 from app.modules.interactions.entrypoints import backoffice as interactions_backoffice
 from app.modules.accounts.entrypoints.backoffice_auth import (
     BACKOFFICE_PATH,
@@ -215,6 +216,7 @@ def mount_backoffice(app: FastAPI) -> None:
         interactions_backoffice,
         media_backoffice,
         orchestration_backoffice,
+        backups_backoffice,
         audit_backoffice,
         status_backoffice,
         *(view for views in settings_views.values() for view in views),

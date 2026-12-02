@@ -41,6 +41,8 @@ services:
     volumes:
       - ./:/app
       - ./storage/videos:/app/storage/videos
+      # A backup destination (B-080): only the worker writes copies; create it in «Destinos de copias» as /backups.
+      - ./storage/backups:/backups
     depends_on:
       mysql:
         condition: service_healthy

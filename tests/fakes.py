@@ -2151,3 +2151,75 @@ class FakeInteractionMergeStore:
                     changed += 1
         return changed
 
+
+
+class FakeDestinationRepository:
+    """In-memory ``DestinationRepository`` (backups, B-080)."""
+
+    def __init__(self, destinations=()) -> None:
+        self.destinations = {destination.id: destination for destination in destinations}
+
+    def list(self):
+        from dataclasses import replace
+
+        return [replace(destination) for destination in self.destinations.values()]
+
+    def get(self, destination_id):
+        from dataclasses import replace
+
+        found = self.destinations.get(destination_id)
+        return replace(found) if found is not None else None
+
+    def get_by_name(self, name):
+        return next((d for d in self.list() if d.name == name), None)
+
+    def for_kind(self, kind):
+        return next((d for d in self.list() if d.serves(kind)), None)
+
+    def save(self, destination) -> None:
+        from dataclasses import replace
+
+        self.destinations[destination.id] = replace(destination)
+
+    def remove(self, destination_id) -> None:
+        self.destinations.pop(destination_id, None)
+
+
+class FakeBackupCopyRepository:
+    """In-memory ``BackupCopyRepository`` (backups, B-080)."""
+
+    def __init__(self, copies=()) -> None:
+        self.copies = {copy.id: copy for copy in copies}
+
+    def of_kind(self, kind):
+        from dataclasses import replace
+
+        return sorted((replace(c) for c in self.copies.values() if c.kind == kind), key=lambda c: c.started_at)
+
+    def save(self, copy) -> None:
+        from dataclasses import replace
+
+        self.copies[copy.id] = replace(copy)
+
+    def remove(self, copy_id) -> None:
+        self.copies.pop(copy_id, None)
+
+
+class FakeDatabaseBackupTool:
+    """``DatabaseBackupTool`` that writes a fixed gzip file, or fails like a broken ``mysqldump``."""
+
+    def __init__(self, content: bytes = b"-- dump\n", error: str | None = None) -> None:
+        self.content = content
+        self.error = error
+        self.dumps = 0
+
+    def dump(self, target) -> None:
+        import gzip
+
+        from app.modules.backups.domain.ports import DatabaseBackupError
+
+        self.dumps += 1
+        with gzip.open(target, "wb") as out:
+            out.write(self.content)
+            if self.error:
+                raise DatabaseBackupError(self.error)

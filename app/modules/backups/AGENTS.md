@@ -1,0 +1,60 @@
+# backups — notas
+
+Copias de seguridad (B-080, decisión 38). Plan y fases:
+[docs/plans/2026-12-01-copias-seguridad.md](../../../docs/plans/2026-12-01-copias-seguridad.md). La fase A tiene los
+destinos, la copia diaria de la base y su retención; las copias de vídeos, la lista de copias y `app restore` vienen
+después.
+
+## Cómo encaja
+
+- **Todo es solo para super admin**: los casos de uso lo comprueban (`BackupPermissionError`) y la pantalla lleva
+  `@eyes_only(roles=["super_admin"])`.
+- **Un destino** (`domain/model.py`, `Destination`) es una carpeta con ruta absoluta **montada en el worker**. La API
+  no la ve. Cada tipo de copia (base, vídeos) va a un único destino: marcar «Para la base» en uno quita la marca del
+  que la tenía (`ManageDestinations.save`). Un destino marcado no se puede borrar.
+- **Comprobar un destino es cosa del worker**: al crear un destino o cambiar su carpeta sale `DestinationSaved`. El
+  flujo `backups.destination.check` manda la orden `CheckDestination`, y `CheckDestinationFolder` escribe y borra un
+  fichero de prueba y guarda el resultado (`checked_at`, `check_error`). La pantalla lo muestra en «Comprobación».
+- **La copia de la base** (`application/database.py`, `BackupDatabase`):
+  - se lanza con el flujo `backups.database`, desde su tarea programada (03:30) o con «Lanzar ahora»;
+  - una a la vez, con el candado `backups.database` sin espera; si está tomado, la segunda no hace nada;
+  - escribe `<carpeta>/<instancia>/database/<AAAAMMDDTHHMMSSZ>.sql.gz`, donde la instancia es el ajuste
+    «Nombre de la instancia» (por defecto `polaris`);
+  - la fila se guarda como `running` **antes** del volcado, para que un corte deje rastro;
+  - si falla, borra el fichero a medias, marca la copia `failed` con el error y relanza `BackupFailedError`, así que el
+    paso del flujo falla y se reintenta como cualquier otro;
+  - con el candado tomado, una copia suelta que sigue `running` es de un worker que murió: se marca `failed`
+    («Interrumpida…») y se borra su fichero a medias;
+  - nunca sobrescribe un fichero que ya existe (dos copias en el mismo segundo): esa copia falla y el reintento usa
+    otra hora. Al fallar solo borra el fichero que empezó ella.
+- **Retención** (`copies_to_prune`): se guardan las últimas N copias completadas («Copias de la base»). Las
+  completadas que sobran y las fallidas anteriores a la más antigua que se guarda se borran. Las fallidas más nuevas
+  se quedan para que se vea su error. Las copias `running` y las emparejadas con una copia de vídeos (`paired_id`)
+  no cuentan. Las filas se borran en el commit y los ficheros después, porque un fichero borrado no se puede deshacer.
+- **Volcado** (`infrastructure/mysql_dump.py`, `MysqlDumpTool`): `mysqldump` de Oracle 8.4 (decisión 38b), con
+  `--single-transaction` (sin bloquear tablas), `--no-tablespaces`, triggers y `utf8mb4`. Sin rutinas ni eventos: la
+  aplicación no los crea. La contraseña va en un fichero de opciones temporal con permisos 0600, nunca en la línea de
+  órdenes. La salida pasa por gzip sin cargarse en memoria. MariaDB y PostgreSQL: B-096.
+- **Una copia no tiene clave ajena a su destino**: guarda su ruta absoluta y el nombre del destino, y sobrevive a que
+  el destino se borre.
+
+## Invariantes
+
+- `domain` no importa nada de fuera; los volcados y las carpetas entran por los puertos `DatabaseBackupTool` y
+  `BackupStorage` (`domain/ports.py`), con fakes en `tests/fakes.py`.
+- `LocalBackupStorage.prepare` rechaza una ruta relativa que salga de la carpeta del destino.
+- Los textos de error de la pantalla salen de `_user_facing` en `entrypoints/backoffice.py`, en castellano.
+
+## Pruebas
+
+- `tests/backups/`: dominio y casos de uso, con fakes y carpetas temporales.
+- `tests/db/test_backups.py`: repositorios. `tests/http/test_backup_destinations_backoffice.py`: la pantalla.
+- `tests/integration/test_mysql_dump.py`: `mysqldump` real; necesita `MYSQL_INTEGRATION_URL` y el programa instalado
+  (está en la imagen, no en el equipo).
+- En desarrollo, `docker-compose.dev.yml` monta `./storage/backups` en `/backups` del worker.
+
+## Pendiente
+
+- Fase B: aviso de «sigo trabajando» del orquestador y copias de vídeos (cadenas de completa e incrementales).
+- Fase C: lista de copias con la orden para restaurar y borrado a mano.
+- Fase D: `app restore` con modo mantenimiento.

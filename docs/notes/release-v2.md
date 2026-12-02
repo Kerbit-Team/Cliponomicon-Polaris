@@ -259,3 +259,18 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
   `MATEU_UI` apunta a `/opt/mateu/mateu-primer.jar`; `mateu-ui` pasa a la 3.0.11. Primer no carga nada de fuera, así que
   no hace falta abrir salida a ningún CDN.
 - **Changelog:** el backoffice cambia de aspecto (renderizador Primer, el estilo de GitHub).
+
+## Copias de seguridad, fase A (B-080, 2026-12-01)
+
+- **Devops:** la imagen instala el cliente de MySQL de Oracle 8.4.13 (`mysqldump`): cuatro paquetes `.deb` de
+  `repo.mysql.com` fijados por URL y checksum. Oracle solo los publica para amd64, así que la imagen deja de
+  construirse en arm64.
+- **Devops:** las copias las escribe el worker (el contenedor del supervisor) en una carpeta montada en él, por ejemplo
+  un volumen o un disco en `/backups`. La API no necesita verla. La ruta se da de alta en «Destinos de copias».
+- **Devops:** el volcado usa el usuario de MySQL de la aplicación (`DATABASE_URL`), con `--single-transaction`, sin
+  bloquear tablas: le bastan `SELECT`, `SHOW VIEW` y `TRIGGER` sobre su base, que ya tiene un usuario propietario.
+- **Devops:** migración `099be87a6a11`: tablas `backup_destinations` y `backup_copies`.
+- **Changelog:** copias de seguridad de la base de datos, solo para super admin. En «Destinos de copias» se da de alta
+  una carpeta del worker y se marca «Para la base»; el worker comprueba que puede escribir en ella. Una tarea diaria
+  (03:30, cambiable en «Tareas programadas») vuelca la base comprimida en `<carpeta>/<instancia>/database/` y borra las
+  copias que pasan del máximo. Ajustes nuevos en «Copias de seguridad»: nombre de la instancia y copias que se guardan.
