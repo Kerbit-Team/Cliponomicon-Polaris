@@ -4,6 +4,7 @@ from app.bootstrap.messaging import MessagingSettings
 from app.bootstrap.workers import SupervisorSettings
 from app.modules.access.wiring import AccessSettings
 from app.modules.accounts.public import CorsSettings, OidcSettings, SessionSettings
+from app.modules.backups.public import BackupSettings
 from app.modules.interactions.public import InteractionsSettings
 from app.modules.media.public import ProcessingSettings, ThumbnailSettings, UploadSettings
 from app.modules.notifications.public import DiscordSettings
@@ -28,6 +29,7 @@ SETTINGS_SECTIONS = (
     MessagingSettings,
     OrchestrationSettings,
     SupervisorSettings,
+    BackupSettings,
 )
 
 

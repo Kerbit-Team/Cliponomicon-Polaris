@@ -134,7 +134,8 @@ def test_admins_see_flows_but_only_super_admins_act(session_factory, screens):
 def test_the_tasks_screen_shows_when_each_task_runs_and_runs_it_now(session_factory, screens, read):
     screen = screens("/scheduled-tasks")
     rows = {row["id"]: row for row in screen.listing().rows}
-    assert set(rows) == {PURGE, "accounts.sessions.purge", "access.links.purge", "clippers.profiles.rebuild", "discovery.carousel.daily"}
+    assert set(rows) == {PURGE, "accounts.sessions.purge", "access.links.purge", "clippers.profiles.rebuild", "discovery.carousel.daily",
+                         "backups.database"}
     row = rows[PURGE]
     assert (row["id"], row["title"], row["when"], row["missed"], row["result"]) == (
         PURGE,

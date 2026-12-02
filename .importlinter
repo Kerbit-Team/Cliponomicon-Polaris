@@ -48,6 +48,20 @@ allowed_importers =
 ignore_imports =
     app.modules.videos.infrastructure.models -> app.modules.accounts.infrastructure.models
 
+[importlinter:contract:boundary-backups]
+name = backups: desde fuera solo se usa su public.py
+type = protected
+protected_modules =
+    app.modules.backups.domain
+    app.modules.backups.application
+    app.modules.backups.entrypoints
+    app.modules.backups.infrastructure
+    app.modules.backups.wiring
+allowed_importers =
+    app.modules.backups
+    app.modules.*.wiring
+    app.bootstrap
+
 [importlinter:contract:boundary-catalog]
 name = catalog: desde fuera solo se usa su public.py
 type = protected
@@ -251,6 +265,7 @@ type = layers
 containers =
     app.modules.access
     app.modules.accounts
+    app.modules.backups
     app.modules.catalog
     app.modules.clippers
     app.modules.discovery

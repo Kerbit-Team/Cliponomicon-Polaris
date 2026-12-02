@@ -9,6 +9,21 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends gcc default-libmysqlclient-dev ffmpeg pkg-config \
     && rm -rf /var/lib/apt/lists/*
 
+# mysqldump for the database backups (B-080, decision 38b): Oracle's client, 8.4.13 (published 2026-10-15; the
+# repository index only offers its latest version, so each package is pinned by URL and checksum). amd64 only.
+ARG MYSQL_POOL=https://repo.mysql.com/apt/debian/pool/mysql-8.4-lts/m/mysql-community
+ADD --checksum=sha256:f78faa8025854d28497e8b5017fe27f6ea7809d7e25f97198951ef23735f6c8a \
+    ${MYSQL_POOL}/mysql-common_8.4.13-1debian13_amd64.deb /tmp/mysql/
+ADD --checksum=sha256:86a194d096a0fbc7a2c9d3177f8b6d5366bab72e59d91cbf6434ad76155f0148 \
+    ${MYSQL_POOL}/mysql-community-client-plugins_8.4.13-1debian13_amd64.deb /tmp/mysql/
+ADD --checksum=sha256:cd2b14f9792f8e1e87bcc537b1cc043e78221947ee71904dc852f03d10523129 \
+    ${MYSQL_POOL}/mysql-community-client-core_8.4.13-1debian13_amd64.deb /tmp/mysql/
+ADD --checksum=sha256:449055124292320a929fa446f3f3e0a703780ba2ca072d173ee319324778cde7 \
+    ${MYSQL_POOL}/mysql-community-client_8.4.13-1debian13_amd64.deb /tmp/mysql/
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends /tmp/mysql/*.deb \
+    && rm -rf /tmp/mysql /var/lib/apt/lists/*
+
 COPY requirements/base.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt
 

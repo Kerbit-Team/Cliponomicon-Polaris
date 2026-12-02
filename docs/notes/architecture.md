@@ -25,6 +25,7 @@ módulos. Lo propio de cada módulo, con sus flujos en Mermaid, está en su `AGE
 | Supervisor y escalado del rol worker | [workers/AGENTS.md](../../app/shared/infrastructure/workers/AGENTS.md) |
 | ACL: quién puede ver, descargar, interactuar o insertar cada clip | [access](../../app/modules/access/AGENTS.md) |
 | Autenticación, roles, OIDC | [accounts](../../app/modules/accounts/AGENTS.md) |
+| Copias de seguridad: destinos, copia de la base, registro y retención | [backups](../../app/modules/backups/AGENTS.md) |
 | Visibilidad, subida, estados de un vídeo | [videos](../../app/modules/videos/AGENTS.md) |
 | Procesado, entrega y almacenamiento de ficheros | [media](../../app/modules/media/AGENTS.md) |
 | Orquestador, scheduler, acciones sobre flujos | [orchestration](../../app/modules/orchestration/AGENTS.md) |
@@ -50,6 +51,10 @@ app/
                oidc_login, password_hasher, superuser, overview), entrypoints (auth_routes: /auth/*,
                user_routes: /users/*, cli: órdenes de consola, backoffice: vistas Mateu, backoffice_auth: login),
                infrastructure (jwt, keycloak, modelo, mapper, repositorio)
+    backups/   copias de seguridad (B-080): domain (Destination, BackupCopy, retención, puertos de volcado y de
+               carpeta), application (ManageDestinations, CheckDestinationFolder, BackupDatabase), infrastructure
+               (tablas backup_destinations y backup_copies, MysqlDumpTool, LocalBackupStorage), entrypoints
+               (backoffice: «Destinos de copias»), public (BackupSettings, eventos y órdenes)
     catalog/   domain (VideoCategory, VideoTag, puertos), infrastructure (tablas video_categories y
                video_tags), entrypoints (catalog_routes: /category/*, tag_routes: /tags/*)
     interactions/ domain (VideoFavorite, VideoReaction, InteractionRepository), application (FavoriteVideo,
@@ -140,6 +145,8 @@ Detalle, login y diagrama en `docs/notes/backoffice.md` › Cómo está hecho.
 | `idempotency_records` | Idempotencia de subidas: scope+user+key únicos, hash, estado, respuesta guardada. |
 | `worker_events` | Eventos operativos del worker y backoffice (tipo, nivel, video_id, job_id, metadata JSON). |
 | `admin_audit_entries` | Auditoría de acciones administrativas (actor, acción, entidad, resultado, metadata). |
+| `backup_destinations` | Carpetas donde el worker escribe las copias (B-080): nombre único, ruta absoluta, marcas «Para la base» y «Para vídeos» (un destino por tipo como mucho) y la última comprobación del worker. |
+| `backup_copies` | Registro de copias: tipo, destino (id y nombre, sin clave ajena), ruta absoluta, estado `running`/`completed`/`failed`, inicio y fin, tamaño, SHA-256, error y `paired_id` (la copia de base que acompaña a una de vídeos, fase B). |
 | `setting_values` | Ajustes cambiados respecto al valor por defecto: (`section`, `key`) → `value` JSON `{"v": ...}`, `encrypted`, quién y cuándo. |
 | `setting_changes` | Historial de ajustes: antes y después (NULL = por defecto; cifrados si son secretos), autor, `restored_from_id`, `changed_at` con microsegundos. |
 

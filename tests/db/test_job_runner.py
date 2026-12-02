@@ -193,6 +193,8 @@ def test_the_instance_routes_each_order_to_its_module():
         "access.user.merge",
         "accounts.sessions.purge",
         "accounts.user.delete_merged",
+        "backups.destination.check",
+        "backups.database.run",
         "clippers.profile.refresh",
         "clippers.profiles.rebuild",
         "clippers.user.merge",
