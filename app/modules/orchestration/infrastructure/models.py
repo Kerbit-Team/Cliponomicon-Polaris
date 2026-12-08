@@ -37,6 +37,7 @@ class FlowStepModel(Base):
     job_id: Mapped[str | None] = mapped_column(String(36), nullable=True, unique=True)
     next_attempt_at: Mapped[datetime | None] = mapped_column(PreciseDateTime, nullable=True, index=True)
     dispatched_at: Mapped[datetime | None] = mapped_column(PreciseDateTime, nullable=True, index=True)
+    alive_at: Mapped[datetime | None] = mapped_column(PreciseDateTime, nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(PreciseDateTime, nullable=True)
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
 

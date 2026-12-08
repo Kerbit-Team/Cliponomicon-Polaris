@@ -67,6 +67,7 @@ La columna «Consumidores previstos» indica a qué módulos acaba llegando el e
 | `accounts.users.merged` | `accounts` (`MergeUsers`, en la misma transacción que la fusión; B-082) | orquestador (flujo `accounts.users.merge`: `videos`, `interactions`, `access` y `clippers` pasan lo suyo a la cuenta que se queda, en ese orden, y `accounts` borra la otra al final) | `survivor_id`, `removed_id` |
 | `backups.destination.saved` | `backups` (se crea un destino de copias o cambia su carpeta; B-080) | orquestador (flujo `backups.destination.check`: el worker prueba a escribir en la carpeta) | `destination_id` |
 | `worker.job.succeeded` | `worker` (ejecutor de trabajos) | orquestador (avanza el flujo) | `job_id`, `job_type` |
+| `worker.job.running` | `worker` (ejecutor de trabajos), cada tercio de «Orquestación › Sin respuesta» mientras dura un trabajo (B-080) | orquestador (el plazo de «Sin respuesta» del paso cuenta desde aquí) | `job_id`, `job_type` |
 | `worker.job.failed` | `worker` (ejecutor de trabajos) | orquestador (reintenta o marca muerto) | `job_id`, `job_type`, `error`, `permanent` |
 | `worker.started` | `worker` (supervisor) | orquestador, vista de actividad | `node`, `processes` |
 | `worker.stopped` | `worker` (supervisor) | orquestador, vista de actividad | `node` |
@@ -101,6 +102,7 @@ y cada una es un paso de un flujo.
 | `jobs.accounts.user.delete_merged` | `accounts` | orquestador (flujo `accounts.users.merge`, último paso; B-082). Borra la cuenta eliminada solo si sigue bloqueada con el nombre `merged-<id>`; repetida, no hace nada | `survivor_id`, `removed_id` |
 | `jobs.backups.destination.check` | `backups` | orquestador (flujo `backups.destination.check`; B-080). Guarda el resultado en el destino; un destino ya borrado no hace nada | `destination_id` |
 | `jobs.backups.database.run` | `backups` | orquestador: flujo `backups.database` y su tarea programada, cada día a las 03:30 en la zona de las tareas (B-080). Una a la vez (candado `backups.database`) | sin campos |
+| `jobs.backups.videos.run` | `backups` | orquestador: flujo `backups.videos` y su tarea programada, los domingos a las 04:30 en la zona de las tareas (B-080). Una a la vez (candado `backups.videos`): volcado emparejado, ficheros completos o incrementales según la cadena y `manifest.json` | sin campos |
 | `jobs.access.links.purge` | `access` | orquestador (tarea programada `access.links.purge`, cada día a las 04:15 en la zona de las tareas; B-069) | sin campos |
 | `jobs.media.files.delete` | `media` | orquestador (flujo `videos.clip.deletion`) | `clip_id` |
 | `jobs.access.clip_rules.delete` | `access` | orquestador (flujo `videos.clip.deletion`, segundo paso; B-068). Borra las reglas y los enlaces temporales del clip (B-069) | `clip_id` |

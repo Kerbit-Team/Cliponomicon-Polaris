@@ -30,6 +30,16 @@ class JobFailed(DomainEvent):
     permanent: bool = False
 
 
+class JobRunning(DomainEvent):
+    """«Still on it» (B-080): a long job tells the orchestrator now and then, so its step is not given up as silent."""
+
+    event_type = "worker.job.running"
+    module = "worker"
+
+    job_id: str
+    job_type: str
+
+
 class PermanentJobError(Exception):
     """Raised by a job handler when retrying cannot help (decision 18); any other error counts as temporary."""
 

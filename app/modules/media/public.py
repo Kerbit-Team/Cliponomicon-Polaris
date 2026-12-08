@@ -31,7 +31,17 @@ from app.modules.media.domain.jobs import (  # noqa: F401 (public: orders media 
 )
 from app.modules.settings.public import Field, SettingsSection
 
+# The folders of the videos storage that hold clip files; the rest are work folders (B-080, decision 38b).
+VIDEO_BACKUP_FOLDERS = ("originals", "variants", "thumbnails")
+
 MB = 1024 * 1024
+
+
+def video_storage_root() -> str:
+    """Where the clip files live, so a videos backup can read them (B-080)."""
+    from config.settings import settings
+
+    return settings.video_storage_path
 
 
 def record_worker_event(event: "NewWorkerEvent") -> None:

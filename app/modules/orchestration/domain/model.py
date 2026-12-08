@@ -36,8 +36,13 @@ class FlowStep:
     job_id: str | None = None  # id of the last order sent; a result for any other id is stale
     next_attempt_at: datetime | None = None
     dispatched_at: datetime | None = None
+    alive_at: datetime | None = None  # last «still on it» of the order sent (B-080)
     finished_at: datetime | None = None
     last_error: str | None = None
+
+    def last_heard(self) -> datetime | None:
+        """When the step last showed signs of life: its last «still on it», else when its order was sent."""
+        return self.alive_at or self.dispatched_at
 
 
 @dataclass

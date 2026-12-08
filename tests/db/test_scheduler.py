@@ -376,7 +376,7 @@ def test_the_orchestrator_syncs_schedules_when_it_takes_over_and_runs_them_each_
 def test_the_purges_the_clipper_rebuild_the_carousel_and_the_backup_are_declared_nightly_tasks() -> None:
     from app.modules.orchestration.flows import FLOWS, SCHEDULES
 
-    flows, (purge, sessions, links, clippers, carousel, backup) = {flow.name for flow in FLOWS}, SCHEDULES
+    flows, (purge, sessions, links, clippers, carousel, backup, videos) = {flow.name for flow in FLOWS}, SCHEDULES
     assert (carousel.name, carousel.cron, carousel.missed) == ("discovery.carousel.daily", "0 0 * * *", MissedRun.RUN_ON_START)
     assert all(schedule.flow in flows for schedule in SCHEDULES)
     assert (clippers.name, clippers.cron, clippers.missed) == ("clippers.profiles.rebuild", "45 3 * * *", MissedRun.RUN_ON_START)
@@ -384,6 +384,7 @@ def test_the_purges_the_clipper_rebuild_the_carousel_and_the_backup_are_declared
     assert (sessions.name, sessions.cron, sessions.missed) == ("accounts.sessions.purge", "45 3 * * *", MissedRun.RUN_ON_START)
     assert (links.name, links.cron, links.missed) == ("access.links.purge", "15 4 * * *", MissedRun.RUN_ON_START)
     assert (backup.name, backup.cron, backup.missed) == ("backups.database", "30 3 * * *", MissedRun.RUN_ON_START)
+    assert (videos.name, videos.cron, videos.missed) == ("backups.videos", "30 4 * * 0", MissedRun.RUN_ON_START)
 
 
 # --- what people do from the backoffice (step 1.6d) -----------------------------

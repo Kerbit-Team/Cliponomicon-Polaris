@@ -89,7 +89,7 @@ def run_jobs_command(_args: argparse.Namespace, _io, session_factory=None) -> in
 
     Several can run and share the work; each takes one job at a time.
     """
-    from app.bootstrap.messaging import job_heartbeat_seconds, job_routes
+    from app.bootstrap.messaging import job_alive_seconds, job_heartbeat_seconds, job_routes
     from app.bootstrap.settings_sections import register_settings_sections
     from app.shared.infrastructure.db.session import SessionLocal
     from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
@@ -113,6 +113,7 @@ def run_jobs_command(_args: argparse.Namespace, _io, session_factory=None) -> in
         SqlAlchemyUnitOfWork,
         job_heartbeat_seconds,
         max_in_flight=max_jobs_in_flight,  # same consumer as the supervisor's children: same limits
+        alive_seconds=job_alive_seconds,
     )
     try:
         runner.run(stop)

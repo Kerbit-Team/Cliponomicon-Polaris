@@ -5,6 +5,7 @@ from pathlib import Path
 from uuid import UUID
 
 from app.modules.backups.domain.model import BackupCopy, BackupKind, Destination
+from app.modules.backups.domain.videos import SourceFile
 
 
 class DestinationRepository(ABC):
@@ -77,3 +78,30 @@ class BackupStorage(ABC):
     @abstractmethod
     def remove(self, path: str) -> None:
         """Delete a file by its absolute path; one already gone is fine."""
+
+    @abstractmethod
+    def prepare_folder(self, folder: str, relative_path: str) -> Path:
+        """Create a new, empty folder under ``folder`` and return its absolute path.
+
+        Raises:
+            BackupStorageError: ``folder`` is missing, the path leaves it, or the new folder already exists.
+        """
+
+    @abstractmethod
+    def list_files(self, root: str, folders: tuple[str, ...]) -> list[SourceFile]:
+        """Every file under those folders of ``root``, with paths relative to ``root``, sorted."""
+
+    @abstractmethod
+    def copy_file(self, root: str, relative_path: str, target_folder: Path) -> str:
+        """Copy ``root/relative_path`` to ``target_folder/relative_path``, keeping its modification time; returns its SHA-256."""
+
+    @abstractmethod
+    def write_text(self, path: Path, text: str) -> None: ...
+
+    @abstractmethod
+    def read_text(self, path: str) -> str:
+        """Raises BackupStorageError when the file cannot be read."""
+
+    @abstractmethod
+    def remove_folder(self, path: str) -> None:
+        """Delete a folder and all it holds by its absolute path; one already gone is fine. Then its parent, if left empty."""

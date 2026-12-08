@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.modules.backups.application.database import BackupDatabase, DatabaseBackupPolicy
 from app.modules.backups.application.destinations import CheckDestinationFolder, ManageDestinations
-from app.modules.backups.domain.jobs import CheckDestination, RunDatabaseBackup
+from app.modules.backups.application.videos import BackupVideos, VideoBackupPolicy, VideoSources
+from app.modules.backups.domain.jobs import CheckDestination, RunDatabaseBackup, RunVideoBackup
 from app.modules.backups.infrastructure.local_storage import LocalBackupStorage
 from app.modules.backups.infrastructure.mysql_dump import MysqlDumpTool
 from app.modules.backups.infrastructure.repository import (
@@ -50,6 +51,17 @@ def _database_policy() -> DatabaseBackupPolicy:
     return DatabaseBackupPolicy(instance_name=current.instance_name, maximum=current.max_database_copies)
 
 
+def _video_policy() -> VideoBackupPolicy:
+    current = read_settings(BackupSettings)
+    return VideoBackupPolicy(instance_name=current.instance_name, maximum=current.max_video_copies)
+
+
+def _video_sources() -> VideoSources:
+    from app.modules.media.public import VIDEO_BACKUP_FOLDERS, video_storage_root
+
+    return VideoSources(root=video_storage_root(), folders=VIDEO_BACKUP_FOLDERS)
+
+
 def _dump_tool():
     from config.settings import settings
 
@@ -77,8 +89,24 @@ def _run_database_backup(order: RunDatabaseBackup) -> None:
         ).execute()
 
 
+def _run_video_backup(order: RunVideoBackup) -> None:
+    with SessionLocal() as session:
+        BackupVideos(
+            SqlAlchemyDestinationRepository(session),
+            SqlAlchemyBackupCopyRepository(session),
+            _dump_tool(),
+            LocalBackupStorage(),
+            SqlAlchemyUnitOfWork(session),
+            get_distributed_lock(),
+            _video_policy,
+            _video_sources,
+            utc_now,
+        ).execute()
+
+
 # The orders backups runs; app.bootstrap gives them to the job runner.
 JOB_ROUTES = (
     JobRoute(CheckDestination, _check_destination),
     JobRoute(RunDatabaseBackup, _run_database_backup),
+    JobRoute(RunVideoBackup, _run_video_backup),
 )

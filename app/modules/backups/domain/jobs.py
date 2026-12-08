@@ -19,3 +19,10 @@ class RunDatabaseBackup(JobOrder):
 
     job_type = "backups.database.run"
     module = "backups"
+
+
+class RunVideoBackup(JobOrder):
+    """Copy the clip files (full or incremental) with a paired database dump, and drop the old chain (B-080)."""
+
+    job_type = "backups.videos.run"
+    module = "backups"

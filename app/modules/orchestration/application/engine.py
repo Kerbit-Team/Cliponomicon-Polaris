@@ -9,7 +9,7 @@ from app.modules.orchestration.domain.flows import FlowDefinition, StepAttempt
 from app.modules.orchestration.domain.model import Flow, FlowStatus, FlowStep, RetryPolicy, StepStatus
 from app.modules.orchestration.domain.ports import FlowRepository
 from app.shared.domain.events import Envelope
-from app.shared.domain.jobs import JobFailed, JobSucceeded
+from app.shared.domain.jobs import JobFailed, JobRunning, JobSucceeded
 from app.shared.domain.messaging import Outbox
 from app.shared.infrastructure.logging import get_logger
 
@@ -57,6 +57,9 @@ class Orchestrator:
             return []
         if envelope.type == JobFailed.event_type:
             self._failed(JobFailed.model_validate(envelope.data), envelope.id)
+            return []
+        if envelope.type == JobRunning.event_type:
+            self._alive(JobRunning.model_validate(envelope.data))
             return []
         started = []
         for definition in self.triggers.get(envelope.type, []):
@@ -110,6 +113,14 @@ class Orchestrator:
         flow.updated_at = now
         self.repository.save(flow)
 
+    def _alive(self, notice: JobRunning) -> None:
+        """A long job is still on it: its step's silence limit counts again from now (B-080)."""
+        flow, step = self._step_for(notice.job_id)
+        if step is None:
+            return
+        step.alive_at = self.now()
+        self.repository.save(flow)
+
     def _failed(self, result: JobFailed, result_id: str | None) -> None:
         flow, step = self._step_for(result.job_id)
         if step is None:
@@ -121,7 +132,7 @@ class Orchestrator:
         flow = self.repository.find_by_job(job_id)
         step = flow.step_for_job(job_id) if flow is not None else None
         if flow is None or step is None or flow.status != FlowStatus.RUNNING or step.status != StepStatus.DISPATCHED:
-            logger.info("Ignored a result that no step is waiting for job_id=%s", job_id)
+            logger.info("Ignored a job message that no step is waiting for job_id=%s", job_id)
             return None, None
         return flow, step
 
@@ -139,7 +150,7 @@ class Orchestrator:
                 continue
             if step.status == StepStatus.WAITING and step.next_attempt_at is not None and step.next_attempt_at <= now:
                 self._dispatch(flow, step, step.job_id)
-            elif step.status == StepStatus.DISPATCHED and step.dispatched_at is not None and step.dispatched_at <= silent_since:
+            elif step.status == StepStatus.DISPATCHED and step.last_heard() is not None and step.last_heard() <= silent_since:
                 logger.warning("A step got no answer in time flow_id=%s step=%s", flow.id, step.name)
                 self._fail(flow, step, NO_ANSWER_ERROR, permanent=False)
             else:
@@ -220,7 +231,7 @@ class Orchestrator:
             order, message_id=str(uuid4()), correlation_id=flow.correlation_id, causation_id=cause_id
         )
         step.status, step.attempts = StepStatus.DISPATCHED, step.attempts + 1
-        step.dispatched_at, step.next_attempt_at = now, None
+        step.dispatched_at, step.alive_at, step.next_attempt_at = now, None, None
         flow.updated_at = now
 
     def _fail(self, flow: Flow, step: FlowStep, error: str, *, permanent: bool) -> None:

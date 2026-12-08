@@ -11,7 +11,7 @@ from app.modules.orchestration.infrastructure.service import CONSUMER, Orchestra
 from app.modules.orchestration.wiring import build_orchestrator
 from app.modules.orchestration.application.engine import Orchestrator
 from app.shared.domain.events import DomainEvent, Envelope, JobOrder
-from app.shared.domain.jobs import JobFailed, JobSucceeded
+from app.shared.domain.jobs import JobFailed, JobRunning, JobSucceeded
 from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
 from app.shared.infrastructure.messaging.outbox import OutboxMessageModel, SqlAlchemyOutbox
 from app.shared.infrastructure.messaging.processed_messages import ProcessedMessageModel
@@ -215,6 +215,37 @@ def test_a_silent_step_counts_as_a_temporary_failure(session_factory, engine_for
     assert (step.status, step.last_error) == (StepStatus.WAITING, NO_ANSWER_ERROR)
 
 
+@pytest.mark.db
+def test_a_step_that_says_it_is_still_on_it_is_not_given_up(session_factory, engine_for, clock):
+    policy = RetryPolicy(step_timeout_minutes=10)
+    [flow] = _handle(session_factory, engine_for, _event(), policy)
+    job_id = _flow(session_factory, flow.id).steps[0].job_id
+    still_on_it = Envelope.wrap(JobRunning(job_id=job_id, job_type="tests"), correlation_id="chain-1")
+
+    for _ in range(3):  # 30 minutes in all, three times the limit
+        clock.advance(minutes=9)
+        _handle(session_factory, engine_for, still_on_it, policy)
+        assert _tick(session_factory, engine_for, policy) == 0
+
+    clock.advance(minutes=10)  # then it goes quiet
+    assert _tick(session_factory, engine_for, policy) == 1
+    step = _flow(session_factory, flow.id).steps[0]
+    assert (step.status, step.last_error) == (StepStatus.WAITING, NO_ANSWER_ERROR)
+
+
+@pytest.mark.db
+def test_a_late_still_on_it_of_an_old_order_changes_nothing(session_factory, engine_for, clock):
+    policy = RetryPolicy(step_timeout_minutes=10)
+    [flow] = _handle(session_factory, engine_for, _event(), policy)
+    old_job = _flow(session_factory, flow.id).steps[0].job_id
+    _handle(session_factory, engine_for, _result(old_job, error="boom"), policy)
+
+    _handle(session_factory, engine_for, Envelope.wrap(JobRunning(job_id=old_job, job_type="tests"), correlation_id="c"), policy)
+
+    step = _flow(session_factory, flow.id).steps[0]
+    assert (step.status, step.alive_at) == (StepStatus.WAITING, None)
+
+
 @pytest.mark.unit
 def test_retry_waits_repeat_the_last_one() -> None:
     policy = RetryPolicy(retry_delays_minutes=(1, 5, 15))
@@ -282,6 +313,16 @@ def test_the_retry_policy_comes_from_the_settings(configure) -> None:
     configure(OrchestrationSettings, max_retries=5, second_retry_minutes=7, step_timeout_minutes=30)
 
     assert retry_policy() == RetryPolicy(max_retries=5, retry_delays_minutes=(1, 7, 15), step_timeout_minutes=30)
+
+
+@pytest.mark.db
+def test_a_running_job_tells_the_orchestrator_three_times_within_its_silence_limit(configure) -> None:
+    from app.bootstrap.messaging import job_alive_seconds
+    from app.modules.orchestration.public import OrchestrationSettings
+
+    configure(OrchestrationSettings, step_timeout_minutes=30)
+
+    assert job_alive_seconds() == 600
 
 
 @pytest.mark.db

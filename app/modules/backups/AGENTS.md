@@ -1,9 +1,9 @@
 # backups — notas
 
 Copias de seguridad (B-080, decisión 38). Plan y fases:
-[docs/plans/2026-12-01-copias-seguridad.md](../../../docs/plans/2026-12-01-copias-seguridad.md). La fase A tiene los
-destinos, la copia diaria de la base y su retención; las copias de vídeos, la lista de copias y `app restore` vienen
-después.
+[docs/plans/2026-12-01-copias-seguridad.md](../../../docs/plans/2026-12-01-copias-seguridad.md). La fase A trajo los
+destinos, la copia diaria de la base y su retención; la B, la copia semanal de vídeos y el «sigo trabajando» del
+orquestador. La lista de copias y `app restore` vienen después.
 
 ## Cómo encaja
 
@@ -35,6 +35,22 @@ después.
   `--single-transaction` (sin bloquear tablas), `--no-tablespaces`, triggers y `utf8mb4`. Sin rutinas ni eventos: la
   aplicación no los crea. La contraseña va en un fichero de opciones temporal con permisos 0600, nunca en la línea de
   órdenes. La salida pasa por gzip sin cargarse en memoria. MariaDB y PostgreSQL: B-096.
+- **La copia de vídeos** (`application/videos.py`, `BackupVideos`; reglas en `domain/videos.py`):
+  - flujo `backups.videos`, tarea semanal (domingo 04:30); candado `backups.videos`;
+  - primero un volcado de la base (fila `database` con `paired_id` hacia la copia de vídeos, y al revés): lo que se
+    sube durante la copia sobra en la restauración en vez de faltar. Ese volcado no cuenta para «Copias de la base»;
+  - copia `originals`, `variants` y `thumbnails` (`VIDEO_BACKUP_FOLDERS` y `video_storage_root()` de `media`), no las
+    carpetas de trabajo;
+  - en el destino: `<carpeta>/<instancia>/videos/<cadena>/<AAAAMMDDTHHMMSSZ>/` con `files/` (misma estructura y fecha
+    de modificación), `database.sql.gz` y `manifest.json`. La ruta de la fila es esa carpeta y su checksum, el del
+    manifest;
+  - **cadenas** (`next_video_copy`): la siguiente copia es completa si no hay cadena, si la última está en otro destino o
+    si ya tiene «Copias de vídeos» completadas; si no, es incremental. Una completa terminada borra las demás cadenas
+    con sus volcados (`chains_to_drop`; respuesta del 2026-12-02: también la de un destino antiguo);
+  - **incremental** (`plan_files`): compara con el estado de la cadena leído de sus manifests (`chain_state`); un
+    fichero con el mismo tamaño y fecha no se vuelve a leer. Si un manifest no se puede leer, empieza una cadena nueva;
+  - al fallar, borra la carpeta que creó y marca las dos filas `failed`; una copia `running` que encuentra al empezar
+    es de un worker muerto y se cierra igual.
 - **Una copia no tiene clave ajena a su destino**: guarda su ruta absoluta y el nombre del destino, y sobrevive a que
   el destino se borre.
 
@@ -55,6 +71,5 @@ después.
 
 ## Pendiente
 
-- Fase B: aviso de «sigo trabajando» del orquestador y copias de vídeos (cadenas de completa e incrementales).
 - Fase C: lista de copias con la orden para restaurar y borrado a mano.
 - Fase D: `app restore` con modo mantenimiento.
