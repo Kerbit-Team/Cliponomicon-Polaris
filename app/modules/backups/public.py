@@ -1,11 +1,19 @@
 """What other modules (and app.bootstrap) may use from backups (B-080)."""
 
-from app.modules.backups.domain.events import DestinationSaved
-from app.modules.backups.domain.jobs import CheckDestination, RunDatabaseBackup, RunVideoBackup
+from app.modules.backups.domain.events import CopiesDeletionRequested, DestinationSaved
+from app.modules.backups.domain.jobs import CheckDestination, DeleteCopies, RunDatabaseBackup, RunVideoBackup
 from app.modules.backups.domain.model import INSTANCE_NAME_PATTERN
 from app.modules.settings.public import Field, SettingsSection
 
-__all__ = ["BackupSettings", "CheckDestination", "DestinationSaved", "RunDatabaseBackup", "RunVideoBackup"]
+__all__ = [
+    "BackupSettings",
+    "CheckDestination",
+    "CopiesDeletionRequested",
+    "DeleteCopies",
+    "DestinationSaved",
+    "RunDatabaseBackup",
+    "RunVideoBackup",
+]
 
 
 class BackupSettings(SettingsSection):

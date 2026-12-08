@@ -105,3 +105,7 @@ class BackupStorage(ABC):
     @abstractmethod
     def remove_folder(self, path: str) -> None:
         """Delete a folder and all it holds by its absolute path; one already gone is fine. Then its parent, if left empty."""
+
+    @abstractmethod
+    def exists(self, path: str) -> bool:
+        """Whether a file or folder is there, by its absolute path."""

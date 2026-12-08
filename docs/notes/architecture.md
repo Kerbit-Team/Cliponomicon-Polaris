@@ -25,7 +25,7 @@ módulos. Lo propio de cada módulo, con sus flujos en Mermaid, está en su `AGE
 | Supervisor y escalado del rol worker | [workers/AGENTS.md](../../app/shared/infrastructure/workers/AGENTS.md) |
 | ACL: quién puede ver, descargar, interactuar o insertar cada clip | [access](../../app/modules/access/AGENTS.md) |
 | Autenticación, roles, OIDC | [accounts](../../app/modules/accounts/AGENTS.md) |
-| Copias de seguridad: destinos, copia de la base, registro y retención | [backups](../../app/modules/backups/AGENTS.md) |
+| Copias de seguridad: destinos, copias de la base y de vídeos, registro, retención y borrado a mano | [backups](../../app/modules/backups/AGENTS.md) |
 | Visibilidad, subida, estados de un vídeo | [videos](../../app/modules/videos/AGENTS.md) |
 | Procesado, entrega y almacenamiento de ficheros | [media](../../app/modules/media/AGENTS.md) |
 | Orquestador, scheduler, acciones sobre flujos | [orchestration](../../app/modules/orchestration/AGENTS.md) |
@@ -52,10 +52,10 @@ app/
                user_routes: /users/*, cli: órdenes de consola, backoffice: vistas Mateu, backoffice_auth: login),
                infrastructure (jwt, keycloak, modelo, mapper, repositorio)
     backups/   copias de seguridad (B-080): domain (Destination, BackupCopy, retención, puertos de volcado y de
-               carpeta, manifest y cadenas de vídeos), application (ManageDestinations, CheckDestinationFolder,
-               BackupDatabase, BackupVideos), infrastructure
+               carpeta, manifest y cadenas de vídeos, reglas del borrado a mano), application (ManageDestinations,
+               CheckDestinationFolder, BackupDatabase, BackupVideos, ManageCopies, RemoveCopies), infrastructure
                (tablas backup_destinations y backup_copies, MysqlDumpTool, LocalBackupStorage), entrypoints
-               (backoffice: «Destinos de copias»), public (BackupSettings, eventos y órdenes)
+               (backoffice: «Destinos de copias», «Copias de seguridad»), public (BackupSettings, eventos y órdenes)
     catalog/   domain (VideoCategory, VideoTag, puertos), infrastructure (tablas video_categories y
                video_tags), entrypoints (catalog_routes: /category/*, tag_routes: /tags/*)
     interactions/ domain (VideoFavorite, VideoReaction, InteractionRepository), application (FavoriteVideo,

@@ -3,7 +3,7 @@
 Copias de seguridad (B-080, decisión 38). Plan y fases:
 [docs/plans/2026-12-01-copias-seguridad.md](../../../docs/plans/2026-12-01-copias-seguridad.md). La fase A trajo los
 destinos, la copia diaria de la base y su retención; la B, la copia semanal de vídeos y el «sigo trabajando» del
-orquestador. La lista de copias y `app restore` vienen después.
+orquestador; la C, la lista de copias con el borrado a mano. `app restore` viene después.
 
 ## Cómo encaja
 
@@ -51,6 +51,21 @@ orquestador. La lista de copias y `app restore` vienen después.
     fichero con el mismo tamaño y fecha no se vuelve a leer. Si un manifest no se puede leer, empieza una cadena nueva;
   - al fallar, borra la carpeta que creó y marca las dos filas `failed`; una copia `running` que encuentra al empezar
     es de un worker muerto y se cierra igual.
+- **La lista «Copias de seguridad»** (`application/copies.py`, `ManageCopies`; reglas en `domain/deletion.py`):
+  - una fila por copia, la más nueva primero. El volcado de una copia de vídeos no es una fila: va en la columna «Su
+    base» (respuesta del 2026-12-08);
+  - el comando para restaurar es `app restore '<ruta>'` (`restore_command`), solo en las completadas: por ruta, para
+    que sirva sin la base;
+  - **borrar** (`plan_deletion`): la copia completa de vídeos se lleva su cadena; una incremental, solo si las más
+    nuevas de su cadena con ficheros también se borran; una fallida, siempre. Nada que se esté haciendo, ni su cadena;
+  - las fallidas no tienen ficheros: su fila se borra en el momento. Las demás pasan a `deleting` («Borrando») y
+    `CopiesDeletionRequested` lleva al worker (`RemoveCopies`, flujo `backups.copies.delete`), que borra con el
+    candado de su tipo, las de vídeos de la más nueva a la más antigua. La que no puede borrar se queda `deleting` con
+    el error; volver a borrarla lo reintenta;
+  - una carpeta que no está cuenta como borrada solo si está la de su tipo (`…/videos` o `…/database`); si no, el
+    destino no está montado y la copia no se toca;
+  - cada copia de la lista borrada deja una entrada de auditoría `backups.copy.delete` con su ruta;
+  - Mateu enseña la columna «Id» y no pinta `@subtitle` en un listado: hallazgo `2026-12-08-mateu-listing-id-column`.
 - **Una copia no tiene clave ajena a su destino**: guarda su ruta absoluta y el nombre del destino, y sobrevive a que
   el destino se borre.
 
@@ -64,12 +79,12 @@ orquestador. La lista de copias y `app restore` vienen después.
 ## Pruebas
 
 - `tests/backups/`: dominio y casos de uso, con fakes y carpetas temporales.
-- `tests/db/test_backups.py`: repositorios. `tests/http/test_backup_destinations_backoffice.py`: la pantalla.
+- `tests/db/test_backups.py`: repositorios. `tests/http/test_backup_destinations_backoffice.py` y
+  `test_backup_copies_backoffice.py`: las pantallas.
 - `tests/integration/test_mysql_dump.py`: `mysqldump` real; necesita `MYSQL_INTEGRATION_URL` y el programa instalado
   (está en la imagen, no en el equipo).
 - En desarrollo, `docker-compose.dev.yml` monta `./storage/backups` en `/backups` del worker.
 
 ## Pendiente
 
-- Fase C: lista de copias con la orden para restaurar y borrado a mano.
 - Fase D: `app restore` con modo mantenimiento.

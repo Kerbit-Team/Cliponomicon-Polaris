@@ -5,7 +5,7 @@ from mateu_ui.uidl import AppVariant, app, menu_item
 from app.bootstrap.backoffice.status import InstanceStatus
 from app.modules.access.entrypoints.backoffice import AccessRulesListing, TemporaryLinksListing
 from app.modules.accounts.entrypoints.backoffice import MergeAccounts, SessionsListing, UsersListing
-from app.modules.backups.entrypoints.backoffice import DestinationsListing
+from app.modules.backups.entrypoints.backoffice import CopiesListing, DestinationsListing
 from app.modules.interactions.entrypoints.backoffice import CommentsListing
 from app.modules.media.entrypoints.backoffice import WorkerEventsListing
 from app.modules.orchestration.entrypoints.backoffice import DeadFlowsListing, FlowsListing, ScheduledTasksListing
@@ -60,6 +60,8 @@ def build_shell(settings_views: list[tuple[str, type]]) -> type:
 
     def backup_destinations(self) -> DestinationsListing: ...
 
+    def backup_copies(self) -> CopiesListing: ...
+
     namespace = {
         "__module__": __name__,
         # Grouped by topic (B-138); the menu keeps this order. A new screen joins its group here.
@@ -75,6 +77,7 @@ def build_shell(settings_views: list[tuple[str, type]]) -> type:
         "dead_flows": menu_item("Flujos muertos", group=OPERATIONS)(dead_flows),
         "scheduled_tasks": menu_item("Tareas programadas", group=OPERATIONS)(scheduled_tasks),
         "worker_events": menu_item("Eventos del worker", group=OPERATIONS)(worker_events),
+        "backup_copies": menu_item("Copias de seguridad", group=OPERATIONS)(backup_copies),
         "backup_destinations": menu_item("Destinos de copias", group=OPERATIONS)(backup_destinations),
         "audit": menu_item("Auditoría", group=OPERATIONS)(audit),
     }

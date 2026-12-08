@@ -26,3 +26,12 @@ class RunVideoBackup(JobOrder):
 
     job_type = "backups.videos.run"
     module = "backups"
+
+
+class DeleteCopies(JobOrder):
+    """Remove the files of copies marked «Borrando», then their rows (B-080): only the worker sees the folders."""
+
+    job_type = "backups.copies.delete"
+    module = "backups"
+
+    copy_ids: list[UUID]
