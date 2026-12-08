@@ -18,6 +18,7 @@ class BackupStatus(StrEnum):
     RUNNING = "running"
     COMPLETED = "completed"
     FAILED = "failed"
+    DELETING = "deleting"  # asked from the backoffice; the worker removes its files, then the row (B-080 phase C)
 
 
 class BackupError(Exception):
@@ -38,6 +39,22 @@ class DestinationInUseError(BackupError):
 
 class BackupPermissionError(BackupError):
     """Only a super admin manages backups (answer of 2026-12-01)."""
+
+
+class CopyNotFoundError(BackupError):
+    """No copy with that id is shown in the list (deleted meanwhile, or a dump that belongs to a videos copy)."""
+
+
+class CopyRunningError(BackupError):
+    """A copy still being made, or one of its chain, cannot be deleted."""
+
+
+class NotLastCopyError(BackupError):
+    """Only the last copy of a videos chain can be deleted alone: the newer ones need it to be restored."""
+
+
+class BackupBusyError(BackupError):
+    """A copy of that kind is being made; the deletion waits for it (the flow step is retried)."""
 
 
 class NoDestinationError(BackupError):

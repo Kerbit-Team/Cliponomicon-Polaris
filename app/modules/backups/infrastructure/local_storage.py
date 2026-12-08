@@ -106,6 +106,9 @@ class LocalBackupStorage(BackupStorage):
         except OSError:
             pass  # not empty, or already gone
 
+    def exists(self, path: str) -> bool:
+        return Path(path).exists()
+
 
 def _inside(folder: str, relative_path: str) -> Path:
     root = Path(folder).resolve()

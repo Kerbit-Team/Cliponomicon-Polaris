@@ -25,18 +25,27 @@ from mateu_ui.uidl import (
     ui,
 )
 
+from app.modules.backups.application.copies import CopyView
+from app.modules.backups.domain.deletion import is_full, restore_command
 from app.modules.backups.domain.model import (
+    BackupCopy,
     BackupError,
+    BackupKind,
     BackupPermissionError,
+    BackupStatus,
+    CopyNotFoundError,
+    CopyRunningError,
     Destination,
     DestinationInUseError,
     DestinationNotFoundError,
     InvalidDestinationError,
+    NotLastCopyError,
 )
 from app.shared.domain.actor import Role
 from app.shared.entrypoints.backoffice import backoffice_actor
 
 DESTINATIONS_ROUTE = "backup-destinations"
+COPIES_ROUTE = "backup-copies"
 
 _FOLDER_HELP = (
     "Ruta absoluta de una carpeta montada en el contenedor del worker (p. ej. /backups). "
@@ -86,6 +95,15 @@ def _user_facing(error: BackupError) -> UserFacingException:
         text = "La carpeta tiene que ser una ruta absoluta, que empiece por «/»."
     elif isinstance(error, InvalidDestinationError):
         text = "El destino necesita un nombre."
+    elif isinstance(error, CopyNotFoundError):
+        text = "Esa copia ya no está en la lista."
+    elif isinstance(error, CopyRunningError):
+        text = "Esa copia, o una de su cadena, se está haciendo ahora: espera a que termine."
+    elif isinstance(error, NotLastCopyError):
+        text = (
+            "De una cadena de vídeos solo se puede borrar la última copia: las más nuevas la necesitan. "
+            "Para borrar la cadena entera, selecciona su copia completa."
+        )
     else:
         text = "No se pudo guardar el destino."
     return UserFacingException(text)
@@ -201,3 +219,96 @@ class DestinationsListing(
         if str(id) not in found:
             raise _user_facing(DestinationNotFoundError(str(id)))
         return found[str(id)]
+
+
+_STATUS = {
+    BackupStatus.RUNNING: "En curso",
+    BackupStatus.COMPLETED: "Completada",
+    BackupStatus.FAILED: "Fallida",
+    BackupStatus.DELETING: "Borrando",
+}
+
+
+def _kind(copy: BackupCopy) -> str:
+    if copy.kind == BackupKind.DATABASE:
+        return "Base"
+    return "Vídeos, completa" if is_full(copy) else "Vídeos, incremental"
+
+
+def _status(copy: BackupCopy) -> str:
+    if copy.status == BackupStatus.DELETING and copy.error:
+        return f"Error al borrar: {copy.error}"
+    if copy.status == BackupStatus.FAILED and copy.error:
+        return f"Fallida: {copy.error}"
+    return _STATUS[copy.status]
+
+
+def _size(value: int | None) -> str:
+    if value is None:
+        return ""
+    size = float(value)
+    for unit in ("B", "KB", "MB", "GB"):
+        if size < 1024 or unit == "GB":
+            break
+        size /= 1024
+    text = f"{size:.0f}" if unit == "B" else f"{size:.1f}".replace(".", ",")
+    return f"{text} {unit}"
+
+
+@dataclass
+class CopyRow:
+    # Shown: Mateu leaves the id out only when rows open by click (finding 2026-12-08-mateu-listing-id-column).
+    id: str = ""
+    started: Annotated[str, Label("Fecha")] = ""
+    kind: Annotated[str, Label("Tipo")] = ""
+    destination: Annotated[str, Label("Destino")] = ""
+    size: Annotated[str, Label("Tamaño")] = ""
+    status: Annotated[str, Label("Estado")] = ""
+    dump: Annotated[str, Label("Su base")] = ""
+    chain: Annotated[str, Label("Cadena")] = ""
+    restore: Annotated[str, Label("Para restaurar (en el worker)")] = ""
+
+
+def copy_row(view: CopyView, zone: str) -> CopyRow:
+    copy = view.copy
+    return CopyRow(
+        id=str(copy.id),
+        started=_when(copy.started_at, zone),
+        kind=_kind(copy),
+        destination=copy.destination_name,
+        size=_size(copy.size_bytes),
+        status=_status(copy),
+        dump=_STATUS[view.dump.status] if view.dump is not None else "",
+        chain=str(copy.chain_id)[:8] if copy.chain_id else "",
+        restore=restore_command(copy),
+    )
+
+
+@ui(COPIES_ROUTE)
+@title("Copias de seguridad")
+@eyes_only(roles=[Role.SUPER_ADMIN.value])
+class CopiesListing(Listing[CopyRow], Deletable[str]):
+    """Every copy, newest first, with the command that restores it (answers of 2026-12-08).
+
+    Deleting a full videos copy takes its whole chain; the rules and their messages are in ``plan_deletion``.
+    """
+
+    def search(self, request: SearchRequest, http=None) -> ListingData:
+        zone = _clock()
+        with _open_backup_services() as services:
+            try:
+                views = services.copies.list(backoffice_actor())
+            except BackupError as error:
+                raise _user_facing(error) from None
+        rows = [copy_row(view, zone) for view in views]
+        text = (request.search_text or "").strip().lower()
+        if text:
+            rows = [row for row in rows if text in f"{row.kind} {row.destination} {row.status} {row.started}".lower()]
+        return ListingData.of(rows)
+
+    def delete_all_by_id(self, selected_ids: list, http=None) -> None:
+        with _open_backup_services() as services:
+            try:
+                services.copies.delete(backoffice_actor(), [UUID(str(selected)) for selected in selected_ids])
+            except BackupError as error:
+                raise _user_facing(error) from None

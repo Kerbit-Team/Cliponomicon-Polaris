@@ -1,13 +1,13 @@
 # Copias de seguridad
 
-**Estado:** Fase B HECHA 2026-12-02
+**Estado:** Fase C HECHA 2026-12-08
 **Backlog:** B-080 · **Requisitos:** RF-08 · **Conduce:** SrSpooderman
 
 | Fase | Se ocupa de | Necesita | Estado |
 |---|---|---|---|
 | A | Módulo `backups`: ajustes, destinos, volcado de la base, registro y tarea diaria | — | `HECHA (2026-12-01)` |
 | B | «Sigo trabajando» del orquestador y copias de vídeos (cadenas, `manifest.json`, volcado emparejado) | A | `HECHA (2026-12-02)` |
-| C | Lista de copias en el backoffice: comando para restaurar y borrado a mano | B | `PENDIENTE` |
+| C | Lista de copias en el backoffice: comando para restaurar y borrado a mano | B | `HECHA (2026-12-08)` |
 | D | `app restore` con modo mantenimiento | C | `PENDIENTE` |
 
 ## El encargo
@@ -52,6 +52,17 @@ El usuario eligió «Copias de seguridad B-080» como siguiente tarea (2026-12-0
 - **¿Qué pasa con la cadena de vídeos del destino antiguo al cambiar de destino?** Se borra, igual que al llenarse:
   cuando la nueva copia completa termina bien. Solo hay una cadena a la vez.
 
+*Respondido al abrir la fase C* (2026-12-08):
+
+- **¿Cómo nombra la copia el comando para restaurar?** Por su ruta: `app restore "<ruta>"`, que funciona aunque la base
+  se haya perdido. Se ejecuta en el contenedor del worker, que es quien ve la carpeta.
+- **¿Cómo se ve el volcado que va con una copia de vídeos?** Una sola fila por copia de vídeos, con una columna que dice
+  cómo salió su volcado. Ese volcado no aparece como copia suelta: se restaura y se borra con ella.
+- **¿Qué pasa al seleccionar la copia completa de una cadena con incrementales?** Se borra toda la cadena. Una
+  incremental del medio da error: solo se borra la última.
+- **¿Qué se ve mientras el worker borra?** La fila pasa a «Borrando» y desaparece cuando el worker termina. Si falla,
+  queda con el error y se puede volver a borrar. Una copia fallida no tiene ficheros: su fila se borra en el momento.
+
 ## Contra qué corre
 
 - **Decisión 38** (a, b y c): un tipo por tarea programada, con valores por defecto diaria y 14 copias (base) y
@@ -64,20 +75,6 @@ El usuario eligió «Copias de seguridad B-080» como siguiente tarea (2026-12-0
 - **Arquitectura**: hexagonal por módulo; una dependencia externa nueva (el programa de volcado, el sistema de
   ficheros del destino) entra por un puerto con su fake; desde fuera solo `public.py`.
 - **Contrato con el frontend**: ninguno. Todo es backoffice y worker.
-
-## Lo que se encontró
-
-- **La imagen no tiene `mysqldump` ni `mariadb-dump`** (comprobado en el contenedor del worker). La API y el worker
-  usan la misma imagen (`python:3.12-slim`).
-- **El orquestador no sabe si un paso sigue vivo**: en `engine.tick`, un paso enviado hace más de
-  `step_timeout_minutes` (60 por defecto) se da por fallido y se reintenta, aunque siga corriendo.
-- **`DistributedLock`** existe con adaptador de MySQL (`app/shared/domain/locks.py`): sirve para que no corran dos
-  copias del mismo tipo a la vez.
-- **Tareas programadas**: `ScheduleDefinition(name, title, flow, cron)` en `orchestration/flows/__init__.py`
-  `SCHEDULES`; el flujo lleva el paso con la orden del módulo.
-- **Los vídeos** viven en `video_storage_path` (`/app/storage/videos`), gestionados por `media`
-  (`LocalVideoStorage`). En el compose de desarrollo, la API y el worker montan `./storage/videos`.
-- **La instancia no tiene nombre configurable.**
 
 ## Lo que se encontró
 
@@ -146,10 +143,10 @@ Rama `backups/fase-b`. Diseño propuesto al abrirla (2026-12-02):
 
 ## Fase C: lista de copias
 
-- [ ] Pantalla «Copias de seguridad» (solo super admin): cada copia con su tipo, fecha, destino, tamaño, estado y pareja,
+- [x] Pantalla «Copias de seguridad» (solo super admin): cada copia con su tipo, fecha, destino, tamaño, estado y pareja,
   y el comando exacto para restaurarla.
-- [ ] «Borrar», con confirmación y auditado; de vídeos, solo una cadena entera o su última incremental.
-- [ ] Prueba en el navegador con el stack de desarrollo.
+- [x] «Borrar», con confirmación y auditado; de vídeos, solo una cadena entera o su última incremental.
+- [x] Prueba en el navegador con el stack de desarrollo.
 
 ## Fase D: restaurar
 
@@ -214,6 +211,23 @@ Para la fase D, al abrirla:
   fichero de prueba, una incremental con solo el nuevo y el borrado anotado, en la misma cadena; todos los SHA-256 de
   los manifests coinciden con los ficheros y las filas se apuntan entre sí. El «sigo trabajando» se probó con tests del
   motor y del ejecutor, no en el stack: no hay ahí un trabajo que dure 20 minutos. Datos de prueba borrados.
+
+**Fase C (2026-12-08).** Construida como dicen su lista y las respuestas, con estos detalles:
+
+- El estado nuevo `deleting` cabe en la columna `status`: no hace falta migración.
+- El borrado de los ficheros va al worker por el flujo `backups.copies.delete`, con el candado del tipo de copia: si
+  se está haciendo una, el paso falla y se reintenta. Las copias de vídeos se borran de la más nueva a la más antigua,
+  para que un fallo a medias no deje una incremental sin su base.
+- Una carpeta que ya no está cuenta como borrada solo si está la carpeta de su tipo (`…/videos`, `…/database`): si no,
+  el destino no está montado y la fila se queda con el error «¿está montado el destino en el worker?».
+- Mateu no deja ocultar la columna «Id» en un listado cuyas filas no se abren, no pinta `@subtitle` y no deja cambiar
+  el texto de confirmación del borrado (hallazgo `2026-12-08-mateu-listing-id-column`). La columna «Id» se queda; la
+  ayuda va en «Para restaurar (en el worker)» y en el error al intentar borrar una incremental del medio.
+- Verificado: `./run check` en verde. En el navegador, con un destino en `/backups`, dos copias de la base y una cadena
+  de vídeos de tres: la incremental del medio da el error; la última pasa a «Borrando» y desaparece con su carpeta;
+  la completa se lleva la cadena entera (carpeta incluida); una copia de la base se borra con su fichero; una copia en
+  un disco sin montar se queda con el error. Cuatro flujos `backups.copies.delete` completados y cinco entradas de
+  auditoría. Datos de prueba borrados.
 
 ## Al terminar
 

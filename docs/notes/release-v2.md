@@ -288,3 +288,14 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
   con los checksums. Se marca el destino con «Para vídeos» en «Destinos de copias».
 - **Changelog:** un trabajo largo ya no se da por fallido al pasar «Orquestación › Sin respuesta»: avisa de que sigue
   vivo, y el plazo cuenta desde el último aviso.
+
+## Copias de seguridad, fase C (B-080, 2026-12-08)
+
+- **Devops:** sin migraciones: el estado nuevo `deleting` cabe en la columna `backup_copies.status`.
+- **Evento:** `backups.copies.deletion_requested` y la orden `jobs.backups.copies.delete`.
+- **Changelog:** pantalla «Copias de seguridad» (Operación, solo super admin): cada copia con su fecha, tipo, destino,
+  tamaño, estado, cómo salió el volcado de la base de una copia de vídeos, su cadena y el comando para restaurarla
+  (`app restore "<ruta>"`, que llega en la fase D y se ejecuta en el worker). «Borrar» pide confirmación y queda en
+  la auditoría. De vídeos se borra la cadena entera (seleccionando su copia completa) o su última copia. La fila pasa a
+  «Borrando» hasta que el worker borra los ficheros; si no puede (por ejemplo, el disco no está montado), queda con el
+  error y se puede volver a borrar.

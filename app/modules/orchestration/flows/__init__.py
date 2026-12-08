@@ -6,6 +6,7 @@ Flows may only use the ``public.py`` of other modules (their events and orders).
 from app.modules.orchestration.domain.flows import FlowDefinition
 from app.modules.orchestration.domain.schedules import ScheduleDefinition
 from app.modules.orchestration.flows.backups import (
+    COPIES_DELETE,
     DATABASE_BACKUP,
     DATABASE_BACKUP_SCHEDULE,
     DESTINATION_CHECK,
@@ -26,7 +27,7 @@ from app.modules.orchestration.flows.user_merge import USER_MERGE
 FLOWS: tuple[FlowDefinition, ...] = (
     CLIP_DELETION, CLIP_PROCESSING, THUMBNAIL_CHANGE, FLOW_PURGE, SESSION_PURGE, LINK_PURGE,
     CLIPPER_REFRESH, CLIPPER_REBUILD, CAROUSEL_DAILY, CAROUSEL_NOTICE, USER_MERGE, DATABASE_BACKUP, DESTINATION_CHECK,
-    VIDEO_BACKUP,
+    VIDEO_BACKUP, COPIES_DELETE,
 )
 
 SCHEDULES: tuple[ScheduleDefinition, ...] = (

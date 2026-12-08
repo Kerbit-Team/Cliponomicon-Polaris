@@ -1,6 +1,14 @@
-"""Backups (B-080, decision 38): the daily copy of the database, the weekly copy of videos, and checking a destination."""
+"""Backups (B-080, decision 38): the daily copy of the database, the weekly copy of videos, checking a destination
+and deleting copies by hand."""
 
-from app.modules.backups.public import CheckDestination, DestinationSaved, RunDatabaseBackup, RunVideoBackup
+from app.modules.backups.public import (
+    CheckDestination,
+    CopiesDeletionRequested,
+    DeleteCopies,
+    DestinationSaved,
+    RunDatabaseBackup,
+    RunVideoBackup,
+)
 from app.modules.orchestration.domain.flows import FlowDefinition, StepDefinition
 from app.modules.orchestration.domain.schedules import MissedRun, ScheduleDefinition
 
@@ -40,4 +48,12 @@ DESTINATION_CHECK = FlowDefinition(
             "check", lambda context, attempt: CheckDestination(destination_id=context["destination_id"])
         ),
     ),
+)
+
+# Copies marked «Borrando» in the backoffice: only the worker sees their files.
+COPIES_DELETE = FlowDefinition(
+    name="backups.copies.delete",
+    trigger=CopiesDeletionRequested,
+    context=lambda data: {"copy_ids": data["copy_ids"]},
+    steps=(StepDefinition("delete", lambda context, attempt: DeleteCopies(copy_ids=context["copy_ids"])),),
 )

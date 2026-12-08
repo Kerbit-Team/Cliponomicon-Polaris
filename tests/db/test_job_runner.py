@@ -214,6 +214,7 @@ def test_the_instance_routes_each_order_to_its_module():
         "backups.destination.check",
         "backups.database.run",
         "backups.videos.run",
+        "backups.copies.delete",
         "clippers.profile.refresh",
         "clippers.profiles.rebuild",
         "clippers.user.merge",

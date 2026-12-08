@@ -57,3 +57,15 @@ def test_copies_round_trip_in_start_order(session) -> None:
     repository.remove(earlier.id)
     session.commit()
     assert repository.of_kind(BackupKind.DATABASE) == [later]
+
+
+@pytest.mark.db
+def test_a_copy_being_deleted_keeps_its_status_and_error(session) -> None:
+    repository = SqlAlchemyBackupCopyRepository(session)
+    copy = BackupCopy(BackupKind.DATABASE, uuid4(), "NAS", "/backups/polaris/database/x.sql.gz", T0,
+                      status=BackupStatus.DELETING, error="No se encuentra /backups/polaris/database")
+    repository.save(copy)
+    session.commit()
+
+    [found] = repository.of_kind(BackupKind.DATABASE)
+    assert (found.status, found.error) == (BackupStatus.DELETING, copy.error)

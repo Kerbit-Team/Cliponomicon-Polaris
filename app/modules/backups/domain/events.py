@@ -12,3 +12,12 @@ class DestinationSaved(DomainEvent):
     module = "backups"
 
     destination_id: UUID
+
+
+class CopiesDeletionRequested(DomainEvent):
+    """Copies were marked «Borrando» from the backoffice: the worker removes their files, then their rows (B-080)."""
+
+    event_type = "backups.copies.deletion_requested"
+    module = "backups"
+
+    copy_ids: list[UUID]
