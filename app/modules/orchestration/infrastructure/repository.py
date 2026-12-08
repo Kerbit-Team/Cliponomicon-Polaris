@@ -10,7 +10,9 @@ from app.modules.orchestration.infrastructure.models import FlowModel, FlowStepM
 from app.shared.infrastructure.db.unit_of_work import flush_changes
 
 FINISHED = (FlowStatus.COMPLETED.value, FlowStatus.CANCELLED.value, FlowStatus.DISCARDED.value)
-STEP_FIELDS = ("status", "attempts", "job_id", "next_attempt_at", "dispatched_at", "finished_at", "last_error")
+STEP_FIELDS = (
+    "status", "attempts", "job_id", "next_attempt_at", "dispatched_at", "alive_at", "finished_at", "last_error"
+)
 
 
 def _to_domain(model: FlowModel) -> Flow:
@@ -34,6 +36,7 @@ def _to_domain(model: FlowModel) -> Flow:
                 job_id=step.job_id,
                 next_attempt_at=step.next_attempt_at,
                 dispatched_at=step.dispatched_at,
+                alive_at=step.alive_at,
                 finished_at=step.finished_at,
                 last_error=step.last_error,
             )
@@ -133,7 +136,7 @@ class SqlAlchemyFlowRepository(FlowRepository):
                     and_(FlowStepModel.status == StepStatus.WAITING.value, FlowStepModel.next_attempt_at <= now),
                     and_(
                         FlowStepModel.status == StepStatus.DISPATCHED.value,
-                        FlowStepModel.dispatched_at <= dispatched_before,
+                        func.coalesce(FlowStepModel.alive_at, FlowStepModel.dispatched_at) <= dispatched_before,
                     ),
                 ),
             )

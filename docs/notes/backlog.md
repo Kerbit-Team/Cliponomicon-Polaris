@@ -381,7 +381,7 @@ V2, las más pesadas o con más decisiones abiertas:
 - [ ] B-095 [SEC] Grupos de usuarios como sujeto de las ACL. Hoy no hacen falta. El modelo de reglas (sujeto = tipo + id, decisión 27a) ya lo permite; los grupos se gestionarían como una entidad más, desde la gestión de entidades del backoffice.
 - [ ] B-094 [OBS] Trazas con OpenTelemetry: gráficos de tiempos por paso (API → outbox → NATS → orquestador → worker). Opcional, para no añadir piezas a la instalación del owner por defecto. Parte del `correlationid` ya decidido (decisión 14).
 - [ ] B-080 [WORKER][V2 RF-08] Backups:
-  - Plan [2026-12-01-copias-seguridad.md](../plans/2026-12-01-copias-seguridad.md): fase A hecha (2026-12-01).
+  - Plan [2026-12-01-copias-seguridad.md](../plans/2026-12-01-copias-seguridad.md): fases A (2026-12-01) y B (2026-12-02) hechas.
   - Copias de la base de datos y del storage de vídeos separadas, que se puedan reunir para recuperar.
   - Configuración de destino, frecuencia, máximo de copias y borrado, solo para el owner, desde el backoffice.
   - Las ejecuta el worker (B-066).

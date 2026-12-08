@@ -132,7 +132,7 @@ def run_job_runner_child(stop, number: int, busy) -> None:
         relay notifier. It has its own bus connection and database pool.
     """
     import app.bootstrap.models  # noqa: F401
-    from app.bootstrap.messaging import job_heartbeat_seconds, job_routes
+    from app.bootstrap.messaging import job_alive_seconds, job_heartbeat_seconds, job_routes
     from app.bootstrap.settings_sections import register_settings_sections
     from app.shared.infrastructure.db.session import SessionLocal
     from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
@@ -154,6 +154,7 @@ def run_job_runner_child(stop, number: int, busy) -> None:
             job_heartbeat_seconds,
             on_busy=lambda working: setattr(busy, "value", int(working)),
             max_in_flight=max_jobs_in_flight,
+            alive_seconds=job_alive_seconds,
         ).run(stop)
     finally:
         bus.close()

@@ -75,6 +75,7 @@ def _copy(model: BackupCopyModel) -> BackupCopy:
         checksum=model.checksum,
         error=model.error,
         paired_id=UUID(model.paired_id) if model.paired_id else None,
+        chain_id=UUID(model.chain_id) if model.chain_id else None,
     )
 
 
@@ -102,6 +103,7 @@ class SqlAlchemyBackupCopyRepository(BackupCopyRepository):
         model.checksum = copy.checksum
         model.error = copy.error
         model.paired_id = str(copy.paired_id) if copy.paired_id else None
+        model.chain_id = str(copy.chain_id) if copy.chain_id else None
         flush_changes(self.session)
 
     def remove(self, copy_id: UUID) -> None:

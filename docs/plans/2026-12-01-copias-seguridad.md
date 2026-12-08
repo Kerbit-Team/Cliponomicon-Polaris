@@ -1,12 +1,12 @@
 # Copias de seguridad
 
-**Estado:** Fase A HECHA 2026-12-01
+**Estado:** Fase B HECHA 2026-12-02
 **Backlog:** B-080 · **Requisitos:** RF-08 · **Conduce:** SrSpooderman
 
 | Fase | Se ocupa de | Necesita | Estado |
 |---|---|---|---|
 | A | Módulo `backups`: ajustes, destinos, volcado de la base, registro y tarea diaria | — | `HECHA (2026-12-01)` |
-| B | «Sigo trabajando» del orquestador y copias de vídeos (cadenas, `manifest.json`, volcado emparejado) | A | `PENDIENTE` |
+| B | «Sigo trabajando» del orquestador y copias de vídeos (cadenas, `manifest.json`, volcado emparejado) | A | `HECHA (2026-12-02)` |
 | C | Lista de copias en el backoffice: comando para restaurar y borrado a mano | B | `PENDIENTE` |
 | D | `app restore` con modo mantenimiento | C | `PENDIENTE` |
 
@@ -46,6 +46,11 @@ El usuario eligió «Copias de seguridad B-080» como siguiente tarea (2026-12-0
 - **¿Qué pasa con la fila de una copia fallida?** Se guardan las últimas N copias completas; las fallidas más antiguas
   que la más antigua guardada se borran con ellas. Las recientes siguen en la lista para ver el error.
 - **¿Qué nombre de instancia trae por defecto?** `polaris`. Solo minúsculas, números y guiones.
+
+*Respondido al abrir la fase B* (2026-12-02):
+
+- **¿Qué pasa con la cadena de vídeos del destino antiguo al cambiar de destino?** Se borra, igual que al llenarse:
+  cuando la nueva copia completa termina bien. Solo hay una cadena a la vez.
 
 ## Contra qué corre
 
@@ -115,14 +120,29 @@ Rama `backups/fase-a`. El plan entra en la misma MR.
 
 ## Fase B: copias de vídeos
 
-- [ ] «Sigo trabajando»: un trabajo largo avisa al orquestador mientras corre y el plazo de «Sin respuesta» empieza de
+Rama `backups/fase-b`. Diseño propuesto al abrirla (2026-12-02):
+
+- **«Sigo trabajando»:** mientras un trabajo corre, el ejecutor emite `worker.job.running` cada tercio de
+  «Orquestación › Sin respuesta» (`app.bootstrap` le pasa ese plazo; sin ajuste nuevo). El orquestador guarda en el
+  paso cuándo lo oyó (`alive_at`, columna nueva) y el plazo cuenta desde ahí. Si el worker muere, deja de avisar y el
+  plazo actúa como antes. Un trabajo colgado pero vivo seguiría avisando: se acepta.
+- **Qué se copia:** `originals`, `variants` y `thumbnails` del almacenamiento de vídeos, que da `media` por su
+  `public.py`; no las carpetas temporales (`processing_tmp`, `thumbnail_tmp`, `thumbnail_uploads`).
+- **En el destino:** `<carpeta>/<instancia>/videos/<cadena>/<copia>/` con `files/` (misma estructura),
+  `database.sql.gz` (el volcado emparejado, hecho antes de copiar) y `manifest.json` (ficheros con tamaño, fecha y
+  SHA-256; en las incrementales, también los borrados).
+- **Incremental:** compara con el estado de la cadena según sus manifests; un fichero con el mismo tamaño y fecha no se
+  vuelve a leer.
+- **Cadena:** columna nueva `chain_id` en `backup_copies`. Candado `backups.videos`. Tarea semanal, domingo 04:30.
+
+- [x] «Sigo trabajando»: un trabajo largo avisa al orquestador mientras corre y el plazo de «Sin respuesta» empieza de
   nuevo. Tests del motor.
-- [ ] Copia de vídeos: completa o incremental según la cadena; los ficheros se copian tal cual, con la misma
+- [x] Copia de vídeos: completa o incremental según la cadena; los ficheros se copian tal cual, con la misma
   estructura de carpetas; `manifest.json` con ficheros, checksums y, en las incrementales, los borrados.
-- [ ] Antes de copiar, un volcado de la base emparejado con la copia de vídeos.
-- [ ] Al cambiar de destino, o al llenarse la cadena, la copia es completa; la cadena anterior se borra cuando la nueva
+- [x] Antes de copiar, un volcado de la base emparejado con la copia de vídeos.
+- [x] Al cambiar de destino, o al llenarse la cadena, la copia es completa; la cadena anterior se borra cuando la nueva
   está terminada.
-- [ ] Orden, flujo y tarea programada semanal. Tests con un almacenamiento falso y en `db`.
+- [x] Orden, flujo y tarea programada semanal. Tests con un almacenamiento falso y en `db`.
 
 ## Fase C: lista de copias
 
@@ -180,6 +200,20 @@ Para la fase D, al abrirla:
 - «Lanzar ahora» de «Tareas programadas» no se puede pulsar en el navegador (la tabla no tiene casillas). Es un fallo
   previo: hallazgo `docs/notes/findings/2026-12-01-tareas-programadas-sin-seleccion.md`. Las copias de la prueba se
   lanzaron con el mismo caso de uso (`manage_tasks.run_now`).
+
+**Fase B (2026-12-02).** Construida como dice su diseño, con estos detalles:
+
+- «Sigo trabajando» es genérico: cualquier trabajo que pase de un tercio de «Sin respuesta» avisa con
+  `worker.job.running`. El aviso de una orden vieja (ya respondida o adelantada por un reintento) se ignora.
+- Un fichero que desaparece entre el listado y su copia (un clip borrado mientras tanto) se deja fuera de esa copia en
+  vez de hacerla fallar. Solo se borra una carpeta con la forma `…/videos/<cadena>/<copia>`, para que una ruta mal
+  guardada nunca vacíe un destino.
+- Si un manifest de la cadena no se puede leer, la copia es completa y empieza otra cadena.
+- Verificado: `./run check` en verde; migraciones con `downgrade` probado y `alembic check` sin diferencias. En el stack,
+  por el flujo y el worker: destino «Para vídeos» en `/backups`, copia completa (8 ficheros) y, tras añadir y borrar un
+  fichero de prueba, una incremental con solo el nuevo y el borrado anotado, en la misma cadena; todos los SHA-256 de
+  los manifests coinciden con los ficheros y las filas se apuntan entre sí. El «sigo trabajando» se probó con tests del
+  motor y del ejecutor, no en el stack: no hay ahí un trabajo que dure 20 minutos. Datos de prueba borrados.
 
 ## Al terminar
 

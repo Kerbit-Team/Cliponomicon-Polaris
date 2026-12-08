@@ -22,8 +22,9 @@ Flujos de varios pasos, sus reintentos y muertos, y las tareas programadas. Due�
   - un fallo temporal deja el paso esperando (1, 5 y 15 min; luego se repite la última espera); agotados los reintentos, o
     con un error permanente, el paso y el flujo quedan muertos;
   - un resultado de una orden vieja (un reintento la adelantó) se ignora;
-  - `tick()`: manda los reintentos que tocan y da por fallido (temporal) un paso enviado sin respuesta tras
-    `step_timeout_minutes`.
+  - `tick()`: manda los reintentos que tocan y da por fallido (temporal) un paso sin señales tras
+    `step_timeout_minutes`, contados desde su último `worker.job.running` (`alive_at`) o, si no llegó ninguno, desde
+    que se mandó la orden (B-080). Un trabajo colgado pero con el worker vivo sigue avisando y no se da por fallido.
 - Proceso (`infrastructure/service.py`): una sola instancia activa (candado `orchestrator`), consumidor duradero
   `orchestrator` sobre `cliponomicon.events.>`; cada evento se apunta en `processed_messages` en la misma transacción que su
   efecto y se confirma después del commit; si falla, se deshace todo y se pide de nuevo a los 5 s. Tras cada lectura (hasta

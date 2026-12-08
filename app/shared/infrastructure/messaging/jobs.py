@@ -1,6 +1,7 @@
 """The job runner: takes orders from JOBS, runs them and reports the result (step 1.6b, decisions 16 to 18)."""
 
 import threading
+import time
 from collections.abc import Callable, Iterable
 
 from pydantic import ValidationError
@@ -8,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.shared.domain.events import JOBS_SUBJECT_PREFIX, Envelope
-from app.shared.domain.jobs import JobFailed, JobRoute, JobSucceeded, PermanentJobError
+from app.shared.domain.jobs import JobFailed, JobRoute, JobRunning, JobSucceeded, PermanentJobError
 from app.shared.domain.messaging import BusMessage, EventBus
 from app.shared.domain.workers import JobAborted
 from app.shared.infrastructure.logging import get_logger, job_id_context, request_id_context, set_job_id
@@ -35,9 +36,11 @@ class JobRunner:
         or permanent for ``PermanentJobError`` and invalid data) and the job is
         acked. Only a crash makes JetStream deliver the job again, once it has
         gone ``ack_wait`` without a «still on it», which a long handler sends
-        every ``heartbeat_seconds``. The result and the ``processed_messages``
-        note are saved together, so a redelivered job that already reported is
-        just acked.
+        every ``heartbeat_seconds``. The orchestrator gets its own «still on
+        it» (``worker.job.running``) every ``alive_seconds``, so a step that
+        runs longer than its silence limit is not given up (B-080). The result
+        and the ``processed_messages`` note are saved together, so a
+        redelivered job that already reported is just acked.
     """
 
     def __init__(
@@ -50,7 +53,9 @@ class JobRunner:
         *,
         on_busy: Callable[[bool], None] | None = None,
         max_in_flight: Callable[[], int | None] = lambda: None,
+        alive_seconds: Callable[[], float | None] = lambda: None,
     ) -> None:
+        self.alive_seconds = alive_seconds
         self.max_in_flight = max_in_flight
         self.on_busy = on_busy or (lambda _working: None)
         self.session_factory = session_factory
@@ -140,13 +145,20 @@ class JobRunner:
             return failed(f"Invalid order: {error.error_count()} errors", permanent=True)
 
         done = threading.Event()
+        alive_every = self.alive_seconds()
+        clock = time.monotonic
+        told_orchestrator = clock()
 
         def still_on_it() -> None:
-            while not done.wait(heartbeat):
+            nonlocal told_orchestrator
+            while not done.wait(min(heartbeat, alive_every) if alive_every else heartbeat):
                 try:
                     message.in_progress()
                 except Exception:
                     logger.warning("Could not tell the bus the job is still running type=%s", envelope.type)
+                if alive_every and clock() - told_orchestrator >= alive_every:
+                    told_orchestrator = clock()
+                    self._tell_alive(envelope)
 
         beat = threading.Thread(target=still_on_it, name="job-heartbeat", daemon=True)
         beat.start()
@@ -163,6 +175,19 @@ class JobRunner:
             beat.join(timeout=5)
         logger.info("Job done type=%s", envelope.type)
         return JobSucceeded(job_id=envelope.id, job_type=envelope.type)
+
+    def _tell_alive(self, envelope: Envelope) -> None:
+        try:
+            with self.session_factory() as session:
+                unit_of_work = self.unit_of_work_factory(session)
+                SqlAlchemyOutbox(session).add(
+                    JobRunning(job_id=envelope.id, job_type=envelope.type),
+                    correlation_id=envelope.correlationid,
+                    causation_id=envelope.id,
+                )
+                unit_of_work.commit()
+        except Exception:
+            logger.warning("Could not tell the orchestrator the job is still running type=%s", envelope.type)
 
     def _report(self, envelope: Envelope, outcome: JobSucceeded | JobFailed) -> None:
         with self.session_factory() as session:

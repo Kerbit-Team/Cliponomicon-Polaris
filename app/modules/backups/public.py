@@ -1,11 +1,11 @@
 """What other modules (and app.bootstrap) may use from backups (B-080)."""
 
 from app.modules.backups.domain.events import DestinationSaved
-from app.modules.backups.domain.jobs import CheckDestination, RunDatabaseBackup
+from app.modules.backups.domain.jobs import CheckDestination, RunDatabaseBackup, RunVideoBackup
 from app.modules.backups.domain.model import INSTANCE_NAME_PATTERN
 from app.modules.settings.public import Field, SettingsSection
 
-__all__ = ["BackupSettings", "CheckDestination", "DestinationSaved", "RunDatabaseBackup"]
+__all__ = ["BackupSettings", "CheckDestination", "DestinationSaved", "RunDatabaseBackup", "RunVideoBackup"]
 
 
 class BackupSettings(SettingsSection):
@@ -27,5 +27,12 @@ class BackupSettings(SettingsSection):
         14, ge=1, le=365, title="Copias de la base", description="Las más antiguas se borran al terminar una nueva."
     )
     max_video_copies: int = Field(
-        4, ge=1, le=52, title="Copias de vídeos", description="Las más antiguas se borran al terminar una nueva."
+        4,
+        ge=1,
+        le=52,
+        title="Copias de vídeos",
+        description=(
+            "Copias de una cadena: una completa y sus incrementales. Al llenarse, la siguiente es completa y la cadena "
+            "anterior se borra cuando termina."
+        ),
     )

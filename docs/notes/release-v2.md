@@ -274,3 +274,17 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
   una carpeta del worker y se marca «Para la base»; el worker comprueba que puede escribir en ella. Una tarea diaria
   (03:30, cambiable en «Tareas programadas») vuelca la base comprimida en `<carpeta>/<instancia>/database/` y borra las
   copias que pasan del máximo. Ajustes nuevos en «Copias de seguridad»: nombre de la instancia y copias que se guardan.
+
+## Copias de seguridad, fase B (B-080, 2026-12-02)
+
+- **Devops:** migraciones `b3e8f1c6a2d4` (`flow_steps.alive_at`) y `c7d2a9e4f1b8` (`backup_copies.chain_id`).
+- **Devops:** el worker lee el almacenamiento de vídeos (ya lo monta) y escribe la copia en la carpeta de destino
+  «Para vídeos», que también va montada en él. Una copia completa ocupa lo mismo que `originals`, `variants` y
+  `thumbnails`, y al empezar una cadena nueva conviven dos durante un rato: hay que contar con el doble.
+- **Evento:** `worker.job.running`, «sigo trabajando» de un trabajo largo para el orquestador.
+- **Changelog:** copia semanal de los vídeos (domingo a las 04:30, cambiable en «Tareas programadas»), con su propio
+  volcado de la base. La primera es completa y las siguientes copian solo lo nuevo y anotan lo borrado, hasta «Copias de
+  vídeos»; entonces empieza una cadena nueva y la anterior se borra cuando termina. Cada copia lleva un `manifest.json`
+  con los checksums. Se marca el destino con «Para vídeos» en «Destinos de copias».
+- **Changelog:** un trabajo largo ya no se da por fallido al pasar «Orquestación › Sin respuesta»: avisa de que sigue
+  vivo, y el plazo cuenta desde el último aviso.

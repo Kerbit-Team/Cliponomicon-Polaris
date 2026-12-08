@@ -38,7 +38,10 @@ class FlowRepository(ABC):
 
     @abstractmethod
     def due(self, now: datetime, dispatched_before: datetime) -> list[Flow]:
-        """Running flows with a step to retry by ``now`` or sent before ``dispatched_before`` with no answer (locked)."""
+        """Running flows with a step to retry by ``now``, or one last heard of before ``dispatched_before`` (locked).
+
+        «Last heard of» is the step's last «still on it», or when its order was sent if none came.
+        """
 
     @abstractmethod
     def purge(self, *, finished_before: datetime | None, dead_before: datetime | None) -> tuple[int, int]:

@@ -135,7 +135,7 @@ def test_the_tasks_screen_shows_when_each_task_runs_and_runs_it_now(session_fact
     screen = screens("/scheduled-tasks")
     rows = {row["id"]: row for row in screen.listing().rows}
     assert set(rows) == {PURGE, "accounts.sessions.purge", "access.links.purge", "clippers.profiles.rebuild", "discovery.carousel.daily",
-                         "backups.database"}
+                         "backups.database", "backups.videos"}
     row = rows[PURGE]
     assert (row["id"], row["title"], row["when"], row["missed"], row["result"]) == (
         PURGE,

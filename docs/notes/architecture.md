@@ -52,7 +52,8 @@ app/
                user_routes: /users/*, cli: órdenes de consola, backoffice: vistas Mateu, backoffice_auth: login),
                infrastructure (jwt, keycloak, modelo, mapper, repositorio)
     backups/   copias de seguridad (B-080): domain (Destination, BackupCopy, retención, puertos de volcado y de
-               carpeta), application (ManageDestinations, CheckDestinationFolder, BackupDatabase), infrastructure
+               carpeta, manifest y cadenas de vídeos), application (ManageDestinations, CheckDestinationFolder,
+               BackupDatabase, BackupVideos), infrastructure
                (tablas backup_destinations y backup_copies, MysqlDumpTool, LocalBackupStorage), entrypoints
                (backoffice: «Destinos de copias»), public (BackupSettings, eventos y órdenes)
     catalog/   domain (VideoCategory, VideoTag, puertos), infrastructure (tablas video_categories y
@@ -146,7 +147,7 @@ Detalle, login y diagrama en `docs/notes/backoffice.md` › Cómo está hecho.
 | `worker_events` | Eventos operativos del worker y backoffice (tipo, nivel, video_id, job_id, metadata JSON). |
 | `admin_audit_entries` | Auditoría de acciones administrativas (actor, acción, entidad, resultado, metadata). |
 | `backup_destinations` | Carpetas donde el worker escribe las copias (B-080): nombre único, ruta absoluta, marcas «Para la base» y «Para vídeos» (un destino por tipo como mucho) y la última comprobación del worker. |
-| `backup_copies` | Registro de copias: tipo, destino (id y nombre, sin clave ajena), ruta absoluta, estado `running`/`completed`/`failed`, inicio y fin, tamaño, SHA-256, error y `paired_id` (la copia de base que acompaña a una de vídeos, fase B). |
+| `backup_copies` | Registro de copias: tipo, destino (id y nombre, sin clave ajena), ruta absoluta, estado `running`/`completed`/`failed`, inicio y fin, tamaño, SHA-256, error, `paired_id` (una copia de vídeos y el volcado de la base que hace antes se apuntan entre sí) y `chain_id` (la cadena de una copia de vídeos: la completa y sus incrementales). |
 | `setting_values` | Ajustes cambiados respecto al valor por defecto: (`section`, `key`) → `value` JSON `{"v": ...}`, `encrypted`, quién y cuándo. |
 | `setting_changes` | Historial de ajustes: antes y después (NULL = por defecto; cifrados si son secretos), autor, `restored_from_id`, `changed_at` con microsegundos. |
 

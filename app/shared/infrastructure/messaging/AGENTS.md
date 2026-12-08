@@ -39,7 +39,9 @@ de [decisions.md](../../../../docs/notes/decisions.md); el catálogo de eventos 
   duradero `jobs` de la cola `JOBS` y cada uno toma un trabajo cada vez.
 - Por cada orden: busca su manejador (las rutas de cada módulo, reunidas en `app/bootstrap/messaging.py`), valida los
   datos y la ejecuta. Mientras dura, avisa a NATS de que sigue con ella (`in_progress`) cada «Aviso de trabajo en marcha»
-  (Mensajería, 30 s); el consumidor se crea con un `ack_wait` del triple.
+  (Mensajería, 30 s); el consumidor se crea con un `ack_wait` del triple. Al orquestador le avisa aparte, con
+  `worker.job.running` en el outbox, cada tercio de «Orquestación › Sin respuesta» (20 min por defecto; B-080), para
+  que no dé por muerto un paso largo.
 - Resultado: escribe `worker.job.succeeded` o `worker.job.failed` en el outbox, junto con la nota en `processed_messages`,
   y después confirma la orden. No reintenta: los reintentos los decide el orquestador. Orden sin manejador o con datos
   no válidos: fallo permanente, sin ejecutar nada.

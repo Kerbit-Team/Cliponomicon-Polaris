@@ -42,7 +42,7 @@ def test_copies_round_trip_in_start_order(session) -> None:
     later = BackupCopy(
         kind=BackupKind.DATABASE, destination_id=uuid4(), destination_name="NAS", path="/b/2.sql.gz",
         started_at=T0 + timedelta(days=1), status=BackupStatus.COMPLETED, finished_at=T0 + timedelta(days=1),
-        size_bytes=5_000_000_000, checksum="a" * 64, paired_id=uuid4(),
+        size_bytes=5_000_000_000, checksum="a" * 64, paired_id=uuid4(), chain_id=uuid4(),
     )
     earlier = BackupCopy(
         kind=BackupKind.DATABASE, destination_id=uuid4(), destination_name="NAS", path="/b/1.sql.gz",

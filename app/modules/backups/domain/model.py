@@ -86,8 +86,10 @@ def is_instance_name(value: str) -> bool:
 class BackupCopy:
     """One copy in the record: where it is, how big, its checksum and how it ended (decision 38a).
 
-    ``path`` is absolute, so a copy can be found even after its destination is deleted. ``paired_id`` is the copy of the other kind made
-    with it: the database dump that a videos copy makes first points to that videos copy.
+    ``path`` is absolute, so a copy can be found even after its destination is deleted (a file for a database
+    copy, a folder for a videos copy). ``paired_id`` is the copy of the other kind made with it: a videos copy
+    and the database dump it makes first point to each other. ``chain_id`` groups a full videos copy (whose
+    ``chain_id`` is its own id) with its incrementals.
     """
 
     kind: BackupKind
@@ -102,6 +104,7 @@ class BackupCopy:
     checksum: str | None = None
     error: str | None = None
     paired_id: UUID | None = None
+    chain_id: UUID | None = None
 
 
 def copies_to_prune(copies: list[BackupCopy], maximum: int) -> list[BackupCopy]:

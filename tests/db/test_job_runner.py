@@ -172,6 +172,24 @@ def test_a_long_job_says_it_is_still_running(session_factory):
     assert len(bus.state.heartbeats) >= 2
 
 
+@pytest.mark.db
+def test_a_long_job_also_tells_the_orchestrator_now_and_then(session_factory, read):
+    bus = _bus()
+    bus.publish(DeleteClipFiles.subject(), _order())
+    runner = JobRunner(
+        session_factory, bus, [JobRoute(DeleteClipFiles, lambda _order: time.sleep(0.55))], SqlAlchemyUnitOfWork,
+        lambda: 0.1, alive_seconds=lambda: 0.2,
+    )
+
+    runner.round()
+
+    types = [message_type for message_type, _ in _results(read)]
+    assert 2 <= types.count("worker.job.running") <= 3  # every 0.2 s, not on every bus heartbeat
+    assert types[-1] == "worker.job.succeeded"
+    [alive, *_] = [envelope for message_type, envelope in _results(read) if message_type == "worker.job.running"]
+    assert alive["data"]["job_type"] == "media.files.delete" and alive["correlationid"] == "chain-9"
+
+
 @pytest.mark.unit
 def test_deleting_clip_files_removes_them_and_a_repeat_is_harmless():
     storage, clip = FakeVideoStorage(), uuid4()
@@ -195,6 +213,7 @@ def test_the_instance_routes_each_order_to_its_module():
         "accounts.user.delete_merged",
         "backups.destination.check",
         "backups.database.run",
+        "backups.videos.run",
         "clippers.profile.refresh",
         "clippers.profiles.rebuild",
         "clippers.user.merge",

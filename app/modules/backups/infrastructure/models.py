@@ -38,3 +38,4 @@ class BackupCopyModel(Base):
     checksum: Mapped[str | None] = mapped_column(String(64), nullable=True)
     error: Mapped[str | None] = mapped_column(String(500), nullable=True)
     paired_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    chain_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)

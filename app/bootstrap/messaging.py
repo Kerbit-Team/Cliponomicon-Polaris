@@ -65,6 +65,13 @@ def job_heartbeat_seconds() -> float:
     return read_settings(MessagingSettings).job_heartbeat_seconds
 
 
+def job_alive_seconds() -> float:
+    """How often a running job tells the orchestrator it is alive: a third of «Orquestación › Sin respuesta» (B-080)."""
+    from app.modules.orchestration.public import OrchestrationSettings
+
+    return read_settings(OrchestrationSettings).step_timeout_minutes * 60 / 3
+
+
 def job_routes() -> tuple:
     """Every order the instance knows how to run: each module lists its own in its ``wiring.py`` (``JOB_ROUTES``)."""
     from app.modules.access.wiring import JOB_ROUTES as ACCESS_JOB_ROUTES
