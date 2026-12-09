@@ -25,7 +25,8 @@ módulos. Lo propio de cada módulo, con sus flujos en Mermaid, está en su `AGE
 | Supervisor y escalado del rol worker | [workers/AGENTS.md](../../app/shared/infrastructure/workers/AGENTS.md) |
 | ACL: quién puede ver, descargar, interactuar o insertar cada clip | [access](../../app/modules/access/AGENTS.md) |
 | Autenticación, roles, OIDC | [accounts](../../app/modules/accounts/AGENTS.md) |
-| Copias de seguridad: destinos, copias de la base y de vídeos, registro, retención y borrado a mano | [backups](../../app/modules/backups/AGENTS.md) |
+| Copias de seguridad: destinos, copias de la base y de vídeos, registro, retención, borrado a mano y `app restore` | [backups](../../app/modules/backups/AGENTS.md) |
+| Modo mantenimiento: la marca en NATS, el 503 de la API y la pausa de los workers | [messaging/AGENTS.md](../../app/shared/infrastructure/messaging/AGENTS.md) |
 | Visibilidad, subida, estados de un vídeo | [videos](../../app/modules/videos/AGENTS.md) |
 | Procesado, entrega y almacenamiento de ficheros | [media](../../app/modules/media/AGENTS.md) |
 | Orquestador, scheduler, acciones sobre flujos | [orchestration](../../app/modules/orchestration/AGENTS.md) |
@@ -53,7 +54,8 @@ app/
                infrastructure (jwt, keycloak, modelo, mapper, repositorio)
     backups/   copias de seguridad (B-080): domain (Destination, BackupCopy, retención, puertos de volcado y de
                carpeta, manifest y cadenas de vídeos, reglas del borrado a mano), application (ManageDestinations,
-               CheckDestinationFolder, BackupDatabase, BackupVideos, ManageCopies, RemoveCopies), infrastructure
+               CheckDestinationFolder, BackupDatabase, BackupVideos, ManageCopies, RemoveCopies, PrepareRestore,
+               RestoreVideos, KeepBackupRecord), infrastructure
                (tablas backup_destinations y backup_copies, MysqlDumpTool, LocalBackupStorage), entrypoints
                (backoffice: «Destinos de copias», «Copias de seguridad»), public (BackupSettings, eventos y órdenes)
     catalog/   domain (VideoCategory, VideoTag, puertos), infrastructure (tablas video_categories y
@@ -126,6 +128,9 @@ Detalle, login y diagrama en `docs/notes/backoffice.md` › Cómo está hecho.
 - El aviso de arranque sin `super_admin` es el `lifespan` de `app_factory.py` (`warn_if_no_superuser`); un error de base de
   datos ahí se registra y no impide arrancar.
 - `reset-password` cierra todas las sesiones del usuario (1.9a, decisión 31).
+- Las órdenes que juntan varios módulos viven en `bootstrap`: `worker_cli.py`, `media_cli.py` y `restore_cli.py`
+  (`app restore` y `app maintenance`, B-080). `run_restore` recibe sus pasos (`RestoreSteps`) para probar el orden sin
+  NATS ni MySQL.
 
 ## Modelo de datos
 

@@ -1433,6 +1433,7 @@ class FakeBusState:
         self.ack_waits: dict[str, float | None] = {}
         self.max_ack_pending: dict[str, int | None] = {}
         self.filters: dict[str, str] = {}
+        self.purged: set[int] = set()
 
 
 class FakeBusMessage:
@@ -1502,6 +1503,7 @@ class FakeEventBus:
             and sequence > cursor
             and subject_matches(subject_filter, subject)
             and sequence not in state.done_jobs
+            and sequence not in state.purged
         )
         return Backlog(waiting=waiting, in_flight=len(pending))
 
@@ -1509,8 +1511,19 @@ class FakeEventBus:
         return sum(
             1
             for sequence, in_stream, _subject, _envelope in self.state.log
-            if in_stream == stream and not (stream == "JOBS" and sequence in self.state.done_jobs)
+            if in_stream == stream
+            and sequence not in self.state.purged
+            and not (stream == "JOBS" and sequence in self.state.done_jobs)
         )
+
+    def purge(self, stream: str) -> None:
+        state = self.state
+        dropped = {sequence for sequence, in_stream, _subject, _envelope in state.log if in_stream == stream}
+        state.purged |= dropped
+        for pending in state.pending.values():
+            pending -= dropped
+        for consumer, waiting in state.redeliver.items():
+            state.redeliver[consumer] = [sequence for sequence in waiting if sequence not in dropped]
 
     def fetch(
         self,
@@ -1537,6 +1550,8 @@ class FakeEventBus:
             if len(chosen) >= max_messages:
                 break
             if sequence <= cursor or s != stream or not subject_matches(subject_filter, subject):
+                continue
+            if sequence in state.purged:
                 continue
             if stream == "JOBS" and (sequence in state.done_jobs or any(sequence in p for p in state.pending.values())):
                 continue
@@ -2206,12 +2221,14 @@ class FakeBackupCopyRepository:
 
 
 class FakeDatabaseBackupTool:
-    """``DatabaseBackupTool`` that writes a fixed gzip file, or fails like a broken ``mysqldump``."""
+    """``DatabaseBackupTool`` that writes a fixed gzip file and remembers what it loads, or fails like a broken program."""
 
-    def __init__(self, content: bytes = b"-- dump\n", error: str | None = None) -> None:
+    def __init__(self, content: bytes = b"-- dump\n", error: str | None = None, load_error: str | None = None) -> None:
         self.content = content
         self.error = error
+        self.load_error = load_error
         self.dumps = 0
+        self.loaded: list[bytes] = []
 
     def dump(self, target) -> None:
         import gzip
@@ -2223,3 +2240,13 @@ class FakeDatabaseBackupTool:
             out.write(self.content)
             if self.error:
                 raise DatabaseBackupError(self.error)
+
+    def load(self, source) -> None:
+        import gzip
+
+        from app.modules.backups.domain.ports import DatabaseBackupError
+
+        if self.load_error:
+            raise DatabaseBackupError(self.load_error)
+        with gzip.open(source, "rb") as reader:
+            self.loaded.append(reader.read())

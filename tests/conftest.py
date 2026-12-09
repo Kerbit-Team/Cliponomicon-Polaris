@@ -241,6 +241,7 @@ def app(
     # Keyed by the real function: no_decision_cache has already replaced the module's name by then.
     app.dependency_overrides[_real_get_decision_cache] = lambda: None  # no Redis in tests: answers come from the rules
     set_outbox_notifier(None)  # create_app installs the real NATS signal; tests must not reach NATS
+    app.state.maintenance_on = lambda: False  # the real check reads NATS
     app.dependency_overrides[get_audit_log] = lambda: audit_log
     app.dependency_overrides[get_outbox] = lambda: outbox
     app.dependency_overrides[get_idempotency_repository] = lambda: idempotency_repository

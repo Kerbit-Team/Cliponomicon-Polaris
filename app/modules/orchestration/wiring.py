@@ -83,6 +83,7 @@ def orchestrator_service(bus, lock):
     """The orchestrator process on a bus and lock the caller owns (the supervisor shares them with the relay)."""
     from app.modules.orchestration.infrastructure.service import OrchestratorService
     from app.shared.infrastructure.db.session import SessionLocal
+    from app.shared.wiring import maintenance_on
 
     return OrchestratorService(
         SessionLocal,
@@ -91,6 +92,7 @@ def orchestrator_service(bus, lock):
         build_orchestrator,
         SqlAlchemyUnitOfWork,
         scheduler_factory=build_scheduler,
+        paused=maintenance_on,
     )
 
 

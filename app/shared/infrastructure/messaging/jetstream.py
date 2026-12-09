@@ -1,6 +1,6 @@
 import asyncio
 import threading
-from collections.abc import Coroutine
+from collections.abc import Callable, Coroutine
 from typing import Any
 
 import nats
@@ -135,6 +135,19 @@ class JetStreamEventBus(EventBus):
     async def _jetstream(self):
         return (await self._connection()).jetstream()
 
+    def with_jetstream(self, work: Callable[[Any], Coroutine], timeout: float = CALL_MARGIN_SECONDS):
+        """Run ``work(jetstream)`` on the bus's loop and wait for its result.
+
+        Why it exists:
+            Other NATS adapters of the process (the maintenance mark) share
+            this connection and loop instead of opening their own.
+        """
+
+        async def _run():
+            return await work(await self._jetstream())
+
+        return self._call(_run(), timeout)
+
     # --- streams --------------------------------------------------------------
 
     def ensure_streams(self, limits: StreamLimits) -> None:
@@ -250,6 +263,16 @@ class JetStreamEventBus(EventBus):
             return Backlog(waiting=info.num_pending or 0, in_flight=info.num_ack_pending or 0)
 
         return self._call(_info())
+
+    def purge(self, stream: str) -> None:
+        async def _purge() -> None:
+            js = await self._jetstream()
+            try:
+                await js.purge_stream(stream)
+            except NotFoundError:
+                pass  # never created: nothing to drop
+
+        self._call(_purge())
 
     def stored_messages(self, stream: str) -> int:
         async def _count() -> int:

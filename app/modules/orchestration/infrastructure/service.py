@@ -20,6 +20,7 @@ CONSUMER = "orchestrator"
 BATCH = 50
 FETCH_SECONDS = 1.0
 REDELIVER_AFTER_ERROR_SECONDS = 5
+PAUSED_SECONDS = 1.0
 
 
 class OrchestratorService:
@@ -42,7 +43,9 @@ class OrchestratorService:
         *,
         scheduler_factory: Callable[[Session, Orchestrator], Scheduler] | None = None,
         standby_seconds: float = 5,
+        paused: Callable[[], bool] = lambda: False,
     ) -> None:
+        self.paused = paused
         self.scheduler_factory = scheduler_factory
         self.session_factory = session_factory
         self.bus = bus
@@ -74,6 +77,10 @@ class OrchestratorService:
             if not handle.is_held():
                 logger.warning("The orchestrator lost its lock; back to standby")
                 return
+            if self.paused():
+                # Maintenance (B-080): no event, retry or silent step moves; the lock is kept.
+                stop.wait(PAUSED_SECONDS)
+                continue
             try:
                 if not synced:
                     self.sync_schedules()

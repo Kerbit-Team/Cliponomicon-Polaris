@@ -61,6 +61,12 @@ def check_event_bus_contract(make_bus: Callable[[], EventBus], token: str, wait_
     assert bus.backlog("JOBS", f"nobody{token}") is None
     assert bus.fetch(f"w{token}", jobs, timeout_seconds=0.5) == []
 
+    # Purging a stream drops what it holds, also for a consumer that has not read it yet.
+    bus.publish(jobs, _envelope(5))
+    bus.purge("JOBS")
+    assert bus.fetch(f"w{token}", jobs, timeout_seconds=0.5) == []
+    assert bus.backlog("JOBS", f"w{token}") == Backlog(waiting=0, in_flight=0)
+
     with pytest.raises(PublishError):
         bus.publish(f"cliponomicon.nowhere.{token}", _envelope(4))
 

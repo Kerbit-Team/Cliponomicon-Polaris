@@ -24,6 +24,7 @@ logger = get_logger(__name__)
 CONSUMER = "jobs"
 FETCH_SECONDS = 1.0
 REDELIVER_AFTER_ERROR_SECONDS = 5
+PAUSED_SECONDS = 1.0
 MAX_ERROR_LENGTH = 2000
 
 
@@ -54,7 +55,9 @@ class JobRunner:
         on_busy: Callable[[bool], None] | None = None,
         max_in_flight: Callable[[], int | None] = lambda: None,
         alive_seconds: Callable[[], float | None] = lambda: None,
+        paused: Callable[[], bool] = lambda: False,
     ) -> None:
+        self.paused = paused
         self.alive_seconds = alive_seconds
         self.max_in_flight = max_in_flight
         self.on_busy = on_busy or (lambda _working: None)
@@ -67,6 +70,9 @@ class JobRunner:
     def run(self, stop: threading.Event) -> None:
         logger.info("Job runner started job_types=%s", ",".join(sorted(self.routes)) or "-")
         while not stop.is_set():
+            if self.paused():  # maintenance (B-080): no new job until it ends
+                stop.wait(PAUSED_SECONDS)
+                continue
             try:
                 self.round()
             except Exception:

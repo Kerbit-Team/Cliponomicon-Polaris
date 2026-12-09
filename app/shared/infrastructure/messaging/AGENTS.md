@@ -97,6 +97,22 @@ de [decisions.md](../../../../docs/notes/decisions.md); el catálogo de eventos 
   errores, para que una petición nunca dependa de NATS.
 - Contrato común en `tests/shared/bus_contract.py`, probado con `FakeEventBus` y con NATS real
   (`tests/integration/test_nats_event_bus.py`, variable `NATS_INTEGRATION_URL`).
+- `purge(stream)` vacía un stream y deja sus consumidores: `app restore` vacía `JOBS` y `EVENTS` tras cargar la base
+  (B-080). `with_jetstream(work)` presta la conexión y el bucle del bus a otro adaptador de NATS del proceso.
+
+## Modo mantenimiento (B-080)
+
+- Puerto `MaintenanceSwitch` (`app/shared/domain/maintenance.py`) y adaptador `NatsMaintenanceSwitch`
+  (`app/shared/infrastructure/maintenance.py`): la marca es la clave `state` del bucket JetStream `maintenance`, con la
+  hora y el motivo; no puede vivir en la base, porque una restauración la sustituye. Sin bucket o sin clave, no hay
+  mantenimiento. La ponen y quitan `app maintenance` y `app restore` (`app/bootstrap/restore_cli.py`).
+- `MaintenanceWatch` responde desde memoria: la primera pregunta de cada proceso lee la marca en el momento y un hilo la
+  vuelve a leer cada 2 s. Una marca que no se puede leer cuenta como apagada (respuesta del 2026-12-08). Se usa con
+  `maintenance_on()` de `app/shared/wiring.py`.
+- Con la marca puesta, el `JobRunner` no pide trabajos, el orquestador no hace rondas (sigue con su candado), el relay
+  no publica y el supervisor ni escala ni anota su latido (todos reciben `paused`). La API responde 503 con
+  `MaintenanceMiddleware` (`app/bootstrap/maintenance.py`), por dentro de CORS; lee `app.state.maintenance_on`, que los
+  tests cambian.
 
 ## Pendiente
 

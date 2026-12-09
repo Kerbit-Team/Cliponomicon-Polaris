@@ -150,5 +150,9 @@ class EventBus(ABC):
         """How many messages ``stream`` holds now (for JOBS, a work queue: the jobs not done yet)."""
 
     @abstractmethod
+    def purge(self, stream: str) -> None:
+        """Drop every message ``stream`` holds; its consumers stay (a restore, B-080)."""
+
+    @abstractmethod
     def close(self) -> None:
         """Close the connection."""

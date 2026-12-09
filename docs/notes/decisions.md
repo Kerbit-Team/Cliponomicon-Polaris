@@ -358,7 +358,7 @@ Decisiones abiertas para el cambio de arquitectura y para V2. Al cerrar una, se 
       - Destinos remotos (S3, SFTP): más adelante. Por ahora se usan carpetas montadas.
     - (38c) Decidido: restauración por comando, no desde el backoffice.
       - El backoffice lista las copias y muestra el comando exacto para restaurar cada una.
-      - Comando `app restore <copia>`: la copia se indica por id del registro o por ruta. Con la ruta se lee el `manifest.json`, lo que sirve si se ha perdido la base de datos.
+      - Comando `app restore <copia>`: la copia se indica por ruta (2026-12-08: sin id del registro, para que sirva igual sin la base y haya un solo camino). Con la ruta se lee el `manifest.json`, lo que sirve si se ha perdido la base de datos.
       - Pasos:
         1. modo mantenimiento (la API responde «en mantenimiento» y los workers no cogen trabajos);
         2. verificar checksums y abortar antes de tocar nada si fallan;

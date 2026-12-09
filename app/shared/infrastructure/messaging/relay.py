@@ -59,7 +59,9 @@ class OutboxRelay:
         purge_every_seconds: float = PURGE_EVERY_SECONDS,
         clock: Callable[[], float] = time.monotonic,
         now: Callable[[], datetime] = utc_now,
+        paused: Callable[[], bool] = lambda: False,
     ) -> None:
+        self.paused = paused
         self.session_factory = session_factory
         self.bus = bus
         self.lock = lock
@@ -167,6 +169,10 @@ class OutboxRelay:
                 logger.warning("The relay lost its lock; back to standby")
                 return
             config = self.config()
+            if self.paused():
+                # Maintenance (B-080): a restore is replacing the outbox table.
+                stop.wait(min(config.poll_seconds, 1.0))
+                continue
             try:
                 if config.limits != applied_limits:
                     self.bus.ensure_streams(config.limits)

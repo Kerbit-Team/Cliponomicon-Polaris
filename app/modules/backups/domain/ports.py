@@ -55,6 +55,16 @@ class DatabaseBackupTool(ABC):
             DatabaseBackupError: the program is missing or failed.
         """
 
+    @abstractmethod
+    def load(self, source: Path) -> None:
+        """Replace the whole database with a gzip-compressed dump made by ``dump``.
+
+        Every table goes first, also those the dump does not have (added by a later migration).
+
+        Raises:
+            DatabaseBackupError: the program is missing or failed; the database may be half loaded.
+        """
+
 
 class BackupStorageError(Exception):
     """A destination folder cannot be used; the message says why."""
@@ -109,3 +119,15 @@ class BackupStorage(ABC):
     @abstractmethod
     def exists(self, path: str) -> bool:
         """Whether a file or folder is there, by its absolute path."""
+
+    @abstractmethod
+    def list_folders(self, path: str) -> list[str]:
+        """The absolute paths of the folders right under ``path``, sorted; none if it is not a folder."""
+
+    @abstractmethod
+    def check_gzip(self, path: str) -> None:
+        """Read a gzip file to the end.
+
+        Raises:
+            BackupStorageError: it cannot be read or it is not a whole gzip file.
+        """

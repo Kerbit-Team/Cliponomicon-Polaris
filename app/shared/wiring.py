@@ -52,6 +52,26 @@ def get_event_bus() -> EventBus:
     return _event_bus
 
 
+_maintenance_watch = None
+
+
+def get_maintenance_switch():
+    """The maintenance mark in NATS (B-080): ``app maintenance`` and ``app restore`` turn it on and off."""
+    from app.shared.infrastructure.maintenance import NatsMaintenanceSwitch
+
+    return NatsMaintenanceSwitch(get_event_bus())
+
+
+def maintenance_on() -> bool:
+    """Whether maintenance is on, from the process-wide watch: never waits for NATS."""
+    global _maintenance_watch
+    if _maintenance_watch is None:
+        from app.shared.infrastructure.maintenance import MaintenanceWatch
+
+        _maintenance_watch = MaintenanceWatch(get_maintenance_switch())
+    return _maintenance_watch.is_on()
+
+
 class UnsupportedDatabaseError(RuntimeError):
     pass
 

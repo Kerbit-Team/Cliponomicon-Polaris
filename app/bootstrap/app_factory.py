@@ -7,12 +7,13 @@ from starlette.requests import Request
 
 from app.bootstrap.backoffice.mount import mount_backoffice
 from app.bootstrap.cors import SettingsCORSMiddleware
+from app.bootstrap.maintenance import MaintenanceMiddleware
 from app.modules.accounts.public import CorsSettings
 from app.modules.settings.public import read_settings
 from app.bootstrap.messaging import signal_relay
 from app.bootstrap.settings_sections import register_settings_sections
 from app.shared.infrastructure.messaging.outbox import set_outbox_notifier
-from app.shared.wiring import get_current_actor, get_optional_current_actor
+from app.shared.wiring import get_current_actor, get_optional_current_actor, maintenance_on
 from app.modules.accounts.entrypoints.auth_routes import router as auth_router
 from app.modules.steam.entrypoints.routes import router as steam_router
 from app.modules.accounts.entrypoints.user_routes import router as users_router
@@ -120,6 +121,10 @@ def create_app() -> FastAPI:
     # Identity port (B-086, step 0.6): routes depend on shared.wiring and accounts implements it.
     app.dependency_overrides[get_current_actor] = get_current_actor_from_user
     app.dependency_overrides[get_optional_current_actor] = get_optional_current_actor_from_user
+
+    # Added before CORS, so CORS wraps it and the browser can read the 503.
+    app.state.maintenance_on = maintenance_on
+    app.add_middleware(MaintenanceMiddleware)
 
     app.add_middleware(
         SettingsCORSMiddleware,
