@@ -64,7 +64,7 @@ class BackupDatabase:
         self.policy = policy
         self.now = now
 
-    def execute(self) -> BackupCopy | None:
+    def execute(self, prune: bool = True) -> BackupCopy | None:
         """Dump the database to its destination, record the copy and drop the copies past the maximum.
 
         Why it exists:
@@ -77,6 +77,8 @@ class BackupDatabase:
             still ``running`` is one whose worker died: it is marked failed and
             its half file removed. A file that already exists (two runs in the
             same second) is never overwritten, nor removed by the failure.
+            ``prune=False`` keeps every old copy: the copy ``app restore``
+            makes before loading another must not delete the one it restores.
 
         Raises:
             NoDestinationError: no destination is marked «Para la base».
@@ -87,9 +89,9 @@ class BackupDatabase:
             logger.info("A database backup is already running, this one is skipped")
             return None
         with handle:
-            return self._run()
+            return self._run(prune)
 
-    def _run(self) -> BackupCopy:
+    def _run(self, prune: bool) -> BackupCopy:
         self._close_interrupted()
         destination = self.destinations.for_kind(BackupKind.DATABASE)
         if destination is None:
@@ -124,7 +126,7 @@ class BackupDatabase:
 
         copy.status, copy.finished_at = BackupStatus.COMPLETED, self.now()
         self.copies.save(copy)
-        doomed = copies_to_prune(self.copies.of_kind(BackupKind.DATABASE), policy.maximum)
+        doomed = copies_to_prune(self.copies.of_kind(BackupKind.DATABASE), policy.maximum) if prune else []
         for old in doomed:
             self.copies.remove(old.id)
         self.unit_of_work.commit()

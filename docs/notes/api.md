@@ -259,7 +259,7 @@ El router `/admin/*` se retiró en el 1.10: todas sus rutas responden 404. Lo qu
 | 409 | Conflicto de idempotencia, límite de reacciones, username duplicado, vídeo no `ready`, reprocesar un vídeo que no está `failed`. |
 | 413 | Vídeo o avatar demasiado grande (`detail` incluye tamaño y límite en vídeos). |
 | 422 | Validación de FastAPI/Pydantic, `sort_by`/`sort_direction` inválidos. |
-| 503 | OIDC desactivado o mal configurado. La subida ya no da 503: el procesado lo arranca el outbox (1.8a). |
+| 503 | OIDC desactivado o mal configurado. Modo mantenimiento (B-080): cualquier ruta salvo `/health` y `/version`, con `{"detail": "En mantenimiento"}` y `Retry-After: 60`. La subida ya no da 503: el procesado lo arranca el outbox (1.8a). |
 
 Los errores se devuelven con el formato estándar de FastAPI (`{"detail": ...}`); no hay aún un payload
 unificado con `code`/`request_id` (backlog B-018).

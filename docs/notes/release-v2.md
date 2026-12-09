@@ -299,3 +299,19 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
   la auditoría. De vídeos se borra la cadena entera (seleccionando su copia completa) o su última copia. La fila pasa a
   «Borrando» hasta que el worker borra los ficheros; si no puede (por ejemplo, el disco no está montado), queda con el
   error y se puede volver a borrar.
+
+## Copias de seguridad, fase D (B-080, 2026-12-08)
+
+- **Frontend:** en mantenimiento, todas las rutas responden `503` con `{"detail": "En mantenimiento"}` y la cabecera
+  `Retry-After: 60` (con las cabeceras CORS de siempre), salvo `/health` y `/version`. Conviene enseñar un aviso de
+  mantenimiento y reintentar pasado ese tiempo.
+- **Devops:** sin migraciones. `app restore "<ruta>"` se ejecuta en el contenedor del worker (el que monta los
+  destinos) y es interactivo: pide escribir el nombre de la instancia. Carga la base con el usuario de la aplicación
+  (`DATABASE_URL`), que necesita poder borrar y crear tablas en su base, y aplica las migraciones él mismo.
+- **Devops:** la marca de mantenimiento vive en NATS, en el bucket JetStream `maintenance` (stream `KV_maintenance`),
+  que se crea la primera vez. Si NATS no responde, la API y los workers cuentan como que no hay mantenimiento.
+  `/health` sigue en 200 durante el mantenimiento, para que el orquestador de contenedores no reinicie la API.
+- **Changelog:** restauración de copias de seguridad por comando, `app restore "<ruta>"`, con modo mantenimiento:
+  comprueba los checksums antes de tocar nada, pide el nombre de la instancia, espera a los trabajos en marcha, guarda
+  una copia de la base actual, carga la copia (y sus vídeos), migra y vuelve a abrir. `app maintenance on|off|status`
+  pone o quita el mantenimiento a mano.

@@ -1,9 +1,11 @@
 """``BackupStorage`` over folders mounted in the worker (decision 38a; remote destinations come later)."""
 
+import gzip
 import hashlib
 import os
 import shutil
 import uuid
+import zlib
 from pathlib import Path
 
 from app.modules.backups.domain.ports import BackupStorage, BackupStorageError
@@ -108,6 +110,20 @@ class LocalBackupStorage(BackupStorage):
 
     def exists(self, path: str) -> bool:
         return Path(path).exists()
+
+    def list_folders(self, path: str) -> list[str]:
+        folder = Path(path)
+        if not folder.is_dir():
+            return []
+        return sorted(str(child) for child in folder.iterdir() if child.is_dir() and not child.is_symlink())
+
+    def check_gzip(self, path: str) -> None:
+        try:
+            with gzip.open(path, "rb") as reader:
+                while reader.read(CHUNK):
+                    pass
+        except (OSError, EOFError, zlib.error) as error:
+            raise BackupStorageError(f"El fichero {path} está dañado o no se puede leer: {error}") from error
 
 
 def _inside(folder: str, relative_path: str) -> Path:

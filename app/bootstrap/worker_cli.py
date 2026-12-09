@@ -22,7 +22,7 @@ def run_relay_command(_args: argparse.Namespace, _io, session_factory=None) -> i
     from app.shared.infrastructure.db.session import SessionLocal
     from app.shared.infrastructure.logging import set_worker_name
     from app.shared.infrastructure.messaging.relay import OutboxRelay
-    from app.shared.wiring import get_distributed_lock, get_event_bus
+    from app.shared.wiring import get_distributed_lock, get_event_bus, maintenance_on
 
     register_settings_sections()
     set_worker_name("outbox_relay")
@@ -30,7 +30,9 @@ def run_relay_command(_args: argparse.Namespace, _io, session_factory=None) -> i
     for signum in (signal.SIGTERM, signal.SIGINT):
         signal.signal(signum, lambda *_: stop.set())
     bus = get_event_bus()
-    relay = OutboxRelay(session_factory or SessionLocal, bus, get_distributed_lock(), relay_config)
+    relay = OutboxRelay(
+        session_factory or SessionLocal, bus, get_distributed_lock(), relay_config, paused=maintenance_on
+    )
     try:
         relay.run(stop)
     finally:
@@ -95,7 +97,7 @@ def run_jobs_command(_args: argparse.Namespace, _io, session_factory=None) -> in
     from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
     from app.shared.infrastructure.logging import set_worker_name
     from app.shared.infrastructure.messaging.jobs import JobRunner
-    from app.shared.wiring import get_event_bus
+    from app.shared.wiring import get_event_bus, maintenance_on
 
     register_settings_sections()
     set_worker_name("jobs")
@@ -114,6 +116,7 @@ def run_jobs_command(_args: argparse.Namespace, _io, session_factory=None) -> in
         job_heartbeat_seconds,
         max_in_flight=max_jobs_in_flight,  # same consumer as the supervisor's children: same limits
         alive_seconds=job_alive_seconds,
+        paused=maintenance_on,
     )
     try:
         runner.run(stop)

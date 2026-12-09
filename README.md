@@ -255,8 +255,29 @@ Fuera de Docker es lo mismo con `python -m app ...` desde la raíz del repositor
 | `app worker orchestrator` | Ejecuta los flujos: escucha los eventos y manda las órdenes. Se queda en marcha hasta SIGTERM o Ctrl+C; si hay varios, solo uno trabaja. |
 | `app media resume-processing` | Vuelve a lanzar el procesado de los clips `pending` o `processing` que no tienen un flujo de procesado en marcha. Se ejecuta una vez al actualizar desde V1, o para un clip cuyo flujo murió a medias. |
 | `app worker relay` | Publica en NATS los eventos pendientes del outbox. Se queda en marcha hasta SIGTERM o Ctrl+C; si hay varios, solo uno publica. |
+| `app restore "<ruta>"` | Restaura una copia de seguridad por su ruta, en el contenedor del worker. Ver [`app restore`](#app-restore). |
+| `app maintenance on\|off\|status` | Activa, quita o muestra el modo mantenimiento: la API responde 503 (salvo `/health` y `/version`) y los workers no cogen trabajos nuevos. |
 
 Todas terminan con código 0 si van bien y 1 si hay un error (el mensaje sale por la salida de errores).
+
+### `app restore`
+
+Se ejecuta en el contenedor del worker, que es quien ve las carpetas de destino. La ruta es la que enseña «Copias de
+seguridad»: un `.sql.gz` (copia de la base) o la carpeta de una copia de vídeos, que trae su propia base.
+
+```bash
+docker compose -f docker-compose.dev.yml exec supervisor app restore "/backups/polaris/videos/<cadena>/<copia>"
+```
+
+1. Comprueba los checksums de la copia (y de la cadena, en una de vídeos) sin tocar nada.
+2. Dice qué se perderá y pide escribir el nombre de la instancia (ajuste «Nombre de la instancia»).
+3. Activa el mantenimiento y espera a que terminen los trabajos en marcha; Ctrl+C cancela y lo quita.
+4. Guarda una copia de la base actual en el destino «Para la base», si lo hay.
+5. Carga la base, deja la carpeta de vídeos como en la copia, aplica las migraciones y vacía las colas de NATS.
+6. Quita el mantenimiento. Si algo falla desde el paso 5, la instancia sigue en mantenimiento: se revisa el error y se
+   repite, o se abre como está con `app maintenance off`.
+
+El registro de copias y los destinos quedan como estaban antes de restaurar.
 
 ### `app generate-key`
 

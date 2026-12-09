@@ -138,7 +138,7 @@ def run_job_runner_child(stop, number: int, busy) -> None:
     from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
     from app.shared.infrastructure.logging import configure_logging, set_worker_name
     from app.shared.infrastructure.messaging.jobs import JobRunner
-    from app.shared.wiring import get_event_bus
+    from app.shared.wiring import get_event_bus, maintenance_on
 
     configure_logging()
     register_settings_sections()
@@ -155,6 +155,7 @@ def run_job_runner_child(stop, number: int, busy) -> None:
             on_busy=lambda working: setattr(busy, "value", int(working)),
             max_in_flight=max_jobs_in_flight,
             alive_seconds=job_alive_seconds,
+            paused=maintenance_on,
         ).run(stop)
     finally:
         bus.close()
@@ -211,11 +212,11 @@ def build_supervisor():
     from app.shared.infrastructure.workers.process_pool import ProcessWorkerPool
     from app.shared.infrastructure.workers.resources import ContainerResources
     from app.shared.infrastructure.workers.supervisor import Piece, Supervisor
-    from app.shared.wiring import get_distributed_lock, get_event_bus
+    from app.shared.wiring import get_distributed_lock, get_event_bus, maintenance_on
 
     bus = get_event_bus()
     lock = get_distributed_lock()
-    relay = OutboxRelay(SessionLocal, bus, lock, relay_config)
+    relay = OutboxRelay(SessionLocal, bus, lock, relay_config, paused=maintenance_on)
     orchestrator = orchestrator_service(bus, lock)
     pool = ProcessWorkerPool(
         run_job_runner_child, nice=lambda: supervisor_config().nice
@@ -231,6 +232,7 @@ def build_supervisor():
         node=node_name(),
         hostname=socket.gethostname(),
         heartbeat=worker_node_heartbeat(SessionLocal),
+        paused=maintenance_on,
     )
     return supervisor, bus
 

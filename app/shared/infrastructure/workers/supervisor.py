@@ -79,7 +79,9 @@ class Supervisor:
         hostname: str = "-",
         heartbeat: Callable[[NodeBeat, datetime], None] = lambda _beat, _forget_before: None,
         wall_clock: Callable[[], datetime] = utc_now,
+        paused: Callable[[], bool] = lambda: False,
     ) -> None:
+        self.paused = paused
         self.hostname = hostname
         self.heartbeat = heartbeat
         self.wall_clock = wall_clock
@@ -127,6 +129,10 @@ class Supervisor:
             # The dead are replaced at once: scaling decides on the crew that should be there.
             logger.warning("Replacing job runner processes that died count=%s", died)
             self.pool.grow(died)
+        if self.paused():
+            # Maintenance (B-080): no scaling and no heartbeat, which write to the database a restore is replacing.
+            self._watch_pieces()
+            return
         state = self.crew_state()
         decision = self.policy.decide(config, state)
         if decision.target != state.size:

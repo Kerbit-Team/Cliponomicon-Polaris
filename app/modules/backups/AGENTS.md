@@ -1,9 +1,10 @@
 # backups — notas
 
 Copias de seguridad (B-080, decisión 38). Plan y fases:
-[docs/plans/2026-12-01-copias-seguridad.md](../../../docs/plans/2026-12-01-copias-seguridad.md). La fase A trajo los
-destinos, la copia diaria de la base y su retención; la B, la copia semanal de vídeos y el «sigo trabajando» del
-orquestador; la C, la lista de copias con el borrado a mano. `app restore` viene después.
+[docs/plans/archive/2026-12-01-copias-seguridad.md](../../../docs/plans/archive/2026-12-01-copias-seguridad.md). La fase
+A trajo los destinos, la copia diaria de la base y su retención; la B, la copia semanal de vídeos y el «sigo
+trabajando» del orquestador; la C, la lista de copias con el borrado a mano; la D, `app restore` con el modo
+mantenimiento.
 
 ## Cómo encaja
 
@@ -66,6 +67,20 @@ orquestador; la C, la lista de copias con el borrado a mano. `app restore` viene
     destino no está montado y la copia no se toca;
   - cada copia de la lista borrada deja una entrada de auditoría `backups.copy.delete` con su ruta;
   - Mateu enseña la columna «Id» y no pinta `@subtitle` en un listado: hallazgo `2026-12-08-mateu-listing-id-column`.
+- **Restaurar** (`app restore "<ruta>"`, en `app/bootstrap/restore_cli.py`; casos de uso en `application/restore.py`):
+  - solo por ruta (respuesta del 2026-12-08): un `.sql.gz` de `…/database/` o la carpeta de una copia de vídeos. El
+    volcado emparejado suelto no se acepta: se restaura con su copia;
+  - `PrepareRestore` lo comprueba todo sin tocar nada: el gzip entero y, si el registro tiene la copia, su SHA-256; en
+    una de vídeos, la cadena desde su última copia completa (`restore_chain`), su volcado y cada fichero que restaura,
+    leído de la copia que lo escribió por última vez (`chain_files`). Un fichero fuera de las carpetas de vídeos falla;
+  - después: nombre de la instancia, mantenimiento, espera a los trabajos, copia de la base actual sin borrar copias
+    viejas (`execute(prune=False)`: podría llevarse la que se restaura), carga (`DatabaseBackupTool.load`, que borra
+    antes todas las tablas), vídeos (`RestoreVideos`: copia lo que difiere en tamaño o fecha y borra lo que la copia no
+    tiene), migraciones, registro de copias, colas de NATS vaciadas y fuera de mantenimiento;
+  - **el registro de copias y los destinos se leen antes de cargar y se vuelven a poner** (`KeepBackupRecord`): el
+    volcado trae su propia copia como `running` y la siguiente copia la borraría por interrumpida. Sin registro que
+    leer (base perdida), se cierran como completadas la copia restaurada y su volcado;
+  - desde la carga, un fallo deja el mantenimiento puesto y lo dice; antes, lo quita.
 - **Una copia no tiene clave ajena a su destino**: guarda su ruta absoluta y el nombre del destino, y sobrevive a que
   el destino se borre.
 
@@ -78,13 +93,15 @@ orquestador; la C, la lista de copias con el borrado a mano. `app restore` viene
 
 ## Pruebas
 
-- `tests/backups/`: dominio y casos de uso, con fakes y carpetas temporales.
+- `tests/backups/`: dominio y casos de uso, con fakes y carpetas temporales. `test_restore_command.py` sigue el orden
+  de `app restore` con pasos falsos.
 - `tests/db/test_backups.py`: repositorios. `tests/http/test_backup_destinations_backoffice.py` y
   `test_backup_copies_backoffice.py`: las pantallas.
-- `tests/integration/test_mysql_dump.py`: `mysqldump` real; necesita `MYSQL_INTEGRATION_URL` y el programa instalado
-  (está en la imagen, no en el equipo).
+- `tests/integration/test_mysql_dump.py`: `mysqldump` y `mysql` reales; necesita `MYSQL_INTEGRATION_URL` y los programas
+  (están en la imagen, no en el equipo). La prueba de la carga crea su propia base, así que el usuario necesita
+  `CREATE`; si no puede, se salta.
 - En desarrollo, `docker-compose.dev.yml` monta `./storage/backups` en `/backups` del worker.
 
 ## Pendiente
 
-- Fase D: `app restore` con modo mantenimiento.
+- Destinos remotos (decisión 38b), MariaDB y PostgreSQL (B-096), importación y exportación neutra (B-081).

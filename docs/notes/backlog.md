@@ -380,8 +380,8 @@ V2, las más pesadas o con más decisiones abiertas:
 - [ ] B-097 [INFRA] Fichero de bloqueo de dependencias: generar con `uv` un lock con todas las dependencias (también las transitivas), para instalaciones idénticas al 100 %. Hoy solo se fijan las dependencias directas en `requirements/*.txt` (paso 0.1).
 - [ ] B-095 [SEC] Grupos de usuarios como sujeto de las ACL. Hoy no hacen falta. El modelo de reglas (sujeto = tipo + id, decisión 27a) ya lo permite; los grupos se gestionarían como una entidad más, desde la gestión de entidades del backoffice.
 - [ ] B-094 [OBS] Trazas con OpenTelemetry: gráficos de tiempos por paso (API → outbox → NATS → orquestador → worker). Opcional, para no añadir piezas a la instalación del owner por defecto. Parte del `correlationid` ya decidido (decisión 14).
-- [ ] B-080 [WORKER][V2 RF-08] Backups:
-  - Plan [2026-12-01-copias-seguridad.md](../plans/2026-12-01-copias-seguridad.md): fases A (2026-12-01), B (2026-12-02) y C (2026-12-08) hechas.
+- [x] B-080 [WORKER][V2 RF-08] Backups:
+  - Plan [2026-12-01-copias-seguridad.md](../plans/archive/2026-12-01-copias-seguridad.md): fases A (2026-12-01), B (2026-12-02), C y D (2026-12-08) hechas.
   - Copias de la base de datos y del storage de vídeos separadas, que se puedan reunir para recuperar.
   - Configuración de destino, frecuencia, máximo de copias y borrado, solo para el owner, desde el backoffice.
   - Las ejecuta el worker (B-066).
@@ -391,7 +391,7 @@ V2, las más pesadas o con más decisiones abiertas:
     - lista de destinos (carpetas) en el backoffice, con destino cambiable y copia completa al cambiar;
     - registro de copias con destino, ruta, checksum y emparejamiento.
   - Formatos decididos (38b): volcado nativo por motor (puerto `DatabaseBackupTool`), y vídeos como ficheros normales con `manifest.json`.
-  - Restauración (38c): comando `app restore <copia>` (por id o por ruta), con modo mantenimiento, verificación de checksums, migraciones y confirmación. El backoffice solo lista las copias y muestra el comando.
+  - Restauración (38c): comando `app restore <copia>` (por ruta; el id se descartó el 2026-12-08), con modo mantenimiento, verificación de checksums, migraciones y confirmación. El backoffice solo lista las copias y muestra el comando.
 - [ ] B-081 [API][V2 RF-09] Importación y exportación:
   - Exportar e importar la base de datos desde el backoffice, eligiendo qué tablas o componentes incluir.
   - La importación es aditiva por UUID: si coincide se omite y se informa en el resultado.

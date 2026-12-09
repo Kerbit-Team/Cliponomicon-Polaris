@@ -1,6 +1,6 @@
 # Copias de seguridad
 
-**Estado:** Fase C HECHA 2026-12-08
+**Estado:** HECHO 2026-12-08, archivado
 **Backlog:** B-080 · **Requisitos:** RF-08 · **Conduce:** SrSpooderman
 
 | Fase | Se ocupa de | Necesita | Estado |
@@ -8,12 +8,12 @@
 | A | Módulo `backups`: ajustes, destinos, volcado de la base, registro y tarea diaria | — | `HECHA (2026-12-01)` |
 | B | «Sigo trabajando» del orquestador y copias de vídeos (cadenas, `manifest.json`, volcado emparejado) | A | `HECHA (2026-12-02)` |
 | C | Lista de copias en el backoffice: comando para restaurar y borrado a mano | B | `HECHA (2026-12-08)` |
-| D | `app restore` con modo mantenimiento | C | `PENDIENTE` |
+| D | `app restore` con modo mantenimiento | C | `HECHA (2026-12-08)` |
 
 ## El encargo
 
 El usuario eligió «Copias de seguridad B-080» como siguiente tarea (2026-12-01). El alcance es B-080 con la decisión
-38 ([decisions.md](../notes/decisions.md)).
+38 ([decisions.md](../../notes/decisions.md)).
 
 *Respondido al escribir el plan* (2026-12-01):
 
@@ -62,6 +62,31 @@ El usuario eligió «Copias de seguridad B-080» como siguiente tarea (2026-12-0
   incremental del medio da error: solo se borra la última.
 - **¿Qué se ve mientras el worker borra?** La fila pasa a «Borrando» y desaparece cuando el worker termina. Si falla,
   queda con el error y se puede volver a borrar. Una copia fallida no tiene ficheros: su fila se borra en el momento.
+
+*Respondido al abrir la fase D* (2026-12-08):
+
+- **¿Dónde vive la marca de mantenimiento?** En una clave de NATS, que ven la API y el worker y no depende de la base.
+  Si NATS no responde, se cuenta como que no hay mantenimiento. Se pone y se quita a mano con `app maintenance`, y
+  `app restore` lo hace solo.
+- **¿Qué responde la API en mantenimiento?** 503 con `{"detail": "En mantenimiento"}` y `Retry-After` en todas las
+  rutas, también `/backoffice`. Solo `/health` y `/version` siguen respondiendo, para que Docker no reinicie la API. Se
+  avisa al frontend en `release-v2.md`.
+- **¿Qué hace `app restore` con los trabajos que están corriendo?** Activa el mantenimiento, para que no empiece nada
+  nuevo, y espera a que terminen los que están en marcha, mostrando cuáles. Ctrl+C cancela y sale del mantenimiento.
+- **¿Qué pasa con los flujos a medias que trae la copia?** Siguen solos: el orquestador reintenta su paso como
+  cualquier otro sin respuesta. Las órdenes que había en NATS antes de restaurar se descartan.
+- **¿Acepta el id de la copia?** No, solo la ruta: es la que enseña la pantalla y sirve sin la base. Se anota en la
+  decisión 38c.
+- **¿Hace una copia del estado actual antes?** Solo de la base: vuelca la base actual como una copia más de la base
+  antes de cargar la otra. Los vídeos no se copian (puede tardar horas); el comando avisa antes de pedir confirmación.
+- **¿Se descartan también los eventos sin leer?** Sí: se vacían las colas JOBS y EVENTS de NATS, porque describen
+  datos que la restauración ha borrado.
+- **¿Y si no hay destino para la base?** Avisa en el resumen, antes de pedir el nombre de la instancia, y sigue sin
+  copia previa.
+- **¿Qué registro de copias queda tras restaurar?** El de antes de restaurar: destinos y copias se leen antes de cargar
+  la base y se vuelven a poner después, porque la restauración no cambia lo que hay en los destinos. Si no se puede
+  leer (base perdida), queda el de la copia, con la copia restaurada y su volcado cerrados como completados. Sin
+  esto, la copia restaurada vuelve como `running` y la siguiente copia la borraría por interrumpida.
 
 ## Contra qué corre
 
@@ -150,10 +175,11 @@ Rama `backups/fase-b`. Diseño propuesto al abrirla (2026-12-02):
 
 ## Fase D: restaurar
 
-- [ ] `app restore <copia>` (por id o por ruta, leyendo el `manifest.json`): modo mantenimiento, checksums antes de
+- [x] `app restore "<ruta>"` (solo por ruta, leyendo el `manifest.json`): modo mantenimiento, checksums antes de
   tocar nada, base, vídeos (completa más incrementales en orden), migraciones y salida de mantenimiento. Pide escribir
   el nombre de la instancia.
-- [ ] Modo mantenimiento: la API responde «en mantenimiento» y los workers no cogen trabajos.
+- [x] Modo mantenimiento: la API responde «en mantenimiento» y los workers no cogen trabajos.
+- [x] Prueba en el stack de desarrollo.
 
 ## Cómo se verá
 
@@ -165,14 +191,6 @@ Rama `backups/fase-b`. Diseño propuesto al abrirla (2026-12-02):
   borrado; los checksums del `manifest.json` coinciden.
 - **Fase C:** la lista en el navegador, el comando de cada copia y un borrado.
 - **Fase D:** restaurar una copia en el stack de desarrollo y comprobar los datos y los vídeos.
-
-## Preguntas abiertas
-
-Para la fase D, al abrirla:
-
-- Dónde vive el estado del modo mantenimiento (no puede estar solo en la base, porque la restauración la sustituye).
-- Qué responde la API en mantenimiento (código y cuerpo) y si el backoffice también se cierra.
-- Qué pasa con los flujos que estaban en marcha cuando se restaura.
 
 ## Fuera de este plan
 
@@ -228,6 +246,35 @@ Para la fase D, al abrirla:
   la completa se lleva la cadena entera (carpeta incluida); una copia de la base se borra con su fichero; una copia en
   un disco sin montar se queda con el error. Cuatro flujos `backups.copies.delete` completados y cinco entradas de
   auditoría. Datos de prueba borrados.
+
+**Fase D (2026-12-08).** Construida como dicen su lista y las respuestas, con estos detalles:
+
+- La marca vive en el bucket `maintenance` de JetStream (clave `state`, con la hora y el motivo); `app maintenance
+  on|off|status` la maneja a mano. La API y cada proceso del worker la leen cada 2 s en segundo plano
+  (`MaintenanceWatch`), y la primera vez en el momento, así que una petición nunca espera a NATS.
+- En mantenimiento se paran el ejecutor de trabajos, el orquestador (sin soltar su candado), el relay y el escalado y
+  el latido del supervisor, que también escriben en la base. El 503 va dentro de CORS, para que el navegador pueda
+  leerlo.
+- `app restore` espera 10 s tras activar el mantenimiento, para que todos los workers lo vean, y luego hasta que la cola
+  JOBS no tiene trabajos sin confirmar. Mientras, enseña los pasos con la orden enviada.
+- La copia previa de la base (`BackupDatabase.execute(prune=False)`) no borra copias viejas: podría llevarse la que se
+  restaura. La carga borra antes todas las tablas y vistas, para que una tabla de una migración posterior no haga fallar
+  las migraciones.
+- Durante el mantenimiento el supervisor no anota su latido, así que «Estado» da los workers por caídos hasta que
+  termina.
+- La restauración deja vacías las carpetas de los clips que borra (`originals/<clip>/`): no se borran carpetas.
+- Los mensajes de `app restore` y `app maintenance` van en castellano, como los errores de `backups` que enseñan; las
+  demás órdenes de `app` siguen en inglés.
+- Verificado: `./run check` en verde; tests de integración contra NATS (contrato con `purge` y la marca en un bucket
+  propio) y `mysqldump` en el worker. El test de integración de la carga necesita crear una base de prueba, y el usuario
+  de la aplicación no puede: no se ejecutó. La carga real se probó en el stack. Allí, con un destino en `/backups`:
+  `app maintenance on` da 503 en `/videos` y `/backoffice` con `Retry-After`, y `/health` y `/version` siguen
+  respondiendo. Copia de vídeos, una entrada de auditoría y un fichero de vídeo de prueba después; `app restore`
+  respondió 503 durante la restauración, guardó la copia previa, cargó la base (la entrada de prueba desapareció),
+  borró el fichero de prueba, migró y volvió a abrir. El registro de copias quedó como antes (tres copias completadas)
+  y una copia de vídeos posterior no tocó la restaurada. El flujo `backups.database` lanzado después terminó, así que
+  los workers volvieron a coger trabajos. También se restauró una copia de la base sola y se probó un nombre de
+  instancia equivocado. Datos de prueba borrados.
 
 ## Al terminar
 

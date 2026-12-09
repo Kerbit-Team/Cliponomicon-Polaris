@@ -2,6 +2,7 @@
 
 import gzip
 import hashlib
+from pathlib import Path
 from datetime import datetime, timedelta
 from uuid import uuid4
 
@@ -106,6 +107,19 @@ def test_past_the_maximum_old_copies_lose_their_row_and_their_file(tmp_path) -> 
     assert [c.started_at.day for c in world.copies.of_kind(BackupKind.DATABASE)] == [2, 3]
     assert not (tmp_path / first.path).exists()
     assert len(list((world.folder / "polaris" / "database").iterdir())) == 2
+
+
+@pytest.mark.unit
+def test_the_copy_made_before_a_restore_deletes_no_old_copy(tmp_path) -> None:
+    world = World(tmp_path, maximum=2)
+    first = world.run(0)
+    world.run(1)
+
+    world.clock[0] = T0 + timedelta(days=2)
+    world.backup.execute(prune=False)
+
+    assert len(world.copies.of_kind(BackupKind.DATABASE)) == 3
+    assert Path(first.path).exists()
 
 
 @pytest.mark.unit
