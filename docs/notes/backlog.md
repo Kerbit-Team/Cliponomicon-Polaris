@@ -61,12 +61,16 @@ V2, bases técnicas (las necesitan muchos otros requisitos):
   - `app create-superuser`, interactivo o con `--username` y `--password-stdin`;
   - `app reset-password <usuario>`, que revoca las sesiones (desde el 1.9a);
   - sin superusuario, la aplicación arranca y avisa.
-- [ ] B-066 [WORKER][V2 RF-08/RNF-07] Worker con varios tipos de trabajo:
+- [x] B-066 [WORKER][V2 RF-08/RNF-07] Worker con varios tipos de trabajo:
   - Scheduler dentro del orquestador (B-093), con programación cron editable en el backoffice y opción por tarea de «lanzar al iniciar» o «saltar» si se perdió la hora (decisión 21).
     - Hecho 1.6c (2026-11-26): scheduler, tabla `schedules`, zona horaria y purga diaria de flujos. Hecho 1.6d (2026-11-27): edición y «Lanzar ahora» en el backoffice.
   - Tipos de trabajo (procesar vídeo, backup, carrusel diario) declarados por cada módulo en su `public.py`, sin enum central (decisión 17). Se transportan por JetStream (B-089).
+    - Hecho: cada módulo declara sus órdenes y sus `JOB_ROUTES` en su `wiring.py`, que reúne `app/bootstrap/messaging.py`.
   - Permitir N workers: quitar el `container_name` fijo de los compose.
-  - Ampliable a nuevos tipos; el versionado del enum no está acordado.
+    - Hecho: el servicio `supervisor` ya no tiene `container_name` ni puerto. Comprobado el 2026-12-09 con dos en el stack
+      de desarrollo: seis trabajos repartidos tres y tres, relay y orquestador activos en uno solo, y al parar ese, el otro
+      tomó los dos en 5 s.
+  - Ampliable a nuevos tipos: sin enum central; el versionado es el de los eventos (decisión 17).
 - [x] B-067 [AUTH][V2 RNF-10/RNF-01] Sesiones revocables y «Recuérdame»:
   - Diseño acordado (decisión 25): sesiones en MySQL (`accounts`), refresh token con id de sesión y rotación con detección de reutilización, access token corto sin estado, listado y cierre de sesiones por usuario.
   - Refresh tokens persistidos con rotación y revocación por usuario, más logout.
