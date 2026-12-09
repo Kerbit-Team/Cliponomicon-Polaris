@@ -129,7 +129,9 @@ Este repositorio solo tiene el compose de desarrollo, `docker-compose.dev.yml`. 
 construye devops (B-092):
 
 - `api`: aplica las migraciones y arranca Uvicorn con `--reload`, con el código montado en `/app`.
-- `supervisor`: el rol worker (`app worker`): relay del outbox, orquestador y ejecutores de trabajos.
+- `supervisor`: el rol worker (`app worker`): relay del outbox, orquestador y ejecutores de trabajos. Sin
+  `container_name` ni puerto, así que se pueden levantar varios (`docker compose -f docker-compose.dev.yml up -d
+  --scale supervisor=2 supervisor`): se reparten los trabajos, y el relay y el orquestador trabajan solo en uno.
 - `mysql`, `redis` y `nats`: internos a la red Docker.
 - `nats-test` (profile `test`): NATS vacío para los tests de integración.
 
