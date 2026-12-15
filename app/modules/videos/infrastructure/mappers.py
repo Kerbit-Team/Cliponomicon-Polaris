@@ -4,15 +4,7 @@ from app.modules.catalog.infrastructure.mappers import (
     video_category_model_to_domain,
     video_tag_model_to_domain,
 )
-from app.modules.media.infrastructure.mappers import (
-    video_processing_error_model_to_domain,
-    video_variant_model_to_domain,
-)
-from app.modules.videos.domain.video import Video, VideoCreate, VideoOwner
-from app.modules.media.domain.media import (
-    VideoAspectRatio,
-    VideoProcessingStatus,
-)
+from app.modules.videos.domain.video import Video, VideoAspectRatio, VideoCreate, VideoOwner, VideoProcessingStatus
 from app.modules.videos.infrastructure.models import VideoModel
 
 
@@ -22,12 +14,6 @@ def video_model_to_domain(model: VideoModel) -> Video:
         for assignment in model.category_assignments
     ]
     tags = [video_tag_model_to_domain(assignment.tag) for assignment in model.tag_assignments]
-    variants = [video_variant_model_to_domain(variant) for variant in model.variants]
-    latest_processing_error = (
-        video_processing_error_model_to_domain(model.processing_errors[-1])
-        if model.processing_errors
-        else None
-    )
 
     return Video(
         id=UUID(model.id),
@@ -57,8 +43,6 @@ def video_model_to_domain(model: VideoModel) -> Video:
         duration_seconds=model.duration_seconds,
         source_created_at=model.source_created_at,
         thumbnail_path=model.thumbnail_path,
-        variants=variants,
-        latest_processing_error=latest_processing_error,
         favorite_count=model.favorite_count,
         categories=categories,
         tags=tags,

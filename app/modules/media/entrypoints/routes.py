@@ -9,19 +9,12 @@ from app.shared.domain.actor import Actor
 from app.shared.wiring import (
     get_current_actor,
     get_optional_current_actor,
-    require_super_admin_actor,
 )
 from app.modules.access.public import Action, LinkGrant
-from app.modules.media.domain.media import VideoProcessingStatus, VideoVariantType
+from app.modules.media.domain.media import VideoVariantType
+from app.modules.videos.public import GetVideo, VideoNotFoundError, VideoPermissionError, VideoProcessingStatus
 from app.modules.media.domain.ports import (
     VideoStorage,
-)
-from app.modules.media.application.retry_processing import (
-    RetryProcessingError,
-    RetryVideoNotFoundError,
-    RetryVideoProcessing,
-    VideoAlreadyProcessedError,
-    VideoNotFailedError,
 )
 from app.modules.media.application.errors import ImageTooLargeError, UnsupportedImageError
 from app.modules.media.application.thumbnails import (
@@ -33,22 +26,14 @@ from app.modules.media.application.thumbnails import (
     ThumbnailRequestError,
 )
 from app.modules.media.wiring import (
+    get_get_video,
+    get_get_video_by_link,
+    get_grant_of_link,
     get_request_thumbnail,
-    get_retry_video_processing,
     get_video_storage,
 )
-from app.modules.videos.application.errors import VideoNotFoundError, VideoPermissionError
-from app.modules.videos.application.get_video import GetVideo
-from app.modules.videos.entrypoints.schemas import VideoDetailResponse
-from app.modules.videos.wiring import get_get_video, get_get_video_by_link, get_grant_of_link
 from app.shared.infrastructure.logging import get_logger
 
-
-_RETRY_ERROR_STATUS = {
-    RetryVideoNotFoundError: status.HTTP_404_NOT_FOUND,
-    VideoAlreadyProcessedError: status.HTTP_409_CONFLICT,
-    VideoNotFailedError: status.HTTP_409_CONFLICT,
-}
 
 router = APIRouter(tags=["videos"])
 logger = get_logger(__name__)
@@ -229,25 +214,6 @@ def _thumbnail_response(video, video_storage: VideoStorage) -> FileResponse:
         media_type="image/jpeg",
         filename=f"{video_id}-thumbnail.jpg",
         content_disposition_type="inline",
-    )
-
-
-@router.post("/videos/{video_id}/processing/retry", response_model=VideoDetailResponse)
-def retry_video_processing(
-    video_id: UUID,
-    current_user: Actor = Depends(require_super_admin_actor),
-    retry_processing: RetryVideoProcessing = Depends(get_retry_video_processing),
-) -> VideoDetailResponse:
-    try:
-        reset_video = retry_processing.execute(video_id, current_user)
-    except RetryProcessingError as error:
-        raise HTTPException(status_code=_RETRY_ERROR_STATUS[type(error)], detail=str(error)) from None
-
-    return VideoDetailResponse.from_domain(
-        reset_video,
-        current_user=current_user,
-        is_favorite=False,
-        reaction_counts={},
     )
 
 

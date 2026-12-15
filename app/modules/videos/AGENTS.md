@@ -26,11 +26,15 @@ clip↔categoría y clip↔tag. Emite `videos.clip.created`, `videos.clip.update
   filtro `?seen=` pidiendo los ids vistos y pasándolos en `VideoListFilters` (`only_ids`, `except_ids`).
 - **Lo de `interactions` llega por el puerto `InteractionsOfClips`** (favorito, reacciones, comentarios y visto), que
   monta `wiring.py`: `interactions` depende de `videos` y no al revés. Las rutas lo leen una vez por respuesta
-  (`_details`), no por clip (B-100). No mira la ACL: recibe clips que el caso de uso ya ha dejado ver.
+  (`ClipDetails`), no por clip (B-100). No mira la ACL: recibe clips que el caso de uso ya ha dejado ver.
+- **Lo de `media` llega igual**: variantes y último error salen de `FilesOfClips` (`media.public`), una vez por respuesta, y
+  no están en la entidad `Video`. La subida guarda el original por el puerto `OriginalFiles`.
 - **`GET /interactions/me/video-favorites` vive aquí** (`ListFavorites`, B-099): `interactions` da los ids en orden y
   `videos` aplica la ACL, pagina y carga los clips. Un clip que la persona ya no puede ver no sale ni cuenta en el total.
 - **Lo que otros módulos piden de un clip está en `Clips`** (`public.py`): sus datos para la ACL, cuáles se pueden ver,
   títulos, bloqueo y `favorite_count`. No hace `commit`: guarda quien lo llama, en su transacción (B-098).
+- **El estado de procesado y la miniatura los cambia `media` con `ClipProcessing`** (`public.py`), también sin `commit`
+  (B-101). Son columnas de `videos`; qué guarda cada uno está en [media](../media/AGENTS.md).
 - Editar metadata: propietario, admin o super_admin. Borrar: propietario o super_admin
   (`videos/domain/video.py`; no son de la ACL).
 
@@ -107,6 +111,5 @@ stateDiagram-v2
 
 ## Pendiente
 
-- Cruces que quedan de la fase 0: `media` escribe las columnas de procesado de `videos` (B-101) y `videos` lee el nombre
-  del dueño de `users` (B-104).
+- Cruces que quedan de la fase 0: `videos` lee el nombre del dueño de `users` (B-104) y usa por dentro `catalog` (B-086).
 - ACL de V2 (B-068, decisión 27) y enlaces temporales (decisión 28).

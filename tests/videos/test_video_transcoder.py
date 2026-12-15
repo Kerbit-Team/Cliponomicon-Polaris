@@ -4,7 +4,8 @@ from uuid import uuid4
 
 import pytest
 
-from app.modules.media.domain.media import VideoAspectRatio, VideoVariantType
+from app.modules.media.domain.media import VideoVariantType
+from app.modules.videos.public import VideoAspectRatio
 from app.modules.media.infrastructure.video_transcoder import FfmpegVideoTranscoder, _SourceMetadata
 
 

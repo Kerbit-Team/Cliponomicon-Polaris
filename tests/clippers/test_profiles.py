@@ -16,7 +16,7 @@ from app.modules.clippers.application.profiles import (
 )
 from app.modules.clippers.domain.profiles import PublicClip, summarize
 from app.modules.clippers.wiring import _VideosClipCards, _VideosPublicClips
-from app.modules.media.domain.media import VideoProcessingStatus
+from app.modules.videos.public import VideoProcessingStatus
 from app.shared.domain.actor import Actor, Role
 from tests.factories import make_video, make_video_category
 from tests.fakes import (

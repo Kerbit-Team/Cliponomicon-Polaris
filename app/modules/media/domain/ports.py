@@ -5,72 +5,34 @@ from pathlib import Path
 from typing import BinaryIO
 from uuid import UUID
 
-from app.modules.media.domain.media import VideoProcessingResult, VideoVariantType
-from app.modules.videos.domain.video import Video
+from app.modules.media.domain.media import ClipFiles, VideoProcessingResult, VideoVariantCreate, VideoVariantType
 
 
-class MediaProcessingRepository(ABC):
-    """Processing state of a clip: status, file metadata, variants and errors.
+class ProcessingRecords(ABC):
+    """The variants and the errors of each clip: what ``media`` keeps of its processing.
 
-    Why it exists: the processing columns still live in the ``videos`` table
-    (B-086, step 0.5), so this port writes them for ``media`` until the processing
-    state moves to its own table with events.
+    The status of the clip is of ``videos`` (``ClipProcessing``); both are
+    saved in the same commit, the clip's first, so a clip deleted meanwhile
+    is noticed before writing anything that points at it.
     """
 
     @abstractmethod
-    def get_by_id(self, video_id: UUID) -> Video | None:
-        raise NotImplementedError
+    def replace_variants(self, video_id: UUID, variants: list[VideoVariantCreate]) -> None:
+        """These are now the only variants of the clip; an empty list leaves none."""
 
     @abstractmethod
-    def list_by_processing_status(
-        self,
-        statuses: list[str],
-    ) -> list[Video]:
-        pass
+    def add_error(
+        self, video_id: UUID, *, error_type: str, error_message: str, job_id: str | None, duration_ms: float | None
+    ) -> None:
+        """One more failed attempt; its number follows the last one's."""
+
+
+class FilesOfClips(ABC):
+    """The variants and the last processing error of several clips, for who shows them (``videos``)."""
 
     @abstractmethod
-    def mark_processing(self, video_id: UUID) -> Video | None:
-        pass
-
-    @abstractmethod
-    def mark_processed(
-        self,
-        video_id: UUID,
-        result: VideoProcessingResult,
-    ) -> Video | None:
-        pass
-
-    @abstractmethod
-    def mark_failed(
-        self,
-        video_id: UUID,
-        *,
-        error_type: str,
-        error_message: str,
-        job_id: str | None,
-        duration_ms: float | None,
-        will_retry: bool = False,
-    ) -> Video | None:
-        """Record the failed attempt; the clip is «failed», or back to «pending» if another attempt will come."""
-
-    @abstractmethod
-    def reset_processing(self, video_id: UUID) -> Video | None:
-        pass
-
-    @abstractmethod
-    def request_thumbnail(self, video_id: UUID, request_id: UUID) -> None:
-        """A thumbnail change is on its way: «pending», and ``request_id`` becomes the only one kept (B-074)."""
-
-    @abstractmethod
-    def finish_thumbnail(self, video_id: UUID, request_id: UUID, thumbnail_path: str) -> int | None:
-        """«ready» with the new file and one version more, only if ``request_id`` is still the last; the version.
-
-        The request is closed, so the same order run again finds nothing to do.
-        """
-
-    @abstractmethod
-    def fail_thumbnail(self, video_id: UUID, request_id: UUID, error: str) -> bool:
-        """«failed» with ``error``, only if ``request_id`` is still the last (and closes it); whether it was."""
+    def read(self, video_ids: list[UUID]) -> dict[UUID, ClipFiles]:
+        """By clip; one without variants or errors may be left out. It does not check the ACL."""
 
 
 class VideoStorage(ABC):

@@ -4,12 +4,8 @@ from uuid import UUID, uuid4
 from app.modules.steam.domain.steam_game import SteamGame
 from app.modules.accounts.domain.user import AuthProvider, User, UserRole
 from app.modules.videos.domain.video import Video, VideoOwner
-from app.modules.media.domain.media import (
-    VideoProcessingError,
-    VideoProcessingStatus,
-    VideoVariant,
-    VideoVariantType,
-)
+from app.modules.media.domain.media import VideoVariant, VideoVariantType
+from app.modules.videos.public import VideoProcessingStatus
 from app.modules.catalog.domain.catalog import VideoCategory, VideoCategorySource, VideoTag
 
 
@@ -146,8 +142,6 @@ def make_video(
     duration_seconds: float | None = None,
     source_created_at: datetime | None = None,
     thumbnail_path: str | None = None,
-    variants: list[VideoVariant] | None = None,
-    latest_processing_error: VideoProcessingError | None = None,
     favorite_count: int = 0,
     categories: list[VideoCategory] | None = None,
     tags: list[VideoTag] | None = None,
@@ -176,8 +170,6 @@ def make_video(
         duration_seconds=duration_seconds,
         source_created_at=source_created_at,
         thumbnail_path=thumbnail_path,
-        variants=variants or [],
-        latest_processing_error=latest_processing_error,
         favorite_count=favorite_count,
         categories=categories or [],
         tags=tags or [],

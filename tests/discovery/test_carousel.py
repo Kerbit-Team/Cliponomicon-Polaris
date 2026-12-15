@@ -14,7 +14,7 @@ from app.modules.discovery.domain.events import CarouselSelected
 from app.modules.discovery.domain.ports import CarouselStoreUnavailable
 from app.modules.discovery.infrastructure.carousel_store import TTL_SECONDS, RedisCarouselStore
 from app.modules.discovery.wiring import _VideosPublicClipIds
-from app.modules.media.domain.media import VideoProcessingStatus
+from app.modules.videos.public import VideoProcessingStatus
 from tests.factories import make_video
 from tests.fakes import FakeAccessRuleRepository, FakeCarouselStore, FakeOutbox, FakeUnitOfWork, FakeVideoRepository
 

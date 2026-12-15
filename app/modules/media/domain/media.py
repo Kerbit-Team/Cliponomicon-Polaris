@@ -1,20 +1,7 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 from uuid import UUID
-
-
-class VideoAspectRatio(str, Enum):
-    RATIO_4_3 = "4:3"
-    RATIO_16_9 = "16:9"
-    RATIO_21_9 = "21:9"
-
-
-class VideoProcessingStatus(str, Enum):
-    PENDING = "pending"
-    PROCESSING = "processing"
-    READY = "ready"
-    FAILED = "failed"
 
 
 class VideoVariantType(str, Enum):
@@ -52,6 +39,14 @@ class VideoProcessingError:
 
 
 @dataclass(frozen=True)
+class ClipFiles:
+    """What processing left for a clip: its variants and the last error, if any attempt failed."""
+
+    variants: list[VideoVariant] = field(default_factory=list)
+    latest_error: VideoProcessingError | None = None
+
+
+@dataclass(frozen=True)
 class VideoVariantCreate:
     variant_type: VideoVariantType
     codec: str
@@ -67,7 +62,7 @@ class VideoVariantCreate:
 class VideoProcessingResult:
     width: int
     height: int
-    aspect_ratio: VideoAspectRatio
+    aspect_ratio: str  # the value of a VideoAspectRatio of videos, "16:9"
     duration_seconds: float
     source_created_at: datetime | None
     thumbnail_path: str

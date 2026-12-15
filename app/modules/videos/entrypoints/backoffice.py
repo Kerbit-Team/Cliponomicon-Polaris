@@ -24,14 +24,14 @@ from mateu_ui.uidl import (
 
 from app.modules.access.public import describe_rule
 from app.modules.media.public import (
+    ClipFiles,
     RetryProcessingError,
     VideoAlreadyProcessedError,
     VideoNotFailedError,
-    VideoProcessingStatus,
 )
 from app.modules.videos.application.errors import VideoNotFoundError, VideoPermissionError
 from app.modules.videos.application.list_videos import ListVideosQuery
-from app.modules.videos.domain.video import Video
+from app.modules.videos.domain.video import Video, VideoProcessingStatus
 from app.shared.domain.actor import Role
 from app.shared.entrypoints.backoffice import backoffice_actor, require_super_admin
 
@@ -147,8 +147,8 @@ def _row(video: Video) -> VideoRow:
     )
 
 
-def _detail(video: Video) -> VideoDetail:
-    error = video.latest_processing_error
+def _detail(video: Video, files: ClipFiles) -> VideoDetail:
+    error = files.latest_error
     return VideoDetail(
         title=video.title,
         description=video.description,
@@ -169,7 +169,7 @@ def _detail(video: Video) -> VideoDetail:
                 codec=variant.codec,
                 size=_size(variant.size_bytes),
             )
-            for variant in video.variants
+            for variant in files.variants
         ],
     )
 
@@ -218,7 +218,8 @@ class VideosListing(
             except (VideoNotFoundError, VideoPermissionError, ValueError):
                 raise UserFacingException("Ese vídeo ya no existe.") from None
             rules = services.rules.of_clip(actor, video.id)
-        detail = _detail(video)
+            files = services.files.read([video.id]).get(video.id, ClipFiles())
+        detail = _detail(video, files)
         detail.access_rules = [
             ClipRuleRow(subject=text.subject, effect=text.effect, action=text.action)
             for text in map(describe_rule, rules)

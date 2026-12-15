@@ -10,7 +10,8 @@ from app.modules.media.public import ProcessingRequested
 from app.modules.media.wiring import get_video_storage
 from app.modules.videos.wiring import get_video_repository
 from app.modules.steam.wiring import get_steamgriddb_client
-from app.modules.media.domain.media import VideoProcessingStatus, VideoVariantType
+from app.modules.accounts.domain.user import UserRole
+from app.modules.videos.public import VideoProcessingStatus
 from tests.factories import make_video_category, make_video_tag, make_video_variant
 from tests.fakes import FakeSteamGridDbClient
 from app.modules.videos.domain.video import VideoOwner
@@ -943,17 +944,6 @@ def test_video_download_stream_and_thumbnail_respect_visibility(
             owner_id=owner.id,
             processing_status=VideoProcessingStatus.READY,
             thumbnail_path=f"thumbnails/video/{owner.id}.jpg",
-            variants=[
-                make_video_variant(
-                    video_id=owner.id,
-                    path="variants/video/low_h264.mp4",
-                ),
-                make_video_variant(
-                    video_id=owner.id,
-                    variant_type=VideoVariantType.ORIGINAL_H264,
-                    path="variants/video/original_h264.mp4",
-                ),
-            ],
         )
     )
     original_path = tmp_path / "original.mp4"
@@ -1039,9 +1029,8 @@ def test_original_stream_works_for_pending_video(
 
 
 def _ready_clip_with_files(tmp_path, video_factory, video_repository, video_storage, app):
-    video = video_repository.add(
-        video_factory(processing_status=VideoProcessingStatus.READY, variants=[make_video_variant()])
-    )
+    video = video_repository.add(video_factory(processing_status=VideoProcessingStatus.READY))
+    video_repository.variants[video.id] = [make_video_variant(video_id=video.id)]
     for name, paths in (("original.mp4", video_storage.original_paths), ("thumb.jpg", video_storage.thumbnail_paths)):
         path = tmp_path / name
         path.write_bytes(b"bytes")
@@ -1251,7 +1240,7 @@ def test_retry_video_processing_requires_super_admin_and_resets_outputs(
 ) -> None:
     owner = user_factory()
     admin = user_factory(role="admin")
-    super_admin = user_factory(role="super_admin")
+    super_admin = user_factory(role=UserRole.SUPER_ADMIN)
     video = video_repository.add(
         video_factory(
             owner_id=owner.id,
@@ -1260,9 +1249,9 @@ def test_retry_video_processing_requires_super_admin_and_resets_outputs(
             height=1080,
             duration_seconds=12.5,
             thumbnail_path="thumbnails/video/thumbnail.jpg",
-            variants=[make_video_variant()],
         )
     )
+    video_repository.variants[video.id] = [make_video_variant(video_id=video.id)]
     app.dependency_overrides[get_video_repository] = lambda: video_repository
     app.dependency_overrides[get_video_storage] = lambda: video_storage
     app.dependency_overrides[get_current_user] = lambda: admin
@@ -1282,7 +1271,7 @@ def test_retry_video_processing_requires_super_admin_and_resets_outputs(
     assert body["height"] is None
     assert body["duration_seconds"] is None
     assert body["thumbnail_path"] is None
-    assert body["variants"] == []
+    assert body["variants"] == [] and body["playback_url"] is None
     assert video_storage.deleted_processing_outputs == [video.id]
     assert video_repository.reset == [video.id]
     assert outbox.messages == [ProcessingRequested(clip_id=video.id)]

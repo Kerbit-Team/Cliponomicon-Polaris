@@ -3,10 +3,30 @@
 from app.modules.settings.public import Field, SettingsSection
 from app.modules.videos.application.access import clip_facts
 from app.modules.videos.application.clips import Clips
+from app.modules.videos.application.errors import VideoNotFoundError, VideoPermissionError
+from app.modules.videos.application.get_video import GetVideo
 from app.modules.videos.domain.events import ClipCreated, ClipDeleted, ClipUpdated
 from app.modules.videos.domain.jobs import ReassignClips
+from app.modules.videos.domain.ports import ClipProcessing, ClipState, ProcessedClip
+from app.modules.videos.domain.video import VideoAspectRatio, VideoProcessingStatus
 
-__all__ = ["ClipCreated", "ClipDeleted", "ClipUpdated", "Clips", "ReassignClips", "VideosSettings", "clip_facts"]
+__all__ = [
+    "ClipCreated",
+    "ClipDeleted",
+    "ClipProcessing",
+    "ClipState",
+    "ClipUpdated",
+    "Clips",
+    "GetVideo",
+    "ProcessedClip",
+    "ReassignClips",
+    "VideoAspectRatio",
+    "VideoNotFoundError",
+    "VideoPermissionError",
+    "VideoProcessingStatus",
+    "VideosSettings",
+    "clip_facts",
+]
 
 
 class VideosSettings(SettingsSection):

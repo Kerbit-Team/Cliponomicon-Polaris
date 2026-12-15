@@ -16,8 +16,10 @@ from app.modules.clippers.public import RefreshClipperProfile
 from app.modules.clippers.wiring import _AccountsClipperUsers, _VideosPublicClips
 from app.modules.media.application.process_clip import ProcessClipHandler
 from app.modules.media.application.process_video import ProcessVideo
-from app.modules.media.domain.media import OriginalMissingError, VideoProcessingStatus
-from app.modules.media.infrastructure.repository import SqlAlchemyMediaProcessingRepository
+from app.modules.media.domain.media import OriginalMissingError
+from app.modules.videos.public import VideoProcessingStatus
+from app.modules.media.infrastructure.repository import SqlAlchemyFilesOfClips, SqlAlchemyProcessingRecords
+from app.modules.videos.infrastructure.clip_processing import SqlAlchemyClipProcessing
 from app.modules.media.public import ProcessClip
 from app.modules.notifications.application.notices import DiscordConfig, Notices
 from app.modules.notifications.infrastructure.repository import SqlAlchemyDeliveryRepository
@@ -63,7 +65,10 @@ class Stack:
         @contextmanager
         def open_process():
             with session_factory() as session:
-                yield ProcessVideo(SqlAlchemyMediaProcessingRepository(session), transcoder, SqlAlchemyUnitOfWork(session))
+                yield ProcessVideo(
+                    SqlAlchemyClipProcessing(session), SqlAlchemyProcessingRecords(session), transcoder,
+                    SqlAlchemyUnitOfWork(session),
+                )
 
         def notify(order: NotifyClipReady) -> None:
             with session_factory() as session:
@@ -118,7 +123,7 @@ def _flow(session, clip_id):
 
 
 def _status(session, clip_id):
-    return SqlAlchemyMediaProcessingRepository(session).get_by_id(clip_id).processing_status
+    return SqlAlchemyClipProcessing(session).state(clip_id).processing_status
 
 
 @pytest.mark.db
@@ -164,7 +169,7 @@ def test_a_temporary_failure_leaves_the_clip_pending_while_a_retry_will_come(ses
         flow, [process, notify, _] = _flow(session, clip.id)
         assert (flow.status, process.status, process.attempts) == (FlowStatus.RUNNING.value, "waiting", 1)
         assert "ffmpeg crashed" in process.last_error and notify.status == "pending"
-        error = SqlAlchemyMediaProcessingRepository(session).get_by_id(clip.id).latest_processing_error
+        error = SqlAlchemyFilesOfClips(session).read([clip.id])[clip.id].latest_error
         assert (error.error_type, error.attempt) == ("RuntimeError", 1)
 
 
@@ -216,7 +221,8 @@ def test_reprocessing_a_failed_clip_starts_the_same_flow_again(session_factory, 
 
     with session_factory() as session:
         RetryVideoProcessing(
-            SqlAlchemyMediaProcessingRepository(session),
+            SqlAlchemyClipProcessing(session),
+            SqlAlchemyProcessingRecords(session),
             FakeVideoStorage(),
             SqlAlchemyOutbox(session),
             SqlAlchemyUnitOfWork(session),
@@ -251,13 +257,12 @@ def test_the_resume_command_restarts_only_clips_no_running_flow_handles(session_
         for row in rows:
             if row.envelope["data"]["clip_id"] != str(running.id):
                 session.delete(row)
-        SqlAlchemyMediaProcessingRepository(session).mark_processing(leftover.id)
+        SqlAlchemyClipProcessing(session).mark(leftover.id, VideoProcessingStatus.PROCESSING)
         session.commit()
     stack.relay.publish_pending()
     stack.orchestrator.round()  # the running clip's flow, with its order still unanswered
     with session_factory() as session:
-        repository = SqlAlchemyMediaProcessingRepository(session)
-        repository.mark_processed(ready.id, transcoder.transcode(ready.id))
+        SqlAlchemyClipProcessing(session).mark(ready.id, VideoProcessingStatus.READY)
         session.commit()
 
     def run() -> str:

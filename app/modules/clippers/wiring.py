@@ -66,7 +66,7 @@ class _VideosClipCards(ClipCards):
         self.check_access = check_access
 
     def public_cards(self, clip_ids: Iterable[UUID]) -> dict[UUID, StarClipView]:
-        from app.modules.media.public import VideoProcessingStatus
+        from app.modules.videos.public import VideoProcessingStatus
 
         cards = {}
         for clip_id in clip_ids:
