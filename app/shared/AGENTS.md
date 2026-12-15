@@ -31,7 +31,8 @@ sequenceDiagram
 ```
 
 - Procesado en el worker: tres `commit` (procesando, listo o fallido), para que el estado «procesando» se vea mientras FFmpeg trabaja.
-- Excepción que guarda por su cuenta: la idempotencia (reserva la clave al momento).
+- Excepción que guarda por su cuenta: la idempotencia. Reserva la clave al momento, en una sesión propia que abre y cierra en
+  cada llamada, así que no toca la transacción de la petición (B-107).
 
 ## Auditoría (paso 1.3c-1)
 

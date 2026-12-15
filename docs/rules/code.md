@@ -40,7 +40,7 @@ Cada módulo de `app/modules/<módulo>/` sigue una arquitectura hexagonal ligera
   `get_unit_of_work` de `app/shared/wiring.py`.
 - **Lo que no se puede deshacer va después del `commit`**: ficheros, cola, avisos, mensajes al
   bus. Un evento de dominio va al outbox dentro de la transacción, no directo al bus.
-- Excepción conocida: la idempotencia de las subidas.
+- Excepción: la idempotencia de las subidas guarda la clave al momento, en una sesión propia (B-107).
 
 ## Identidad y permisos
 

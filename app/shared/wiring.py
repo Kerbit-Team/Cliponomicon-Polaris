@@ -16,10 +16,9 @@ from app.shared.infrastructure.audit import SqlAlchemyAuditLog, SqlAlchemyAuditT
 from app.shared.infrastructure.idempotency import IdempotencyRepository
 
 
-def get_idempotency_repository(
-    db: Session = Depends(get_db),
-) -> IdempotencyRepository:
-    return IdempotencyRepository(db)
+def get_idempotency_repository() -> IdempotencyRepository:
+    # Not the request session: the key is saved at once, and never together with what the use case has pending.
+    return IdempotencyRepository(SessionLocal)
 
 
 def get_audit_log(db: Session = Depends(get_db)) -> AuditLog:
