@@ -3,7 +3,7 @@
 import pytest
 
 from app.modules.access.public import ANONYMOUS, AccessRule, Action, Effect, Scope
-from app.modules.media.domain.media import VideoProcessingStatus
+from app.modules.videos.public import VideoProcessingStatus
 from app.modules.media.wiring import get_video_storage
 from app.modules.notifications.public import DiscordSettings
 from app.modules.videos.wiring import get_video_repository

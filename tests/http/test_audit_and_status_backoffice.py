@@ -12,7 +12,7 @@ from mateu_ui.uidl import Identity
 from app.bootstrap.backoffice import status as status_backoffice
 from app.modules.accounts.domain.user import UserRole
 from app.modules.accounts.entrypoints.backoffice_auth import SESSION_COOKIE
-from app.modules.media.public import VideoProcessingStatus
+from app.modules.videos.public import VideoProcessingStatus
 from app.modules.videos.application.list_videos import ListVideos
 from app.shared.domain.audit import AuditRecord
 from app.shared.domain.workers import WorkerNode

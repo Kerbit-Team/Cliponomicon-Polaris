@@ -2,9 +2,8 @@ from datetime import datetime
 from uuid import uuid4
 
 from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, func
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column
 
-from app.modules.videos.infrastructure.models import VideoModel
 from app.shared.infrastructure.db.base import Base
 
 
@@ -40,8 +39,6 @@ class VideoProcessingErrorModel(Base):
         server_default=func.current_timestamp(),
     )
 
-    video: Mapped[VideoModel] = relationship(back_populates="processing_errors")
-
 
 class VideoVariantModel(Base):
     __tablename__ = "video_variants"
@@ -73,5 +70,3 @@ class VideoVariantModel(Base):
         nullable=False,
         server_default=func.current_timestamp(),
     )
-
-    video: Mapped[VideoModel] = relationship(back_populates="variants")

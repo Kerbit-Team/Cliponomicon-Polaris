@@ -103,13 +103,13 @@ Desviaciones a tener en cuenta:
 
 - Algunas rutas resuelven lógica que podría ser caso de uso y por eso hacen ellas el `commit`: idempotencia
   y compensación de la subida en `videos/entrypoints/routes.py`, categorías y tags en `catalog`, usuarios en
-  `accounts/entrypoints/user_routes.py`, reintento en `media/entrypoints/routes.py`. La cookie del refresh token se pone y se borra en
+  `accounts/entrypoints/user_routes.py`. La cookie del refresh token se pone y se borra en
   `accounts/entrypoints/auth_routes.py`; las sesiones son casos de uso (`accounts/application/sessions.py`).
 - Fuera de `accounts`, la identidad llega como `Actor` (id, rol) desde `app/shared/wiring.py`; ver
   [accounts/AGENTS.md](../../app/modules/accounts/AGENTS.md).
 - Cruces entre módulos que siguen ahí (hallazgos de la fase 0, todos en el backlog):
-  - `media` escribe las columnas de procesado de `videos` (B-101);
-  - `videos` lee el nombre del dueño de la tabla `users` (B-104).
+  - `videos` lee el nombre del dueño de la tabla `users` (B-104);
+  - `videos` usa por dentro `catalog` (entidad, esquemas, mappers y modelos; B-086).
 - `steam` es usado desde `catalog/entrypoints/catalog_routes.py` (SteamGridDB) vía `steam/wiring.py`.
 
 ## Backoffice (Mateu)
@@ -234,51 +234,43 @@ Sin el compose de reverse proxy, los clientes llegan directamente a `api` y `bac
 
 ### 2. Dependencias entre módulos (imports reales)
 
-Generado a partir de los imports de `app/` (sin `app.bootstrap`, que monta todos los módulos). Las etiquetas son
-las capas del módulo de destino que se importan. Todo lo que cruza módulos está en las excepciones de `.importlinter` (B-086).
+Generado a partir de los imports de `app/modules` (2026-12-15), sin los `wiring.py` ni `app.bootstrap`, que montan las
+piezas y pueden importar cualquier módulo. Una flecha continua usa solo el `public.py` del destino; una discontinua es una
+excepción de `.importlinter` (B-086) y dice qué capas usa.
 
 ```mermaid
 flowchart TB
-    subgraph modules["app/modules"]
-        ACCOUNTS[accounts]
-        CATALOG[catalog]
-        INTERACTIONS[interactions]
-        MEDIA[media]
-        VIDEOS[videos]
-        STEAM[steam]
-        ADMIN[admin]
-    end
-    WORKERS["app/workers"]
-    SHARED["app/shared<br/>db, unidad de trabajo, Actor, logging, idempotencia"]
-    ADMIN -->|domain, infrastructure, wiring| ACCOUNTS
-    ADMIN -->|domain, infrastructure, wiring| MEDIA
-    ADMIN -->|application, domain, infrastructure, wiring| VIDEOS
-    CATALOG -->|wiring| STEAM
-    INTERACTIONS -->|public, wiring| VIDEOS
-    MEDIA -->|application, domain, entrypoints, infrastructure, wiring| VIDEOS
-    VIDEOS -->|infrastructure| ACCOUNTS
-    VIDEOS -->|domain, entrypoints, infrastructure| CATALOG
-    VIDEOS -->|public, infrastructure desde wiring| INTERACTIONS
-    VIDEOS -->|application, domain, infrastructure, wiring| MEDIA
-    WORKERS -->|infrastructure| ACCOUNTS
-    WORKERS -->|infrastructure| ADMIN
-    WORKERS -->|application, domain, infrastructure| MEDIA
-    ACCOUNTS --> SHARED
-    ADMIN --> SHARED
-    CATALOG --> SHARED
-    INTERACTIONS --> SHARED
-    MEDIA --> SHARED
-    STEAM --> SHARED
-    VIDEOS --> SHARED
-    WORKERS --> SHARED
+    VIDEOS[videos]
+    MEDIA[media]
+    INTERACTIONS[interactions]
+    ACCESS[access]
+    DISCOVERY[discovery]
+    BACKUPS[backups]
+    ORCHESTRATION[orchestration]
+    ACCOUNTS[accounts]
+    CATALOG[catalog]
+    STEAM[steam]
+    MEDIA --> VIDEOS
+    INTERACTIONS --> VIDEOS
+    VIDEOS -->|solo entrypoints| MEDIA
+    VIDEOS -->|solo entrypoints| INTERACTIONS
+    VIDEOS --> DISCOVERY
+    VIDEOS --> ACCESS
+    MEDIA --> ACCESS
+    INTERACTIONS --> ACCESS
+    BACKUPS --> ORCHESTRATION
+    VIDEOS -.->|infrastructure| ACCOUNTS
+    VIDEOS -.->|domain, entrypoints, infrastructure| CATALOG
+    CATALOG -.->|wiring| STEAM
 ```
 
-A tener en cuenta para B-086:
-- `shared` ya no depende de ningún módulo (paso 0.5) y el ciclo `auth ↔ users` desapareció con `accounts` (paso 0.3).
-- Queda el ciclo `videos ↔ media`: `videos` le pide ficheros y estado de procesado, y `media` usa la entidad `Video`.
-- `interactions` depende de `videos`, por su `public.py` (`Clips`). Lo que `videos` enseña de `interactions` le llega por
-  su puerto `InteractionsOfClips`, montado en `wiring.py`; solo importa de allí el esquema `VideoReactionCountResponse`.
-- `app/workers` usa la `infrastructure` de otros módulos.
+No se dibujan, porque los usan casi todos o usan casi todo: `settings` (cada módulo lee su sección), `orchestration`, que
+importa los eventos y órdenes públicos de los módulos para sus flujos, y `shared`, que no depende de ninguno.
+
+- **`media` e `interactions` dependen de `videos`**: cuelgan cosas de un clip. Le piden lo que necesitan por `videos.public`
+  (`Clips`, `ClipProcessing`, `GetVideo`), en su propia transacción.
+- `videos` enseña lo de ellos en la ficha de un clip. Por eso sus `entrypoints` usan `media.public` e
+  `interactions.public`; su dominio y sus casos de uso no, o los imports formarían un círculo.
 
 ### 3. Ciclo de vida de una petición HTTP
 

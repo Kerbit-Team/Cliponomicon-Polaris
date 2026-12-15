@@ -1,17 +1,27 @@
 from dataclasses import dataclass, field
 from datetime import datetime
+from enum import Enum
 from uuid import UUID
 
 from app.shared.domain.actor import Actor, Role
 from app.shared.domain.events import RecordsEvents
 from app.modules.videos.domain.events import ClipCreated, ClipDeleted, ClipUpdated
 from app.modules.catalog.domain.catalog import VideoCategory, VideoTag
-from app.modules.media.domain.media import (
-    VideoAspectRatio,
-    VideoProcessingError,
-    VideoProcessingStatus,
-    VideoVariant,
-)
+
+
+class VideoAspectRatio(str, Enum):
+    RATIO_4_3 = "4:3"
+    RATIO_16_9 = "16:9"
+    RATIO_21_9 = "21:9"
+
+
+# Where a clip is in its life: ``media`` moves it, but the clip is of ``videos`` (decision 4). A comment and not a
+# docstring, which would show in the OpenAPI.
+class VideoProcessingStatus(str, Enum):
+    PENDING = "pending"
+    PROCESSING = "processing"
+    READY = "ready"
+    FAILED = "failed"
 
 
 @dataclass
@@ -51,8 +61,6 @@ class Video(RecordsEvents):
     duration_seconds: float | None
     source_created_at: datetime | None
     thumbnail_path: str | None
-    variants: list[VideoVariant]
-    latest_processing_error: VideoProcessingError | None
     favorite_count: int
     categories: list[VideoCategory]
     tags: list[VideoTag]

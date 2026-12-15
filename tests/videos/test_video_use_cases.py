@@ -9,7 +9,7 @@ from app.modules.videos.application.delete_video import DeleteVideo
 from app.modules.videos.application.errors import VideoPermissionError
 from app.modules.interactions.application.errors import VideoReactionLimitError
 from app.modules.interactions.application.favorite_video import FavoriteVideo
-from app.modules.videos.public import Clips
+from app.modules.videos.public import Clips, VideoProcessingStatus
 from app.modules.videos.application.list_videos import ListVideos, ListVideosQuery
 from app.modules.media.application.process_video import ProcessVideo
 from app.modules.interactions.application.react_to_video import ReactToVideo
@@ -18,7 +18,8 @@ from app.modules.videos.application.update_video import UpdateVideo, UpdateVideo
 from app.modules.media.domain.media import VideoProcessingResult
 from tests.fakes import (
     FakeInteractionRepository,
-    FakeMediaProcessingRepository,
+    FakeClipProcessing,
+    FakeProcessingRecords,
     FakeVideoRepository,
     open_access,
     rules_manager,
@@ -267,16 +268,17 @@ def test_process_video_marks_video_ready_with_low_variant(
 ) -> None:
     video_repository = FakeVideoRepository()
     video = video_repository.add(video_factory())
-    process_video = ProcessVideo(FakeMediaProcessingRepository(video_repository), video_transcoder, FakeUnitOfWork())
+    process_video = ProcessVideo(FakeClipProcessing(video_repository), FakeProcessingRecords(video_repository), video_transcoder, FakeUnitOfWork())
 
-    processed = process_video.execute(video.id)
+    process_video.execute(video.id)
+    processed = video_repository.get_by_id(video.id)
 
     assert processed.processing_status.value == "ready"
     assert processed.width == 1920
     assert processed.height == 1080
     assert processed.duration_seconds == 12.5
     assert processed.source_created_at is None
-    assert [variant.codec for variant in processed.variants] == ["h264"]
+    assert [variant.codec for variant in video_repository.variants[video.id]] == ["h264"]
     assert video_transcoder.transcoded == [video.id]
 
 
@@ -292,9 +294,10 @@ def test_process_video_preserves_existing_source_created_at(
             source_created_at=source_created_at,
         )
     )
-    process_video = ProcessVideo(FakeMediaProcessingRepository(video_repository), video_transcoder, FakeUnitOfWork())
+    process_video = ProcessVideo(FakeClipProcessing(video_repository), FakeProcessingRecords(video_repository), video_transcoder, FakeUnitOfWork())
 
-    processed = process_video.execute(video.id)
+    process_video.execute(video.id)
+    processed = video_repository.get_by_id(video.id)
 
     assert processed.source_created_at == source_created_at
 
@@ -323,9 +326,10 @@ def test_process_video_prefers_metadata_source_created_at(
         thumbnail_path=default_result.thumbnail_path,
         variants=default_result.variants,
     )
-    process_video = ProcessVideo(FakeMediaProcessingRepository(video_repository), video_transcoder, FakeUnitOfWork())
+    process_video = ProcessVideo(FakeClipProcessing(video_repository), FakeProcessingRecords(video_repository), video_transcoder, FakeUnitOfWork())
 
-    processed = process_video.execute(video.id)
+    process_video.execute(video.id)
+    processed = video_repository.get_by_id(video.id)
 
     assert processed.source_created_at == metadata_source_created_at
 
@@ -337,19 +341,17 @@ def test_process_video_marks_video_failed_when_transcoding_errors(video_factory)
     video_repository = FakeVideoRepository()
     video = video_repository.add(video_factory())
     process_video = ProcessVideo(
-        FakeMediaProcessingRepository(video_repository),
+        FakeClipProcessing(video_repository),
+        FakeProcessingRecords(video_repository),
         FakeVideoTranscoder(error=RuntimeError("boom")),
         FakeUnitOfWork(),
     )
 
-    processed = process_video.execute(video.id, job_id="job-1")
+    status = process_video.execute(video.id, job_id="job-1")
 
-    assert processed.processing_status.value == "failed"
-    assert processed.latest_processing_error is not None
-    assert processed.latest_processing_error.attempt == 1
-    assert processed.latest_processing_error.error_type == "RuntimeError"
-    assert processed.latest_processing_error.error_message == "boom"
-    assert processed.latest_processing_error.job_id == "job-1"
+    assert status == video_repository.get_by_id(video.id).processing_status == VideoProcessingStatus.FAILED
+    [error] = video_repository.processing_errors[video.id]
+    assert (error.attempt, error.error_type, error.error_message, error.job_id) == (1, "RuntimeError", "boom", "job-1")
 
 
 @pytest.mark.unit

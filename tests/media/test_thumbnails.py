@@ -20,7 +20,8 @@ from app.modules.media.application.thumbnails import (
 )
 from app.modules.media.domain.events import ThumbnailChangeRequested, ThumbnailFailed, ThumbnailUpdated
 from app.modules.media.domain.jobs import ExtractThumbnail, NormalizeThumbnail
-from app.modules.media.domain.media import OriginalMissingError, VideoProcessingStatus
+from app.modules.media.domain.media import OriginalMissingError
+from app.modules.videos.public import VideoProcessingStatus
 from app.modules.media.domain.thumbnails import ThumbnailError, frame_instant, image_type
 from app.modules.media.infrastructure.video_storage import LocalVideoStorage
 from app.shared.domain.actor import Actor, Role
@@ -28,7 +29,7 @@ from app.shared.domain.jobs import PermanentJobError
 from tests.factories import make_video
 from tests.fakes import (
     FakeAuditLog,
-    FakeMediaProcessingRepository,
+    FakeClipProcessing,
     FakeOutbox,
     FakeUnitOfWork,
     FakeVideoRepository,
@@ -63,13 +64,13 @@ def test_an_image_type_comes_from_its_first_bytes() -> None:
 def world(tmp_path):
     videos = FakeVideoRepository()
     clip = videos.add(make_video(owner_id=owner.id, processing_status=VideoProcessingStatus.READY, duration_seconds=30.0))
-    repository, storage = FakeMediaProcessingRepository(videos), LocalVideoStorage(root_path=str(tmp_path))
+    clips, storage = FakeClipProcessing(videos), LocalVideoStorage(root_path=str(tmp_path))
     outbox, uow, audit, transcoder = FakeOutbox(), FakeUnitOfWork(), FakeAuditLog(), FakeVideoTranscoder()
-    request = RequestThumbnail(repository, storage, outbox, uow, audit, lambda: 0.0, lambda: 100)
+    request = RequestThumbnail(clips, storage, outbox, uow, audit, lambda: 0.0, lambda: 100)
 
     @contextmanager
     def services():
-        yield ThumbnailServices(repository, storage, transcoder, outbox, uow)
+        yield ThumbnailServices(clips, storage, transcoder, outbox, uow)
 
     return SimpleNamespace(
         clip=clip, videos=videos, storage=storage, outbox=outbox, uow=uow, audit=audit, transcoder=transcoder,

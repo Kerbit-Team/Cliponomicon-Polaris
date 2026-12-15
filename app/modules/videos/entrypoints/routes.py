@@ -36,15 +36,23 @@ from app.shared.wiring import (
     get_current_actor,
     get_idempotency_repository,
     get_optional_current_actor,
+    require_super_admin_actor,
 )
 from app.shared.domain.actor import Actor
 from app.modules.videos.application.delete_video import DeleteVideo
-from app.modules.media.application.errors import (
+from app.modules.media.public import (
+    ClipFiles,
+    FilesOfClips,
+    RetryProcessingError,
+    RetryVideoNotFoundError,
+    RetryVideoProcessing,
+    VideoAlreadyProcessedError,
     VideoDurationTooLongError,
     VideoDurationTooShortError,
     VideoFileEmptyError,
     VideoFileTooLargeError,
     VideoFileTooSmallError,
+    VideoNotFailedError,
     VideoUnsupportedMimeTypeError,
     VideoUploadError,
 )
@@ -84,9 +92,11 @@ from app.modules.videos.wiring import (
     get_link_opener,
     get_linked_video,
     get_get_video,
+    get_files_of_clips,
     get_interactions_of_clips,
     get_list_favorites,
     get_list_videos,
+    get_retry_video_processing,
     get_upload_video,
     get_update_video,
 )
@@ -104,22 +114,42 @@ VIDEO_UPLOAD_IDEMPOTENCY_SCOPE = "videos.upload"
 VIDEO_FILTER_DATE_FORMAT = "%d/%m/%Y"
 
 
-def _details(
-    videos: list[Video], current_user: Actor | None, interactions: InteractionsOfClips
-) -> list[VideoDetailResponse]:
-    """The clips as the API returns them, with their interactions read all at once (B-100)."""
-    read = interactions.read([video.id for video in videos], current_user.id if current_user is not None else None)
-    return [
-        VideoDetailResponse.from_domain(
-            video,
-            current_user=current_user,
-            is_favorite=video.id in read.favorite_ids,
-            reaction_counts=read.reaction_counts.get(video.id, {}),
-            comment_count=read.comment_counts.get(video.id, 0),
-            seen_at_by_video=read.seen_at,
-        )
-        for video in videos
-    ]
+class ClipDetails:
+    """The clips as the API returns them.
+
+    Why it exists:
+        What ``interactions`` and ``media`` know of the clips is read all at
+        once for the whole answer, not once per clip (B-100). It does not check
+        the ACL: give it clips the user may see.
+    """
+
+    def __init__(self, interactions: InteractionsOfClips, files: FilesOfClips) -> None:
+        self.interactions = interactions
+        self.files = files
+
+    def of(self, videos: list[Video], current_user: Actor | None) -> list[VideoDetailResponse]:
+        video_ids = [video.id for video in videos]
+        read = self.interactions.read(video_ids, current_user.id if current_user is not None else None)
+        files = self.files.read(video_ids)
+        return [
+            VideoDetailResponse.from_domain(
+                video,
+                current_user=current_user,
+                is_favorite=video.id in read.favorite_ids,
+                reaction_counts=read.reaction_counts.get(video.id, {}),
+                comment_count=read.comment_counts.get(video.id, 0),
+                seen_at_by_video=read.seen_at,
+                files=files.get(video.id, ClipFiles()),
+            )
+            for video in videos
+        ]
+
+
+def get_clip_details(
+    interactions: InteractionsOfClips = Depends(get_interactions_of_clips),
+    files: FilesOfClips = Depends(get_files_of_clips),
+) -> ClipDetails:
+    return ClipDetails(interactions, files)
 
 
 def _fields_set(request: VideoUpdateRequest) -> set[str]:
@@ -584,7 +614,7 @@ def list_videos(
     offset: int = Query(default=0, ge=0),
     current_user: Actor | None = Depends(get_optional_current_actor),
     list_videos_use_case: ListVideos = Depends(get_list_videos),
-    interactions: InteractionsOfClips = Depends(get_interactions_of_clips),
+    details: ClipDetails = Depends(get_clip_details),
 ) -> VideoListResponse:
     if seen is not None and current_user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="seen needs a session")
@@ -616,7 +646,7 @@ def list_videos(
     )
 
     return VideoListResponse(
-        items=_details(result.items, current_user, interactions), total=result.total, limit=limit, offset=offset
+        items=details.of(result.items, current_user), total=result.total, limit=limit, offset=offset
     )
 
 
@@ -626,11 +656,11 @@ def list_my_video_favorites(
     offset: int = Query(default=0, ge=0),
     current_user: Actor = Depends(get_current_actor),
     list_favorites: ListFavorites = Depends(get_list_favorites),
-    interactions: InteractionsOfClips = Depends(get_interactions_of_clips),
+    details: ClipDetails = Depends(get_clip_details),
 ) -> VideoListResponse:
     result = list_favorites.execute(current_user, limit=limit, offset=offset)
     return VideoListResponse(
-        items=_details(result.items, current_user, interactions), total=result.total, limit=limit, offset=offset
+        items=details.of(result.items, current_user), total=result.total, limit=limit, offset=offset
     )
 
 
@@ -639,7 +669,7 @@ def get_carousel(
     current_user: Actor | None = Depends(get_optional_current_actor),
     carousel: DailyCarousel = Depends(get_daily_carousel),
     get_video_use_case: GetVideo = Depends(get_get_video),
-    interactions: InteractionsOfClips = Depends(get_interactions_of_clips),
+    details: ClipDetails = Depends(get_clip_details),
 ) -> CarouselResponse:
     """Today's carousel (B-078, decision 37), without a session; each clip as in ``/videos``."""
     today = carousel.read()
@@ -649,7 +679,7 @@ def get_carousel(
             videos.append(get_video_use_case.execute(video_id, current_user))
         except (VideoNotFoundError, VideoPermissionError):
             continue  # public a moment ago; a rule naming this user, or a deletion since
-    return CarouselResponse(date=today.day, items=_details(videos, current_user, interactions))
+    return CarouselResponse(date=today.day, items=details.of(videos, current_user))
 
 
 @router.get("/videos/{video_id}", response_model=VideoDetailResponse)
@@ -657,14 +687,14 @@ def get_video(
     video_id: UUID,
     current_user: Actor | None = Depends(get_optional_current_actor),
     get_video_use_case: GetVideo = Depends(get_get_video),
-    interactions: InteractionsOfClips = Depends(get_interactions_of_clips),
+    details: ClipDetails = Depends(get_clip_details),
 ) -> VideoDetailResponse:
     try:
         video = get_video_use_case.execute(video_id, current_user)
     except (VideoNotFoundError, VideoPermissionError) as error:
         raise _map_video_error(error)
 
-    return _details([video], current_user, interactions)[0]
+    return details.of([video], current_user)[0]
 
 
 @router.patch("/videos/{video_id}", response_model=VideoDetailResponse)
@@ -673,7 +703,7 @@ def update_video(
     request: VideoUpdateRequest,
     current_user: Actor = Depends(get_current_actor),
     update_video_use_case: UpdateVideo = Depends(get_update_video),
-    interactions: InteractionsOfClips = Depends(get_interactions_of_clips),
+    details: ClipDetails = Depends(get_clip_details),
 ) -> VideoDetailResponse | JSONResponse:
     fields_set = _fields_set(request)
 
@@ -704,7 +734,39 @@ def update_video(
     except (VideoNotFoundError, VideoPermissionError) as error:
         raise _map_video_error(error)
 
-    return _details([video], current_user, interactions)[0]
+    return details.of([video], current_user)[0]
+
+
+_RETRY_ERROR_STATUS = {
+    RetryVideoNotFoundError: status.HTTP_404_NOT_FOUND,
+    VideoAlreadyProcessedError: status.HTTP_409_CONFLICT,
+    VideoNotFailedError: status.HTTP_409_CONFLICT,
+}
+
+
+@router.post("/videos/{video_id}/processing/retry", response_model=VideoDetailResponse)
+def retry_video_processing(
+    video_id: UUID,
+    current_user: Actor = Depends(require_super_admin_actor),
+    retry_processing: RetryVideoProcessing = Depends(get_retry_video_processing),
+    get_video_use_case: GetVideo = Depends(get_get_video),
+    files: FilesOfClips = Depends(get_files_of_clips),
+) -> VideoDetailResponse:
+    try:
+        retry_processing.execute(video_id, current_user)
+        video = get_video_use_case.execute(video_id, current_user)
+    except RetryProcessingError as error:
+        raise HTTPException(status_code=_RETRY_ERROR_STATUS[type(error)], detail=str(error)) from None
+    except (VideoNotFoundError, VideoPermissionError) as error:
+        raise _map_video_error(error)
+
+    return VideoDetailResponse.from_domain(
+        video,
+        current_user=current_user,
+        is_favorite=False,
+        reaction_counts={},
+        files=files.read([video_id]).get(video_id, ClipFiles()),
+    )
 
 
 @router.delete("/videos/{video_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -791,7 +853,7 @@ def open_link(
     linked_video: GetLinkedVideo = Depends(get_linked_video),
     grant: LinkGrant = Depends(get_grant_of_link),
     open_links: OpenLinks = Depends(get_link_opener),
-    interactions: InteractionsOfClips = Depends(get_interactions_of_clips),
+    details: ClipDetails = Depends(get_clip_details),
 ) -> LinkedVideoResponse:
     """The clip of a link. Each successful opening counts as one use."""
     try:
@@ -799,7 +861,7 @@ def open_link(
     except LinkUnavailableError:
         raise link_unavailable() from None
     open_links.record_use(grant)
-    detail = _details([video], current_user, interactions)[0]
+    detail = details.of([video], current_user)[0]
     return LinkedVideoResponse(
         **detail.model_dump(),
         link_actions=sorted(grant.link.actions, key=list(Action).index),

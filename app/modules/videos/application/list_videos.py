@@ -3,7 +3,6 @@ from datetime import date
 from uuid import UUID
 
 from app.modules.access.public import CheckAccess
-from app.modules.media.public import VideoProcessingStatus
 from app.shared.domain.actor import Actor
 from app.modules.videos.domain.ports import (
     VIDEO_LIST_DEFAULT_SORT_BY,
@@ -13,6 +12,7 @@ from app.modules.videos.domain.ports import (
     VideoListResult,
     VideoRepository,
 )
+from app.modules.videos.domain.video import VideoProcessingStatus
 
 
 @dataclass(frozen=True)

@@ -8,8 +8,9 @@ from uuid import UUID, uuid4
 
 from app.modules.media.domain.events import ThumbnailChangeRequested, ThumbnailFailed, ThumbnailUpdated
 from app.modules.media.domain.jobs import ExtractThumbnail, NormalizeThumbnail
-from app.modules.media.domain.media import PermanentProcessingError, VideoProcessingStatus
-from app.modules.media.domain.ports import MediaProcessingRepository, VideoStorage, VideoTranscoder
+from app.modules.media.domain.media import PermanentProcessingError
+from app.modules.videos.public import ClipProcessing, ClipState, VideoProcessingStatus
+from app.modules.media.domain.ports import VideoStorage, VideoTranscoder
 from app.modules.media.domain.thumbnails import ThumbnailError, thumbnail_file
 from app.shared.domain.actor import Actor, Role, has_role_at_least
 from app.shared.domain.audit import AuditEntry, AuditLog
@@ -74,7 +75,7 @@ class RequestThumbnail:
 
     def __init__(
         self,
-        repository: MediaProcessingRepository,
+        clips: ClipProcessing,
         storage: VideoStorage,
         outbox: Outbox,
         unit_of_work: UnitOfWork,
@@ -82,7 +83,7 @@ class RequestThumbnail:
         default_at_seconds: Callable[[], float],
         max_image_bytes: Callable[[], int],
     ) -> None:
-        self.repository = repository
+        self.clips = clips
         self.storage = storage
         self.outbox = outbox
         self.unit_of_work = unit_of_work
@@ -111,8 +112,8 @@ class RequestThumbnail:
         video = self._allowed(video_id, actor)
         return self._request(video, actor, "default", at_seconds=self.default_at_seconds())
 
-    def _allowed(self, video_id: UUID, actor: Actor):
-        video = self.repository.get_by_id(video_id)
+    def _allowed(self, video_id: UUID, actor: Actor) -> ClipState:
+        video = self.clips.state(video_id)
         if video is None:
             raise ThumbnailClipNotFoundError()
         if actor.id != video.owner_id and not has_role_at_least(actor.role, Role.ADMIN):
@@ -121,9 +122,9 @@ class RequestThumbnail:
             raise ThumbnailClipNotReadyError()
         return video
 
-    def _request(self, video, actor: Actor, source: str, *, at_seconds=None, upload=None, request_id=None):
+    def _request(self, video: ClipState, actor: Actor, source: str, *, at_seconds=None, upload=None, request_id=None):
         request_id = request_id or uuid4()
-        self.repository.request_thumbnail(video.id, request_id)
+        self.clips.request_thumbnail(video.id, request_id)
         self.outbox.add(
             ThumbnailChangeRequested(clip_id=video.id, request_id=request_id, at_seconds=at_seconds, upload=upload)
         )
@@ -145,7 +146,7 @@ class RequestThumbnail:
 
 @dataclass(frozen=True)
 class ThumbnailServices:
-    repository: MediaProcessingRepository
+    clips: ClipProcessing
     storage: VideoStorage
     transcoder: VideoTranscoder
     outbox: Outbox
@@ -175,7 +176,7 @@ class ChangeThumbnailHandler:
     def execute(self, order: ExtractThumbnail | NormalizeThumbnail) -> None:
         upload = getattr(order, "upload", None)
         with self.open_services() as services:
-            video = services.repository.get_by_id(order.clip_id)
+            video = services.clips.state(order.clip_id)
             if video is None or video.thumbnail_request_id != order.request_id:
                 services.storage.discard_thumbnail_work(order.clip_id, order.request_id, upload)
                 return  # the clip is gone, or a newer request replaced this one
@@ -191,7 +192,7 @@ class ChangeThumbnailHandler:
                     self._fail(services, order, upload, TEMPORARY_FAILURE)
                 raise
             # The database first: if a newer request arrived meanwhile, this file is not moved in.
-            version = services.repository.finish_thumbnail(order.clip_id, order.request_id, thumbnail_file(order.clip_id))
+            version = services.clips.finish_thumbnail(order.clip_id, order.request_id, thumbnail_file(order.clip_id))
             if version is None:
                 services.unit_of_work.commit()
                 services.storage.discard_thumbnail_work(order.clip_id, order.request_id, upload)
@@ -212,7 +213,7 @@ class ChangeThumbnailHandler:
         services.transcoder.normalize_image(source, work)
 
     def _fail(self, services: ThumbnailServices, order, upload: str | None, reason: str) -> None:
-        if services.repository.fail_thumbnail(order.clip_id, order.request_id, reason):
+        if services.clips.fail_thumbnail(order.clip_id, order.request_id, reason):
             services.outbox.add(ThumbnailFailed(clip_id=order.clip_id, request_id=order.request_id, error=reason))
         services.unit_of_work.commit()
         services.storage.discard_thumbnail_work(order.clip_id, order.request_id, upload)

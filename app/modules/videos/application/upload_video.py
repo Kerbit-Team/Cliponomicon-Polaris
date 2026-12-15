@@ -4,10 +4,9 @@ from typing import BinaryIO
 from uuid import UUID, uuid4
 
 from app.modules.access.public import ManageRules, RuleSpec, Scope
-from app.modules.media.domain.ports import VideoStorage
 from app.modules.videos.application.access import clip_facts
 from app.modules.videos.application.errors import check_catalog_references
-from app.modules.videos.domain.ports import CatalogReferences, VideoRepository
+from app.modules.videos.domain.ports import CatalogReferences, OriginalFiles, VideoRepository
 from app.modules.videos.domain.video import Video, VideoCreate
 from app.shared.domain.actor import Actor
 from app.shared.domain.unit_of_work import UnitOfWork
@@ -32,7 +31,7 @@ class UploadVideo:
     def __init__(
         self,
         video_repository: VideoRepository,
-        video_storage: VideoStorage,
+        video_storage: OriginalFiles,
         unit_of_work: UnitOfWork,
         manage_rules: ManageRules,
         catalog: CatalogReferences | None = None,

@@ -3,6 +3,14 @@
 Ficheros de vídeo: almacenamiento, FFmpeg, procesado, entrega y aviso a Discord.
 Antes de tocarlo, lee [media.md](../../../docs/rules/media.md).
 
+## Qué es de `media` y qué de `videos` (B-101)
+
+- `media` es dueño de los ficheros, las variantes y los errores (`ProcessingRecords` los escribe, `FilesOfClips` los lee por
+  lotes). El estado, el tamaño, la duración y la miniatura son columnas de `videos`, que filtra y ordena por ellas: se
+  cambian con `ClipProcessing` (`videos.public`), sin `commit`, para guardar las dos partes juntas.
+- **Primero el clip, después lo que cuelga de él:** `False` es que ya no existe, y no se escribe nada más.
+- **Sin importar en círculo:** de `videos`, solo `entrypoints` y `wiring.py` usan `media`, que no importa ese `wiring.py`.
+
 ## Flujo de procesado (orquestador, 1.8)
 
 Lo arranca `videos.clip.created` (subida) o `media.processing.requested` («Reprocesar»): flujo
@@ -11,22 +19,22 @@ Lo arranca `videos.clip.created` (subida) o `media.processing.requested` («Repr
 
 1. `jobs.media.clip.process` → `ProcessClipHandler` → `ProcessVideo.execute` (sesión propia por orden;
    cada cambio de estado con su `commit`). Si el clip ya está `ready`, no hace nada (la orden puede repetirse).
-   - `mark_processing` → `FfmpegVideoTranscoder.transcode`:
+   - `processing` → `FfmpegVideoTranscoder.transcode`:
      - ffprobe de origen (dimensiones, códec, duración, fecha de creación de metadatos).
      - Ajusta a la relación de aspecto más cercana (4:3, 16:9, 21:9) con scale+pad.
      - Genera `original_h264.mp4` (solo si el origen es AV1), `low_h264.mp4` (≤720p) y `thumbnail.jpg`,
        primero en `processing_tmp/<id>/` y luego los mueve a `variants/<id>/` y `thumbnails/<id>/`.
      - Cada FFmpeg tiene el límite de «Procesado › Tiempo máximo por trabajo»; si se pasa, es un fallo temporal.
-   - Éxito → `mark_processed` (`ready`, variantes, dimensiones, `source_created_at` de los metadatos si existe).
-   - Fallo → fila en `video_processing_errors` y `mark_failed`:
+   - Éxito → `ready`, dimensiones, `source_created_at` de los metadatos si existe, y las variantes.
+   - Fallo → el estado nuevo y una fila en `video_processing_errors`:
      - Permanente (`PermanentProcessingError`: original ausente o que ffprobe no lee) → `failed` y
        `PermanentJobError`: el flujo muere sin reintentos.
      - Temporal → `pending` si quedan reintentos de «Orquestación» (`last_attempt` falso), `failed` en el último.
 2. `jobs.notifications.discord.clip_ready`: el aviso a Discord, que vive en `notifications` desde B-102. Un error del
    webhook se reintenta y nunca cambia el estado del clip.
 
-«Reprocesar» (super_admin): `POST /videos/{id}/processing/retry` o el
-backoffice → `RetryVideoProcessing`: solo si está `failed` (409 si no); borra salidas, deja `pending`, escribe
+«Reprocesar» (super_admin): `POST /videos/{id}/processing/retry` o el backoffice, los dos en `videos`, que pinta el
+clip → `RetryVideoProcessing`: solo si está `failed` (409 si no); borra salidas, deja `pending`, escribe
 `media.processing.requested` y la auditoría en un solo `commit`.
 
 `app media resume-processing` (`app/bootstrap/media_cli.py`, 1.8b) → `ResumeProcessing`: escribe
@@ -59,6 +67,8 @@ Rutas del módulo `media` (`media/entrypoints/routes.py`); comprueban el permiso
   (es la URL que se publica en Discord).
 - `/videos/{id}/thumbnail`: JPEG.
 - Se sirven con `FileResponse` desde el proceso de la API (sin X-Accel/CDN).
+- `/links/{code}/stream`, `/thumbnail`, `/download` y `/clip` («Incrustar») dan las mismas respuestas por un enlace temporal
+  (B-069): su `GetVideo` pregunta al enlace (`get_get_video_by_link`), y todo fallo del enlace es el mismo 404.
 
 ## Almacenamiento en disco
 
@@ -94,27 +104,20 @@ sequenceDiagram
     JR->>PV: execute(clip_id, last_attempt)
     PV->>TR: transcode (cada FFmpeg con su límite)
     alt éxito
-        PV->>PV: mark_processed (ready)
+        PV->>PV: ready y variantes
         JR->>OB: worker.job.succeeded
         OR->>OB: jobs.notifications.discord.clip_ready
         OB->>JR: orden
         JR->>NT: clip_ready (una vez, si está activo y es público)
         JR->>OB: worker.job.succeeded → flujo completed
     else original ausente o ilegible
-        PV->>PV: mark_failed (failed)
+        PV->>PV: failed y su error
         JR->>OB: worker.job.failed permanent → flujo dead
     else fallo temporal
-        PV->>PV: mark_failed (pending; failed si era el último intento)
+        PV->>PV: pending y su error (failed si era el último intento)
         JR->>OB: worker.job.failed → el orquestador reintenta o marca dead
     end
 ```
-
-## Ficheros por un enlace temporal
-
-`/links/{code}/stream`, `/thumbnail`, `/download` y `/clip` (B-069) usan las mismas respuestas que las rutas de
-`/videos/{id}` y `/clip/{id}` (`_stream_response`, `_download_response`…), con un `GetVideo` que pregunta al enlace
-(`get_get_video_by_link`). «Incrustar» es `/links/{code}/clip`. Todo fallo del enlace, también la acción que no da,
-es el mismo 404.
 
 ## Diagrama: acceso a ficheros de vídeo
 

@@ -4,10 +4,11 @@ from abc import ABC, abstractmethod
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from typing import BinaryIO
 from uuid import UUID
 
 from app.modules.access.public import ViewFilter
-from app.modules.videos.domain.video import Video, VideoCreate
+from app.modules.videos.domain.video import Video, VideoCreate, VideoProcessingStatus
 
 VIDEO_LIST_DEFAULT_SORT_BY = "created_at"
 VIDEO_LIST_DEFAULT_SORT_DIRECTION = "desc"
@@ -31,7 +32,7 @@ class VideoListFilters:
     created_from: date | None = None
     created_to: date | None = None
     edited: bool | None = None
-    # The value of media's VideoProcessingStatus ("pending", "ready"…); a plain string keeps domain free of media.
+    # The value of VideoProcessingStatus ("pending", "ready"…).
     processing_status: str | None = None
     # Who may see what (B-068); None lists every clip, as for code that is not answering a person.
     access: ViewFilter | None = None
@@ -126,6 +127,77 @@ class VideoRepository(ABC):
 
 
 @dataclass(frozen=True)
+class ClipState:
+    """What ``media`` needs to know of a clip to process it or change its thumbnail."""
+
+    id: UUID
+    owner_id: UUID
+    owner_username: str | None
+    processing_status: VideoProcessingStatus
+    duration_seconds: float | None
+    thumbnail_request_id: UUID | None
+
+
+@dataclass(frozen=True)
+class ProcessedClip:
+    """What a clip learns of its file when processing ends."""
+
+    width: int
+    height: int
+    aspect_ratio: str  # the value of a VideoAspectRatio
+    duration_seconds: float
+    source_created_at: datetime | None  # None keeps the date the clip had
+    thumbnail_path: str
+
+
+class ClipProcessing(ABC):
+    """The processing status and the thumbnail of a clip, for ``media``, which does the work.
+
+    Why it exists:
+        They are columns of the clip because the listing filters and sorts by
+        them, but ``media`` decides when they change. It asks for the change
+        here, in its own transaction, so the status and the variants or the
+        error are saved together (B-101). Nothing here commits. Each change is
+        one ``UPDATE``; ``False`` means that the clip is gone.
+    """
+
+    @abstractmethod
+    def state(self, video_id: UUID) -> ClipState | None:
+        """The clip as it is now; ``None`` if there is no such clip."""
+
+    @abstractmethod
+    def ids_with_status(self, statuses: Iterable[VideoProcessingStatus]) -> list[UUID]:
+        """The clips in any of these states, the oldest first."""
+
+    @abstractmethod
+    def mark(self, video_id: UUID, status: VideoProcessingStatus) -> bool:
+        """Change the status alone."""
+
+    @abstractmethod
+    def save_processed(self, video_id: UUID, processed: ProcessedClip) -> bool:
+        """«ready», with what processing found out."""
+
+    @abstractmethod
+    def reset(self, video_id: UUID) -> bool:
+        """«pending», as if it had never been processed."""
+
+    @abstractmethod
+    def request_thumbnail(self, video_id: UUID, request_id: UUID) -> None:
+        """A thumbnail change is on its way: «pending», and ``request_id`` becomes the only one kept (B-074)."""
+
+    @abstractmethod
+    def finish_thumbnail(self, video_id: UUID, request_id: UUID, thumbnail_path: str) -> int | None:
+        """«ready» with the new file and one version more, only if ``request_id`` is still the last; the version.
+
+        The request is closed, so the same order run again finds nothing to do.
+        """
+
+    @abstractmethod
+    def fail_thumbnail(self, video_id: UUID, request_id: UUID, error: str) -> bool:
+        """«failed» with ``error``, only if ``request_id`` is still the last (and closes it); whether it was."""
+
+
+@dataclass(frozen=True)
 class ClipInteractions:
     """What people did with some clips, for one viewer. A clip without any is left out of each field."""
 
@@ -155,6 +227,20 @@ class InteractionsOfClips(ABC):
     @abstractmethod
     def favorite_ids(self, viewer_id: UUID) -> list[UUID]:
         """The viewer's favorites, the last one marked first."""
+
+
+class OriginalFiles(ABC):
+    """Where the file of a new clip is kept (media, wired in ``wiring.py``)."""
+
+    @abstractmethod
+    def save_original(
+        self, *, video_id: UUID, original_filename: str, content_type: str | None, file: BinaryIO
+    ) -> None:
+        """Raises media's ``VideoUploadError`` if the file does not meet the limits; nothing is left behind then."""
+
+    @abstractmethod
+    def delete_original(self, video_id: UUID) -> None:
+        """Undo ``save_original``."""
 
 
 class CatalogReferences(ABC):

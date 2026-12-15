@@ -12,11 +12,11 @@ from app.modules.media.domain.thumbnails import MAX_THUMBNAIL_WIDTH, ThumbnailEr
 from app.modules.media.domain.media import (
     OriginalMissingError,
     OriginalUnreadableError,
-    VideoAspectRatio,
     VideoProcessingResult,
     VideoVariantCreate,
     VideoVariantType,
 )
+from app.modules.videos.public import VideoAspectRatio
 from config.settings import settings
 
 

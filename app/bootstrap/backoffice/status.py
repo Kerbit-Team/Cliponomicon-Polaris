@@ -19,7 +19,7 @@ from app.modules.accounts.domain.ports import UserRepository
 from app.modules.accounts.entrypoints.backoffice import USERS_ROUTE
 from app.modules.orchestration.entrypoints.backoffice import DEAD_FLOWS_ROUTE, FLOWS_ROUTE
 from app.modules.videos.entrypoints.backoffice import VIDEOS_ROUTE
-from app.modules.media.public import VideoProcessingStatus
+from app.modules.videos.public import VideoProcessingStatus
 from app.modules.orchestration.domain.model import FlowStatus
 from app.modules.videos.application.list_videos import ListVideos, ListVideosQuery
 from app.modules.videos.domain.video import Video

@@ -9,7 +9,7 @@ from app.modules.videos.domain.video import (
     can_delete_video,
     can_edit_video,
 )
-from app.modules.media.domain.media import VideoProcessingStatus
+from app.modules.videos.public import VideoProcessingStatus
 from tests.factories import utc_now
 
 
@@ -36,8 +36,6 @@ def make_video(*, owner_id=None) -> Video:
         duration_seconds=None,
         source_created_at=None,
         thumbnail_path=None,
-        variants=[],
-        latest_processing_error=None,
         favorite_count=0,
         categories=[],
         tags=[],

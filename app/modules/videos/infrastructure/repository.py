@@ -14,7 +14,7 @@ from app.modules.videos.domain.ports import (
     ReadyClip,
     VideoRepository,
 )
-from app.modules.videos.domain.video import Video, VideoCreate
+from app.modules.videos.domain.video import Video, VideoCreate, VideoProcessingStatus
 from app.modules.videos.infrastructure.access_filter import access_condition
 from app.modules.videos.infrastructure.mappers import video_create_to_model, video_model_to_domain
 from app.modules.videos.infrastructure.models import (
@@ -64,8 +64,6 @@ class SqlAlchemyVideoRepository(VideoRepository):
                 selectinload(VideoModel.tag_assignments).selectinload(
                     VideoTagAssignmentModel.tag,
                 ),
-                selectinload(VideoModel.variants),
-                selectinload(VideoModel.processing_errors),
                 selectinload(VideoModel.owner),
             )
             .order_by(*self._list_order_by(filters))
@@ -148,7 +146,21 @@ class SqlAlchemyVideoRepository(VideoRepository):
         return result.rowcount or 0
 
     def _get_model(self, video_id: UUID) -> VideoModel | None:
-        return get_video_model(self.session, video_id)
+        statement = (
+            select(VideoModel)
+            .where(VideoModel.id == str(video_id))
+            .options(
+                selectinload(VideoModel.category_assignments).selectinload(
+                    VideoCategoryAssignmentModel.category,
+                ),
+                selectinload(VideoModel.tag_assignments).selectinload(
+                    VideoTagAssignmentModel.tag,
+                ),
+                selectinload(VideoModel.owner),
+            )
+        )
+
+        return self.session.scalar(statement)
 
     def _list_conditions(self, filters: VideoListFilters) -> list:
         conditions = []
@@ -243,8 +255,7 @@ class SqlAlchemyVideoRepository(VideoRepository):
         )
 
     def ready_clips(self, access, owner_id=None) -> list[ReadyClip]:
-        # "ready" is media's VideoProcessingStatus.READY, a plain string here like the listing filter.
-        conditions = [VideoModel.processing_status == "ready", access_condition(access)]
+        conditions = [VideoModel.processing_status == VideoProcessingStatus.READY.value, access_condition(access)]
         if owner_id is not None:
             conditions.append(VideoModel.owner_id == str(owner_id))
         clips = self.session.execute(
@@ -300,28 +311,3 @@ class SqlAlchemyVideoRepository(VideoRepository):
 
 def _texts(video_ids: Iterable[UUID]) -> list[str]:
     return [str(video_id) for video_id in video_ids]
-
-
-def get_video_model(session: Session, video_id: UUID) -> VideoModel | None:
-    """Load a video row with every relationship the domain mapper needs.
-
-    Why it exists: ``media`` writes the processing columns of the same row
-    (B-086, step 0.5) and must load it exactly like ``videos`` does.
-    """
-    statement = (
-        select(VideoModel)
-        .where(VideoModel.id == str(video_id))
-        .options(
-            selectinload(VideoModel.category_assignments).selectinload(
-                VideoCategoryAssignmentModel.category,
-            ),
-            selectinload(VideoModel.tag_assignments).selectinload(
-                VideoTagAssignmentModel.tag,
-            ),
-            selectinload(VideoModel.variants),
-            selectinload(VideoModel.processing_errors),
-            selectinload(VideoModel.owner),
-        )
-    )
-
-    return session.scalar(statement)

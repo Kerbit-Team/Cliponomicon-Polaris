@@ -9,14 +9,16 @@ from uuid import uuid4
 from app.modules.steam.domain.steam_game import SteamGame, SteamGameCreate
 from app.modules.accounts.domain.user import OIDC_PASSWORD_HASH, AuthProvider, User, UserCreate, UserRole
 from app.modules.access.public import ViewFilter
-from app.modules.videos.application.access import clip_facts
 from app.modules.videos.domain.ports import VideoListFilters, VideoListResult
 from app.modules.videos.domain.video import Video, VideoCreate, VideoOwner
-from app.modules.media.domain.media import (
-    VideoProcessingError,
-    VideoProcessingResult,
+from app.modules.videos.public import (
+    ClipState,
+    ProcessedClip,
+    VideoAspectRatio,
     VideoProcessingStatus,
+    clip_facts,
 )
+from app.modules.media.domain.media import ClipFiles, VideoProcessingError, VideoProcessingResult, VideoVariant
 from app.modules.catalog.domain.catalog import (
     VideoCategory,
     VideoCategoryCreate,
@@ -220,6 +222,7 @@ class FakeVideoRepository:
         self.reset: list[UUID] = []
         self.locked: list[set[UUID]] = []
         self.processing_errors: dict[UUID, list[VideoProcessingError]] = {}
+        self.variants: dict[UUID, list[VideoVariant]] = {}
         self.favorites: dict[tuple[UUID, UUID], None] = {}  # (video_id, user_id), in the order they were marked
         self.reactions: dict[tuple[UUID, UUID, str], VideoReaction] = {}
         self.views: dict[tuple[UUID, UUID], VideoView] = {}  # (video_id, user_id), B-070
@@ -438,18 +441,43 @@ class FakeVideoRepository:
         return self.videos.pop(video_id, None) is not None
 
 
-class FakeMediaProcessingRepository:
-    """In-memory processing double that shares state with a FakeVideoRepository.
-
-    Why it exists: the processing columns still live on the video row (B-086,
-    step 0.5), so the fake reads and writes the videos kept by the video fake.
-    """
+class FakeClipProcessing:
+    """``ClipProcessing`` of videos over the clips of a FakeVideoRepository, where the API reads them."""
 
     def __init__(self, video_repository: FakeVideoRepository) -> None:
         self.video_repository = video_repository
 
-    def get_by_id(self, video_id: UUID) -> Video | None:
-        return self.video_repository.get_by_id(video_id)
+    def state(self, video_id: UUID) -> ClipState | None:
+        video = self.video_repository.videos.get(video_id)
+        if video is None:
+            return None
+        return ClipState(
+            id=video.id,
+            owner_id=video.owner_id,
+            owner_username=video.owner.username if video.owner is not None else None,
+            processing_status=video.processing_status,
+            duration_seconds=video.duration_seconds,
+            thumbnail_request_id=video.thumbnail_request_id,
+        )
+
+    def ids_with_status(self, statuses):
+        return [video.id for video in self.video_repository.videos.values() if video.processing_status in statuses]
+
+    def mark(self, video_id: UUID, status: VideoProcessingStatus) -> bool:
+        return self._change(video_id, processing_status=status)
+
+    def save_processed(self, video_id: UUID, processed: ProcessedClip) -> bool:
+        values = dict(vars(processed), aspect_ratio=VideoAspectRatio(processed.aspect_ratio))
+        if processed.source_created_at is None:
+            del values["source_created_at"]
+        return self._change(video_id, processing_status=VideoProcessingStatus.READY, updated_at=utc_now(), **values)
+
+    def reset(self, video_id: UUID) -> bool:
+        self.video_repository.reset.append(video_id)
+        return self._change(
+            video_id, processing_status=VideoProcessingStatus.PENDING, width=None, height=None, aspect_ratio=None,
+            duration_seconds=None, source_created_at=None, thumbnail_path=None,
+        )
 
     def request_thumbnail(self, video_id: UUID, request_id: UUID) -> None:
         self._change(video_id, thumbnail_status="pending", thumbnail_error=None, thumbnail_request_id=request_id)
@@ -468,141 +496,46 @@ class FakeMediaProcessingRepository:
         video = self.video_repository.videos.get(video_id)
         if video is None or video.thumbnail_request_id != request_id:
             return False
-        self._change(video_id, thumbnail_status="failed", thumbnail_error=error, thumbnail_request_id=None)
+        return self._change(video_id, thumbnail_status="failed", thumbnail_error=error, thumbnail_request_id=None)
+
+    def _change(self, video_id: UUID, **changes) -> bool:
+        video = self.video_repository.videos.get(video_id)
+        if video is None:
+            return False
+        self.video_repository.videos[video_id] = replace(video, **changes)
         return True
 
-    def _change(self, video_id: UUID, **changes) -> None:
-        video = self.video_repository.videos.get(video_id)
-        if video is not None:
-            self.video_repository.videos[video_id] = replace(video, **changes)
 
-    @property
-    def processing_errors(self):
-        return self.video_repository.processing_errors
+class FakeProcessingRecords:
+    """``ProcessingRecords`` of media, kept in a FakeVideoRepository so that ``FakeFilesOfClips`` reads them."""
 
-    @property
-    def reset(self):
-        return self.video_repository.reset
+    def __init__(self, video_repository: FakeVideoRepository) -> None:
+        self.video_repository = video_repository
 
-    @property
-    def videos(self):
-        return self.video_repository.videos
-
-    def list_by_processing_status(
-        self,
-        statuses: list[str],
-    ) -> list[Video]:
-        status_values = set(statuses)
-        return [
-            video
-            for video in self.videos.values()
-            if video.processing_status.value in status_values
+    def replace_variants(self, video_id: UUID, variants) -> None:
+        self.video_repository.variants[video_id] = [
+            make_video_variant(video_id=video_id, **vars(variant)) for variant in variants
         ]
 
-    def mark_processing(self, video_id: UUID) -> Video | None:
-        video = self.videos.get(video_id)
-        if video is None:
-            return None
-
-        updated_video = replace(
-            video,
-            processing_status=VideoProcessingStatus.PROCESSING,
-        )
-        self.videos[video_id] = updated_video
-        return updated_video
-
-    def mark_processed(
-        self,
-        video_id: UUID,
-        result: VideoProcessingResult,
-    ) -> Video | None:
-        video = self.videos.get(video_id)
-        if video is None:
-            return None
-
-        now = utc_now()
-        variants = [
-            make_video_variant(
-                video_id=video_id,
-                variant_type=variant.variant_type,
-                codec=variant.codec,
-                container=variant.container,
-                width=variant.width,
-                height=variant.height,
-                bitrate_kbps=variant.bitrate_kbps,
-                size_bytes=variant.size_bytes,
-                path=variant.path,
+    def add_error(self, video_id: UUID, *, error_type, error_message, job_id, duration_ms) -> None:
+        errors = self.video_repository.processing_errors.setdefault(video_id, [])
+        errors.append(
+            VideoProcessingError(
+                id=uuid4(), video_id=video_id, attempt=len(errors) + 1, error_type=error_type,
+                error_message=error_message, job_id=job_id, duration_ms=duration_ms, created_at=utc_now(),
             )
-            for variant in result.variants
-        ]
-        updated_video = replace(
-            video,
-            processing_status=VideoProcessingStatus.READY,
-            width=result.width,
-            height=result.height,
-            aspect_ratio=result.aspect_ratio,
-            duration_seconds=result.duration_seconds,
-            source_created_at=result.source_created_at or video.source_created_at,
-            thumbnail_path=result.thumbnail_path,
-            variants=variants,
-            updated_at=now,
         )
-        self.videos[video_id] = updated_video
-        return updated_video
 
-    def mark_failed(
-        self,
-        video_id: UUID,
-        *,
-        error_type: str,
-        error_message: str,
-        job_id: str | None,
-        duration_ms: float | None,
-        will_retry: bool = False,
-    ) -> Video | None:
-        video = self.videos.get(video_id)
-        if video is None:
-            return None
 
-        errors = self.processing_errors.setdefault(video_id, [])
-        processing_error = VideoProcessingError(
-            id=uuid4(),
-            video_id=video_id,
-            attempt=len(errors) + 1,
-            error_type=error_type,
-            error_message=error_message,
-            job_id=job_id,
-            duration_ms=duration_ms,
-            created_at=utc_now(),
-        )
-        errors.append(processing_error)
-        updated_video = replace(
-            video,
-            processing_status=VideoProcessingStatus.PENDING if will_retry else VideoProcessingStatus.FAILED,
-            latest_processing_error=processing_error,
-        )
-        self.videos[video_id] = updated_video
-        return updated_video
+class FakeFilesOfClips:
+    """``FilesOfClips`` over what the processing double left in the same video fake."""
 
-    def reset_processing(self, video_id: UUID) -> Video | None:
-        video = self.videos.get(video_id)
-        if video is None:
-            return None
+    def __init__(self, video_repository: FakeVideoRepository) -> None:
+        self.video_repository = video_repository
 
-        self.reset.append(video_id)
-        updated_video = replace(
-            video,
-            processing_status=VideoProcessingStatus.PENDING,
-            width=None,
-            height=None,
-            aspect_ratio=None,
-            duration_seconds=None,
-            source_created_at=None,
-            thumbnail_path=None,
-            variants=[],
-        )
-        self.videos[video_id] = updated_video
-        return updated_video
+    def read(self, video_ids):
+        variants, errors = self.video_repository.variants, self.video_repository.processing_errors
+        return {i: ClipFiles(variants.get(i, []), errors[i][-1] if errors.get(i) else None) for i in video_ids}
 
 
 class FakeInteractionRepository:
@@ -953,12 +886,8 @@ class FakeVideoTranscoder:
         if self.result is not None:
             return self.result
 
-        from app.modules.media.domain.media import (
-            VideoAspectRatio,
-            VideoVariantCreate,
-            VideoVariantType,
-        )
-
+        from app.modules.media.domain.media import VideoVariantCreate, VideoVariantType
+        
         return VideoProcessingResult(
             width=1920,
             height=1080,

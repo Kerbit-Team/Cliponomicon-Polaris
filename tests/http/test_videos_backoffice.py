@@ -10,7 +10,8 @@ from mateu_ui.uidl import Identity
 
 from app.modules.accounts.domain.user import UserRole
 from app.modules.accounts.entrypoints.backoffice_auth import SESSION_COOKIE
-from app.modules.media.public import RetryVideoProcessing, VideoProcessingStatus
+from app.modules.media.public import RetryVideoProcessing
+from app.modules.videos.public import VideoProcessingStatus
 from app.modules.videos.application.delete_video import DeleteVideo
 from app.modules.videos.application.get_video import GetVideo
 from app.modules.videos.application.list_videos import ListVideos
@@ -18,7 +19,9 @@ from app.modules.videos.entrypoints import backoffice as videos_backoffice
 from tests.factories import make_user, make_video, make_video_variant
 from tests.fakes import (
     FakeAuditLog,
-    FakeMediaProcessingRepository,
+    FakeFilesOfClips,
+    FakeClipProcessing,
+    FakeProcessingRecords,
     FakeUnitOfWork,
     FakeOutbox,
     FakeVideoRepository,
@@ -42,13 +45,13 @@ def screens(monkeypatch):
         duration_seconds=75,
         width=1920,
         height=1080,
-        variants=[make_video_variant()],
     )
     failed = make_video(owner_id=owner_id, owner_username="ana", title="Roto", processing_status=VideoProcessingStatus.FAILED)
     hidden = make_video(owner_id=owner_id, owner_username="ana", title="Privado")
     videos = FakeVideoRepository([ready, failed, hidden])
+    videos.variants[ready.id] = [make_video_variant(video_id=ready.id)]
     storage, queue, uow, audit = FakeVideoStorage(), FakeOutbox(), FakeUnitOfWork(), FakeAuditLog()
-    media = FakeMediaProcessingRepository(videos)
+    clips, records = FakeClipProcessing(videos), FakeProcessingRecords(videos)
     rule_store = FakeAccessRuleRepository([AccessRule(REGISTERED, Effect.BLOCK, Action.VIEW, Scope.clip(hidden.id))])
     access = CheckAccess(rule_store)
 
@@ -59,7 +62,8 @@ def screens(monkeypatch):
             list_videos=ListVideos(videos, access),
             get_video=GetVideo(videos, access),
             delete_video=DeleteVideo(videos, uow, audit),
-            retry_processing=RetryVideoProcessing(media, storage, queue, uow, audit),
+            retry_processing=RetryVideoProcessing(clips, records, storage, queue, uow, audit),
+            files=FakeFilesOfClips(videos),
             rules=rules_console(rule_store, FakeRuleTargets(videos)),
         )
 
@@ -76,7 +80,7 @@ def screens(monkeypatch):
         return mateu.open("/videos", identity)
 
     return SimpleNamespace(
-        open_as=open_as, videos=videos, media=media, queue=queue, audit=audit, storage=storage,
+        open_as=open_as, videos=videos, queue=queue, audit=audit, storage=storage,
         ready=ready, failed=failed, hidden=hidden,
     )
 
@@ -160,7 +164,7 @@ def test_super_admin_reprocesses_a_failed_clip_and_it_is_audited(screens) -> Non
 
     assert result.last_message.text == "En cola para reprocesar: 1."
     assert [m.clip_id for m in screens.queue.messages] == [screens.failed.id]
-    assert screens.media.get_by_id(screens.failed.id).processing_status == VideoProcessingStatus.PENDING
+    assert screens.videos.get_by_id(screens.failed.id).processing_status == VideoProcessingStatus.PENDING
     assert [(e.action, e.result) for e in screens.audit.entries] == [("video.processing.retry", "success")]
 
 

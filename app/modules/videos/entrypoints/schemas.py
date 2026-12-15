@@ -20,18 +20,14 @@ from app.modules.catalog.entrypoints.schemas import VideoCategoryResponse, Video
 from app.modules.interactions.public import VideoReactionCountResponse
 from app.modules.videos.domain.video import (
     Video,
+    VideoAspectRatio,
     VideoOwner,
+    VideoProcessingStatus,
     can_delete_video,
     can_edit_video,
     video_popularity_score,
 )
-from app.modules.media.domain.media import (
-    VideoAspectRatio,
-    VideoProcessingError,
-    VideoProcessingStatus,
-    VideoVariant,
-    VideoVariantType,
-)
+from app.modules.media.public import ClipFiles, VideoProcessingError, VideoVariant, VideoVariantType
 from app.modules.settings.public import read_settings
 from app.modules.videos.public import VideosSettings
 
@@ -118,7 +114,9 @@ class VideoSummaryResponse(BaseModel):
     updated_at: datetime
 
     @classmethod
-    def from_domain(cls, video: Video, comment_count: int = 0) -> "VideoSummaryResponse":
+    def from_domain(
+        cls, video: Video, comment_count: int = 0, latest_error: VideoProcessingError | None = None
+    ) -> "VideoSummaryResponse":
         return cls(
             id=video.id,
             title=video.title,
@@ -135,8 +133,8 @@ class VideoSummaryResponse(BaseModel):
             edited_at=video.edited_at,
             processing_status=video.processing_status,
             latest_processing_error=(
-                VideoProcessingErrorResponse.from_domain(video.latest_processing_error)
-                if video.latest_processing_error is not None
+                VideoProcessingErrorResponse.from_domain(latest_error)
+                if latest_error is not None
                 else None
             ),
             favorite_count=video.favorite_count,
@@ -188,15 +186,16 @@ class VideoDetailResponse(VideoSummaryResponse):
         reaction_counts: dict[str, int],
         comment_count: int = 0,
         seen_at_by_video: dict[UUID, datetime | None] | None = None,
+        files: ClipFiles = ClipFiles(),
     ) -> "VideoDetailResponse":
         """``seen_at_by_video``: the clips the user has as seen; ``None`` leaves ``seen`` empty (anonymous)."""
         return cls(
-            **VideoSummaryResponse.from_domain(video, comment_count).model_dump(),
+            **VideoSummaryResponse.from_domain(video, comment_count, files.latest_error).model_dump(),
             original_filename=video.original_filename,
             playback_url=(
                 f"/videos/{video.id}/stream"
                 if video.processing_status == VideoProcessingStatus.READY
-                and video.variants
+                and files.variants
                 else None
             ),
             clip_url=f"/clip/{video.id}",
@@ -216,7 +215,7 @@ class VideoDetailResponse(VideoSummaryResponse):
             thumbnail_path=video.thumbnail_path,
             variants=[
                 VideoVariantResponse.from_domain(variant)
-                for variant in video.variants
+                for variant in files.variants
             ],
             is_owner=current_user is not None and current_user.id == video.owner_id,
             can_edit=can_edit_video(video, current_user),

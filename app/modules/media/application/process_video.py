@@ -1,9 +1,9 @@
 from time import perf_counter
 from uuid import UUID
 
-from app.modules.media.domain.media import PermanentProcessingError, VideoProcessingStatus
-from app.modules.media.domain.ports import MediaProcessingRepository, VideoTranscoder
-from app.modules.videos.domain.video import Video
+from app.modules.media.domain.media import PermanentProcessingError
+from app.modules.videos.public import ClipProcessing, ProcessedClip, VideoProcessingStatus
+from app.modules.media.domain.ports import ProcessingRecords, VideoTranscoder
 from app.shared.infrastructure.logging import get_logger
 from app.shared.domain.unit_of_work import UnitOfWork
 
@@ -20,7 +20,12 @@ class ProcessVideo:
         before saving its result), so a clip that is already ready is left as
         it is. A failure is recorded every time; the clip is «failed» when it is
         permanent (``PermanentProcessingError``) or on the last attempt, and
-        back to «pending» while the orchestrator will retry it.
+        back to «pending» while the orchestrator will retry it. The status is
+        kept by ``videos`` and the variants and errors by ``media``, always in
+        the same commit (B-101).
+
+    Returns:
+        The status the clip is left in; ``None`` if there is no such clip.
 
     Raises:
         The transcoder's error, when ``raise_on_error`` (the job runner
@@ -29,11 +34,13 @@ class ProcessVideo:
 
     def __init__(
         self,
-        media_repository: MediaProcessingRepository,
+        clips: ClipProcessing,
+        records: ProcessingRecords,
         video_transcoder: VideoTranscoder,
         unit_of_work: UnitOfWork,
     ) -> None:
-        self.media_repository = media_repository
+        self.clips = clips
+        self.records = records
         self.video_transcoder = video_transcoder
         self.unit_of_work = unit_of_work
 
@@ -44,30 +51,26 @@ class ProcessVideo:
         raise_on_error: bool = False,
         job_id: str | None = None,
         last_attempt: bool = True,
-    ) -> Video | None:
+    ) -> VideoProcessingStatus | None:
         started_at = perf_counter()
-        previous_video = self.media_repository.get_by_id(video_id)
-        if previous_video is not None and previous_video.processing_status == VideoProcessingStatus.READY:
+        clip = self.clips.state(video_id)
+        if clip is not None and clip.processing_status == VideoProcessingStatus.READY:
             logger.info("Video processing skipped reason=already_ready video_id=%s", video_id)
-            return previous_video
-        processing_video = self.media_repository.mark_processing(video_id)
+            return clip.processing_status
+        found = clip is not None and self.clips.mark(video_id, VideoProcessingStatus.PROCESSING)
         self.unit_of_work.commit()
-        if processing_video is None:
+        if not found:
             logger.warning("Video processing skipped reason=not_found video_id=%s", video_id)
             return None
-        previous_status = (
-            previous_video.processing_status.value
-            if previous_video is not None
-            else VideoProcessingStatus.PENDING.value
-        )
+        username = clip.owner_username or "-"
 
         logger.info(
             "Video processing started video_id=%s owner_id=%s username=%s "
             "previous_status=%s new_status=%s",
             video_id,
-            processing_video.owner_id,
-            processing_video.owner.username if processing_video.owner is not None else "-",
-            previous_status,
+            clip.owner_id,
+            username,
+            clip.processing_status.value,
             VideoProcessingStatus.PROCESSING.value,
         )
         try:
@@ -75,22 +78,23 @@ class ProcessVideo:
         except Exception as error:
             duration_ms = (perf_counter() - started_at) * 1000
             will_retry = not last_attempt and not isinstance(error, PermanentProcessingError)
-            failed_video = self.media_repository.mark_failed(
-                video_id,
-                error_type=type(error).__name__,
-                error_message=str(error),
-                job_id=job_id,
-                duration_ms=duration_ms,
-                will_retry=will_retry,
-            )
-            self.unit_of_work.commit()
             new_status = VideoProcessingStatus.PENDING if will_retry else VideoProcessingStatus.FAILED
+            found = self.clips.mark(video_id, new_status)
+            if found:
+                self.records.add_error(
+                    video_id,
+                    error_type=type(error).__name__,
+                    error_message=str(error),
+                    job_id=job_id,
+                    duration_ms=duration_ms,
+                )
+            self.unit_of_work.commit()
             logger.exception(
                 "Video processing failed video_id=%s owner_id=%s username=%s "
                 "previous_status=%s new_status=%s duration_ms=%.2f error_type=%s",
                 video_id,
-                processing_video.owner_id,
-                processing_video.owner.username if processing_video.owner is not None else "-",
+                clip.owner_id,
+                username,
                 VideoProcessingStatus.PROCESSING.value,
                 new_status.value,
                 duration_ms,
@@ -98,9 +102,21 @@ class ProcessVideo:
             )
             if raise_on_error:
                 raise
-            return failed_video
+            return new_status if found else None
 
-        processed_video = self.media_repository.mark_processed(video_id, result)
+        found = self.clips.save_processed(
+            video_id,
+            ProcessedClip(
+                width=result.width,
+                height=result.height,
+                aspect_ratio=result.aspect_ratio,
+                duration_seconds=result.duration_seconds,
+                source_created_at=result.source_created_at,
+                thumbnail_path=result.thumbnail_path,
+            ),
+        )
+        if found:  # it may have been deleted while FFmpeg worked
+            self.records.replace_variants(video_id, result.variants)
         self.unit_of_work.commit()
         duration_ms = (perf_counter() - started_at) * 1000
         logger.info(
@@ -108,8 +124,8 @@ class ProcessVideo:
             "previous_status=%s new_status=%s duration_ms=%.2f width=%s height=%s "
             "variants=%s",
             video_id,
-            processing_video.owner_id,
-            processing_video.owner.username if processing_video.owner is not None else "-",
+            clip.owner_id,
+            username,
             VideoProcessingStatus.PROCESSING.value,
             VideoProcessingStatus.READY.value,
             duration_ms,
@@ -117,4 +133,4 @@ class ProcessVideo:
             result.height,
             len(result.variants),
         )
-        return processed_video
+        return VideoProcessingStatus.READY if found else None

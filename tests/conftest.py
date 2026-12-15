@@ -10,7 +10,7 @@ from app.modules.interactions.wiring import (
     get_interaction_repository,
     get_view_repository,
 )
-from app.modules.media.wiring import get_media_processing_repository
+from app.modules.media.wiring import get_clip_processing, get_clip_repository, get_files_of_clips, get_processing_records
 from app.bootstrap.cli import generate_key
 from app.modules.settings.domain.model import StoredValue
 from app.modules.settings.domain.section import is_secret_field, plain_value
@@ -29,7 +29,9 @@ from tests.fakes import (
     FakeViewRepository,
     FakeAuthorNames,
     FakeCommentRepository,
-    FakeMediaProcessingRepository,
+    FakeFilesOfClips,
+    FakeClipProcessing,
+    FakeProcessingRecords,
     FakePasswordHasher,
     FakeSteamClient,
     FakeSteamGridDbClient,
@@ -264,9 +266,10 @@ def app(
         FakeCommentRepository(current_video_fake()),
     )
     app.dependency_overrides[get_author_names] = lambda: comment_authors
-    app.dependency_overrides[get_media_processing_repository] = lambda: FakeMediaProcessingRepository(
-        current_video_fake()
-    )
+    app.dependency_overrides[get_files_of_clips] = lambda: FakeFilesOfClips(current_video_fake())
+    app.dependency_overrides[get_clip_repository] = current_video_fake
+    app.dependency_overrides[get_clip_processing] = lambda: FakeClipProcessing(current_video_fake())
+    app.dependency_overrides[get_processing_records] = lambda: FakeProcessingRecords(current_video_fake())
     try:
         yield app
     finally:

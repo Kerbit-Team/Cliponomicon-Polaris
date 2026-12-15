@@ -29,7 +29,7 @@ def running_processing_clips(session: Session) -> set[UUID]:
 def _resume_processing_command(_args: argparse.Namespace, io: ConsoleIO, session_factory=None) -> int:
     import app.bootstrap.models  # noqa: F401 (registers every model)
     from app.modules.media.application.resume_processing import ResumeProcessing
-    from app.modules.media.infrastructure.repository import SqlAlchemyMediaProcessingRepository
+    from app.modules.videos.infrastructure.clip_processing import SqlAlchemyClipProcessing
     from app.shared.infrastructure.db.session import SessionLocal
     from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
     from app.shared.infrastructure.messaging.outbox import SqlAlchemyOutbox
@@ -37,7 +37,7 @@ def _resume_processing_command(_args: argparse.Namespace, io: ConsoleIO, session
     factory: Callable[[], Session] = session_factory or SessionLocal
     with factory() as session:
         resumed = ResumeProcessing(
-            SqlAlchemyMediaProcessingRepository(session), SqlAlchemyOutbox(session), SqlAlchemyUnitOfWork(session)
+            SqlAlchemyClipProcessing(session), SqlAlchemyOutbox(session), SqlAlchemyUnitOfWork(session)
         ).execute(running_processing_clips(session))
     print(f"Clips asked for processing again: {len(resumed)}.", file=io.stdout)
     for clip_id in resumed:

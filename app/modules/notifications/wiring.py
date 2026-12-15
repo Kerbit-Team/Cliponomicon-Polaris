@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.modules.access.public import Action, CheckAccess
 from app.modules.access.wiring import get_check_access, open_check_access
-from app.modules.media.domain.media import VideoProcessingStatus, VideoVariantType
+from app.modules.media.domain.media import VideoVariantType
+from app.modules.videos.public import VideoProcessingStatus
 from app.modules.media.domain.ports import VideoStorage
 from app.modules.media.wiring import get_video_storage
 from app.modules.notifications.application.notices import DiscordConfig, Notices

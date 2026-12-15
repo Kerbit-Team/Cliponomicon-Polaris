@@ -15,6 +15,7 @@ from app.modules.interactions.infrastructure.repository import (
     SqlAlchemyInteractionRepository,
     SqlAlchemyViewRepository,
 )
+from app.modules.media.wiring import get_files_of_clips
 from app.modules.videos.application.upload_video import UploadVideoCommand
 from app.modules.videos.wiring import get_interactions_of_clips, get_video_repository
 from app.shared.domain.actor import Actor, Role
@@ -82,6 +83,7 @@ def test_the_interactions_of_several_clips_come_together(session, owner) -> None
 def test_a_listing_makes_the_same_queries_for_one_clip_as_for_many(app, client, engine, session_factory, session, owner) -> None:
     _clips(session, owner, 5)
     app.dependency_overrides.pop(get_interactions_of_clips)
+    app.dependency_overrides.pop(get_files_of_clips)
     app.dependency_overrides[get_video_repository] = lambda: get_video_repository(session)
 
     def request_session():

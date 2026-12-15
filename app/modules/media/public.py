@@ -9,7 +9,22 @@ from app.modules.media.application.retry_processing import (  # noqa: F401 (publ
     VideoAlreadyProcessedError,
     VideoNotFailedError,
 )
-from app.modules.media.domain.media import VideoProcessingStatus  # noqa: F401 (public: clip processing states)
+from app.modules.media.application.errors import (  # noqa: F401 (public: why an upload is rejected)
+    VideoDurationTooLongError,
+    VideoDurationTooShortError,
+    VideoFileEmptyError,
+    VideoFileTooLargeError,
+    VideoFileTooSmallError,
+    VideoUnsupportedMimeTypeError,
+    VideoUploadError,
+)
+from app.modules.media.domain.media import (  # noqa: F401 (public: what processing left for a clip)
+    ClipFiles,
+    VideoProcessingError,
+    VideoVariant,
+    VideoVariantType,
+)
+from app.modules.media.domain.ports import FilesOfClips  # noqa: F401 (public: reads the above for a page of clips)
 from app.modules.media.domain.events import ProcessingRequested, ThumbnailChangeRequested  # noqa: F401 (public: events media writes)
 from app.modules.media.domain.jobs import (  # noqa: F401 (public: orders media runs)
     DeleteClipFiles,

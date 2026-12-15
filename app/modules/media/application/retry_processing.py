@@ -7,8 +7,8 @@ and ``/admin/videos/{id}/processing/retry``); the backoffice uses them too.
 from uuid import UUID
 
 from app.modules.media.domain.events import ProcessingRequested
-from app.modules.media.domain.media import VideoProcessingStatus
-from app.modules.media.domain.ports import MediaProcessingRepository, VideoStorage
+from app.modules.videos.public import ClipProcessing, VideoProcessingStatus
+from app.modules.media.domain.ports import ProcessingRecords, VideoStorage
 from app.shared.domain.actor import Actor
 from app.shared.domain.audit import AuditEntry, AuditLog
 from app.shared.domain.messaging import Outbox
@@ -44,19 +44,21 @@ class VideoNotFailedError(RetryProcessingError):
 class RetryVideoProcessing:
     def __init__(
         self,
-        media_repository: MediaProcessingRepository,
+        clips: ClipProcessing,
+        records: ProcessingRecords,
         video_storage: VideoStorage,
         outbox: Outbox,
         unit_of_work: UnitOfWork,
         audit_log: AuditLog,
     ) -> None:
-        self.media_repository = media_repository
+        self.clips = clips
+        self.records = records
         self.video_storage = video_storage
         self.outbox = outbox
         self.unit_of_work = unit_of_work
         self.audit_log = audit_log
 
-    def execute(self, video_id: UUID, actor: Actor):
+    def execute(self, video_id: UUID, actor: Actor) -> None:
         """Reset a failed clip to «pending» and ask for it to be processed again.
 
         Why it exists:
@@ -66,24 +68,21 @@ class RetryVideoProcessing:
             event (which starts the processing flow) and the audit entry are
             saved together, so the flow always finds the clip pending.
 
-        Returns:
-            The clip as it is after the reset.
-
         Raises:
             RetryVideoNotFoundError, VideoAlreadyProcessedError, VideoNotFailedError.
         """
-        video = self.media_repository.get_by_id(video_id)
-        if video is None:
+        clip = self.clips.state(video_id)
+        if clip is None:
             raise RetryVideoNotFoundError()
-        if video.processing_status == VideoProcessingStatus.READY:
+        if clip.processing_status == VideoProcessingStatus.READY:
             raise VideoAlreadyProcessedError()
-        if video.processing_status != VideoProcessingStatus.FAILED:
+        if clip.processing_status != VideoProcessingStatus.FAILED:
             raise VideoNotFailedError()
 
         self.video_storage.delete_processing_outputs(video_id)
-        reset_video = self.media_repository.reset_processing(video_id)
-        if reset_video is None:
+        if not self.clips.reset(video_id):
             raise RetryVideoNotFoundError()
+        self.records.replace_variants(video_id, [])
         self.outbox.add(ProcessingRequested(clip_id=video_id))
         self.audit_log.record(
             AuditEntry(
@@ -98,4 +97,3 @@ class RetryVideoProcessing:
         )
         self.unit_of_work.commit()
         logger.info("Video processing requested again video_id=%s requested_by=%s", video_id, actor.id)
-        return reset_video

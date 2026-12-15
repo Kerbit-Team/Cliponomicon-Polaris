@@ -19,8 +19,8 @@ Si la API se sirve con `APP_ROOT_PATH` (p. ej. `/api` detrás de Nginx), todas l
 | `/auth/*` | `accounts` | `accounts/entrypoints/auth_routes.py` |
 | `/users/*` | `accounts` | `accounts/entrypoints/user_routes.py` |
 | `/steam/*` | `steam` | `steam/entrypoints/routes.py` |
-| `/videos` (listar, subir), `/videos/{id}` (ver, editar, borrar) | `videos` | `videos/entrypoints/routes.py` |
-| `/videos/{id}/download`, `/stream`, `/thumbnail`, `/processing/retry`; `/clip/*` | `media` | `media/entrypoints/routes.py` |
+| `/videos` (listar, subir), `/videos/{id}` (ver, editar, borrar), `/videos/{id}/processing/retry` | `videos` | `videos/entrypoints/routes.py` |
+| `/videos/{id}/download`, `/stream`, `/thumbnail`; `/clip/*` | `media` | `media/entrypoints/routes.py` |
 | `/category/*` | `catalog` | `catalog/entrypoints/catalog_routes.py` |
 | `/tags/*` | `catalog` | `catalog/entrypoints/tag_routes.py` |
 | `/interactions/*` | `interactions` | `interactions/entrypoints/interactions_routes.py` |

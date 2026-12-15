@@ -3,7 +3,8 @@ from uuid import UUID
 
 import pytest
 
-from app.modules.media.infrastructure.repository import SqlAlchemyMediaProcessingRepository
+from app.modules.videos.infrastructure.clip_processing import SqlAlchemyClipProcessing
+from app.modules.videos.public import VideoProcessingStatus
 from app.modules.videos.application.upload_video import UploadVideoCommand
 from app.modules.videos.domain.ports import VideoListFilters
 from app.modules.videos.infrastructure.repository import SqlAlchemyVideoRepository
@@ -31,7 +32,7 @@ def test_list_filters_by_processing_status(session, owner) -> None:
     owner_id = UUID(owner.id)
     failed = _upload(session, owner_id, "Roto")
     _upload(session, owner_id, "Pendiente")
-    SqlAlchemyMediaProcessingRepository(session).mark_failed(failed.id, error_type="transcode", error_message="boom", job_id=None, duration_ms=None)
+    SqlAlchemyClipProcessing(session).mark(failed.id, VideoProcessingStatus.FAILED)
     SqlAlchemyUnitOfWork(session).commit()
     repository = SqlAlchemyVideoRepository(session)
 

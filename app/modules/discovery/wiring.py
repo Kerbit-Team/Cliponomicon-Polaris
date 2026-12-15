@@ -32,7 +32,7 @@ class _VideosPublicClipIds(PublicClipIds):
         return [clip.id for clip in self.videos.ready_clips(self.check_access.view_filter(None))]
 
     def still_public(self, clip_ids: Iterable[UUID]) -> set[UUID]:
-        from app.modules.media.public import VideoProcessingStatus
+        from app.modules.videos.public import VideoProcessingStatus
 
         public = set()
         for clip_id in clip_ids:  # at most 5

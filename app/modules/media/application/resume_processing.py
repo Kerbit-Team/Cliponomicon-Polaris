@@ -4,8 +4,7 @@ from collections.abc import Collection
 from uuid import UUID
 
 from app.modules.media.domain.events import ProcessingRequested
-from app.modules.media.domain.media import VideoProcessingStatus
-from app.modules.media.domain.ports import MediaProcessingRepository
+from app.modules.videos.public import ClipProcessing, VideoProcessingStatus
 from app.shared.domain.messaging import Outbox
 from app.shared.domain.unit_of_work import UnitOfWork
 from app.shared.infrastructure.logging import get_logger
@@ -26,18 +25,18 @@ class ResumeProcessing:
         are never touched.
     """
 
-    def __init__(self, media_repository: MediaProcessingRepository, outbox: Outbox, unit_of_work: UnitOfWork) -> None:
-        self.media_repository = media_repository
+    def __init__(self, clips: ClipProcessing, outbox: Outbox, unit_of_work: UnitOfWork) -> None:
+        self.clips = clips
         self.outbox = outbox
         self.unit_of_work = unit_of_work
 
     def execute(self, in_progress: Collection[UUID]) -> list[UUID]:
         """Returns the clips asked again; ``in_progress`` are those a running flow handles."""
         busy = set(in_progress)
-        clips = self.media_repository.list_by_processing_status([status.value for status in UNFINISHED])
-        resumed = [clip.id for clip in clips if clip.id not in busy]
+        unfinished = self.clips.ids_with_status(UNFINISHED)
+        resumed = [clip_id for clip_id in unfinished if clip_id not in busy]
         for clip_id in resumed:
             self.outbox.add(ProcessingRequested(clip_id=clip_id))
         self.unit_of_work.commit()
-        logger.info("Clip processing resumed clips=%s skipped=%s", len(resumed), len(clips) - len(resumed))
+        logger.info("Clip processing resumed clips=%s skipped=%s", len(resumed), len(unfinished) - len(resumed))
         return resumed

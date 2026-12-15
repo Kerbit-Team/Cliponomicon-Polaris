@@ -19,7 +19,8 @@ from app.modules.interactions.application.favorite_video import FavoriteVideo
 from app.modules.interactions.infrastructure.models import VideoFavoriteModel
 from app.modules.interactions.infrastructure.repository import SqlAlchemyInteractionRepository
 from app.modules.media.application.process_video import ProcessVideo
-from app.modules.media.infrastructure.repository import SqlAlchemyMediaProcessingRepository
+from app.modules.media.infrastructure.repository import SqlAlchemyProcessingRecords
+from app.modules.videos.infrastructure.clip_processing import SqlAlchemyClipProcessing
 from app.modules.videos.application.update_video import UpdateVideo, UpdateVideoCommand
 from app.modules.videos.application.upload_video import UploadVideoCommand
 from app.modules.videos.domain.ports import VideoListFilters
@@ -161,11 +162,12 @@ def test_processing_saves_each_state(session, session_factory, read, owner) -> N
 
     with session_factory() as worker_session:
         processed = ProcessVideo(
-            SqlAlchemyMediaProcessingRepository(worker_session),
+            SqlAlchemyClipProcessing(worker_session),
+            SqlAlchemyProcessingRecords(worker_session),
             ObservingTranscoder(),
             SqlAlchemyUnitOfWork(worker_session),
         ).execute(video.id)
 
     assert seen_during_transcode == ["processing"]
-    assert processed.processing_status.value == "ready"
+    assert processed.value == "ready"
     assert [model.processing_status for model in read(select(VideoModel))] == ["ready"]

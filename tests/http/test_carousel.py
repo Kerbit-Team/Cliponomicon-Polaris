@@ -5,7 +5,7 @@ import pytest
 from app.modules.access.public import ANONYMOUS, AccessRule, Action, Effect, Scope, Subject
 from app.modules.accounts.wiring import get_current_user, get_optional_current_user
 from app.modules.discovery.wiring import get_carousel_store
-from app.modules.media.domain.media import VideoProcessingStatus
+from app.modules.videos.public import VideoProcessingStatus
 from app.modules.videos.wiring import get_video_repository
 from tests.fakes import FakeCarouselStore
 

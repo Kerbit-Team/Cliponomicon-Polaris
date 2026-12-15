@@ -36,12 +36,18 @@ from app.modules.interactions.infrastructure.repository import (
     SqlAlchemyInteractionRepository,
     SqlAlchemyViewRepository,
 )
-from app.modules.videos.domain.ports import CatalogReferences, ClipInteractions, InteractionsOfClips, VideoRepository
+from app.modules.videos.domain.ports import CatalogReferences, ClipInteractions, InteractionsOfClips, OriginalFiles, VideoRepository
 from app.modules.videos.infrastructure.repository import SqlAlchemyVideoRepository
-from app.modules.media.public import RetryVideoProcessing
+from app.modules.media.public import FilesOfClips, RetryVideoProcessing
 from app.modules.discovery.public import DailyCarousel
 from app.modules.discovery.wiring import build_daily_carousel, get_carousel_store
-from app.modules.media.wiring import get_media_processing_repository, get_video_storage
+from app.modules.media.wiring import (
+    get_clip_processing,
+    get_files_of_clips,
+    get_processing_records,
+    get_retry_video_processing,  # noqa: F401 (the routes of videos reach it through this wiring)
+    get_video_storage,
+)
 from app.shared.infrastructure.audit import SqlAlchemyAuditLog
 from app.shared.infrastructure.db.session import SessionLocal, get_db
 from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
@@ -142,6 +148,21 @@ def get_update_video(
     return UpdateVideo(video_repository, unit_of_work, catalog)
 
 
+class _OriginalFiles(OriginalFiles):
+    """``OriginalFiles`` over the storage of media."""
+
+    def __init__(self, storage: VideoStorage) -> None:
+        self.storage = storage
+
+    def save_original(self, *, video_id, original_filename, content_type, file):
+        self.storage.save_original(
+            video_id=video_id, original_filename=original_filename, content_type=content_type, file=file
+        )
+
+    def delete_original(self, video_id):
+        self.storage.delete_original(video_id)
+
+
 def get_upload_video(
     video_repository: VideoRepository = Depends(get_video_repository),
     video_storage: VideoStorage = Depends(get_video_storage),
@@ -150,7 +171,7 @@ def get_upload_video(
     catalog: CatalogReferences = Depends(get_catalog_references),
 ) -> UploadVideo:
     # The same request session for both: the clip and its rules are saved in one commit.
-    return UploadVideo(video_repository, video_storage, unit_of_work, manage_rules, catalog)
+    return UploadVideo(video_repository, _OriginalFiles(video_storage), unit_of_work, manage_rules, catalog)
 
 
 def get_clip_access_rules(
@@ -164,14 +185,6 @@ def get_clip_access_rules(
 get_my_links = get_manage_links
 get_link_opener = get_open_links
 get_grant_of_link = get_link_grant
-
-
-def get_get_video_by_link(
-    video_repository: VideoRepository = Depends(get_video_repository),
-    grant: LinkGrant = Depends(get_link_grant),
-) -> GetVideo:
-    """``GetVideo`` that asks a temporary link instead of the ACL (B-069); for the file routes of ``media``."""
-    return GetVideo(video_repository, grant)
 
 
 def get_linked_video(
@@ -204,6 +217,7 @@ class VideosServices:
     get_video: GetVideo
     delete_video: DeleteVideo
     retry_processing: RetryVideoProcessing
+    files: FilesOfClips
     rules: RulesConsole  # the clip's access rules in the detail (B-068)
 
 
@@ -222,12 +236,14 @@ def open_videos_services(session_factory: Callable[[], Session] | None = None) -
         video_storage = get_video_storage()
         check_access = open_check_access(session)
         yield VideosServices(
+            files=get_files_of_clips(session),
             rules=build_rules_console(session),
             list_videos=ListVideos(video_repository, check_access),
             get_video=GetVideo(video_repository, check_access),
             delete_video=DeleteVideo(video_repository, unit_of_work, audit_log),
             retry_processing=RetryVideoProcessing(
-                get_media_processing_repository(session),
+                get_clip_processing(session),
+                get_processing_records(session),
                 video_storage,
                 SqlAlchemyOutbox(session),
                 unit_of_work,

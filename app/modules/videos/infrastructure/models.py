@@ -1,5 +1,4 @@
 from datetime import datetime
-from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from sqlalchemy import (
@@ -18,10 +17,6 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.shared.infrastructure.db.base import Base
 from app.modules.accounts.infrastructure.models import UserModel
 from app.modules.catalog.infrastructure.models import VideoCategoryModel, VideoTagModel
-
-if TYPE_CHECKING:
-    # Defined in media (B-086, step 0.5); SQLAlchemy resolves them by name at runtime.
-    from app.modules.media.infrastructure.models import VideoProcessingErrorModel, VideoVariantModel
 
 
 class VideoModel(Base):
@@ -85,15 +80,6 @@ class VideoModel(Base):
     tag_assignments: Mapped[list["VideoTagAssignmentModel"]] = relationship(
         back_populates="video",
         cascade="all, delete-orphan",
-    )
-    variants: Mapped[list["VideoVariantModel"]] = relationship(
-        back_populates="video",
-        cascade="all, delete-orphan",
-    )
-    processing_errors: Mapped[list["VideoProcessingErrorModel"]] = relationship(
-        back_populates="video",
-        cascade="all, delete-orphan",
-        order_by="VideoProcessingErrorModel.attempt",
     )
     owner: Mapped[UserModel] = relationship()
 

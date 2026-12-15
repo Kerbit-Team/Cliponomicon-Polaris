@@ -7,7 +7,7 @@ import pytest
 from app.modules.access.public import ANONYMOUS, AccessRule, Action, Effect, Scope
 from app.modules.accounts.wiring import get_current_user, get_optional_current_user
 from app.modules.clippers.wiring import get_category_names, get_clipper_profile_repository, get_clipper_users
-from app.modules.media.domain.media import VideoProcessingStatus
+from app.modules.videos.public import VideoProcessingStatus
 from app.modules.videos.wiring import get_video_repository
 from tests.factories import make_video_category
 from tests.fakes import FakeCategoryNames, FakeClipperProfileRepository, FakeClipperUsers

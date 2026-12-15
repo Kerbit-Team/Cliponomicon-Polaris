@@ -7,7 +7,8 @@ import pytest
 from app.modules.access.domain.links import LinkAudience, TemporaryLink, hash_code
 from app.modules.access.public import ANONYMOUS, REGISTERED, AccessRule, Action, Effect, Scope
 from app.modules.accounts.wiring import get_current_user, get_optional_current_user
-from app.modules.media.domain.media import VideoProcessingStatus, VideoVariantType
+from app.modules.media.domain.media import VideoVariantType
+from app.modules.videos.public import VideoProcessingStatus
 from app.modules.media.wiring import get_video_storage
 from app.modules.videos.wiring import get_video_repository
 from app.shared.infrastructure.db.types import utc_now
@@ -20,9 +21,8 @@ FILES = ("/stream", "/thumbnail", "/download", "/clip")
 @pytest.fixture
 def clip(app, tmp_path, video_factory, video_repository, video_storage, access_rules):
     """A ready clip, with its files, that the ACL hides from everyone but its owner."""
-    video = video_repository.add(
-        video_factory(processing_status=VideoProcessingStatus.READY, variants=[make_video_variant()])
-    )
+    video = video_repository.add(video_factory(processing_status=VideoProcessingStatus.READY))
+    video_repository.variants[video.id] = [make_video_variant(video_id=video.id)]
     for name, paths, key in (
         ("original.mp4", video_storage.original_paths, video.id),
         ("thumb.jpg", video_storage.thumbnail_paths, video.id),
