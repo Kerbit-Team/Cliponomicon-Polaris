@@ -131,6 +131,8 @@ Decisiones abiertas para el cambio de arquitectura y para V2. Al cerrar una, se 
     - Lo que no es un flujo (arranque o parada del worker, cambios de escala del supervisor) se emite como eventos `worker.*`.
     - La tabla `worker_events` se borra cuando la nueva vista funcione, no antes.
     - La auditoría ("quién hizo qué") se decide en el bloque de seguridad; el `actorid` de cada evento ya da la base.
+    - (2026-12-09) La auditoría se queda en la transacción del caso de uso, no como consumidor de eventos: la entrada y
+      el cambio se guardan juntos o ninguno, y un consumidor podría perderla o escribirla tarde.
 
 ### Trabajos, worker y supervisor
 
