@@ -340,3 +340,8 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
 - **Devops:** migración `a3d9f5c1e7b4`. En MySQL y MariaDB reescribe `users` y `video_categories` para ampliar sus columnas de
   imagen, y las bloquea mientras dura; con pocas filas es un momento. En PostgreSQL no hace nada.
 - **Changelog:** subir un avatar de entre 64 KB y 2 MB ya no da un error 500 en MySQL.
+
+## Contraseña de la base con caracteres especiales (2026-12-15)
+
+- **Devops:** la contraseña de `DATABASE_URL` ya puede llevar `@`, `:`, `/` o `%`, codificados (`%40`, `%3A`, `%2F`, `%25`). Antes,
+  las migraciones fallaban y la API no arrancaba.
