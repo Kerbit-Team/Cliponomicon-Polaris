@@ -166,6 +166,8 @@ def test_status_panel_shows_a_card_per_figure_and_marks_the_problems(status_scre
     alerts = {title for title, card in cards.items() if card.get("trend") == "down"}
     # A failed clip, a dead flow, a fallen worker and no super admin; the rest are fine.
     assert alerts == {"Fallidos", "Flujos muertos", "Workers activos", "Usuarios"}
+    # The workers are listed right below, so their card leads nowhere (B-134).
+    assert not cards["Workers activos"].get("actionId")
     assert screen.shows("Roto") and screen.shows("w-killed") and screen.shows("Caído") and screen.shows("62 %")
 
     status_screen["up"] = False
@@ -181,7 +183,6 @@ def test_status_panel_shows_a_card_per_figure_and_marks_the_problems(status_scre
         ("openFailedVideos", "/videos?status=FAILED"),
         ("openDeadFlows", "/dead-flows"),
         ("openFlows", "/flows"),
-        ("openWorkerEvents", "/worker-events"),
         ("openUsers", "/users"),
     ],
 )
@@ -225,5 +226,5 @@ def test_menu_has_the_audit_screen_and_the_status_home(quiet_status_panel) -> No
         "Contenido > Vídeos", "Contenido > Comentarios", "Contenido > Reglas de acceso", "Contenido > Enlaces temporales",
         "Usuarios > Usuarios", "Usuarios > Sesiones",
         "Operación > Flujos", "Operación > Flujos muertos", "Operación > Tareas programadas",
-        "Operación > Eventos del worker", "Operación > Auditoría",
+        "Operación > Auditoría",
     ]

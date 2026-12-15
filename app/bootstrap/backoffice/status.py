@@ -17,7 +17,6 @@ from mateu_ui.uidl.more_components import Grid, GridColumn
 from app.modules.accounts.application.overview import AccountsOverview, get_accounts_overview
 from app.modules.accounts.domain.ports import UserRepository
 from app.modules.accounts.entrypoints.backoffice import USERS_ROUTE
-from app.modules.media.entrypoints.backoffice import WORKER_EVENTS_ROUTE
 from app.modules.orchestration.entrypoints.backoffice import DEAD_FLOWS_ROUTE, FLOWS_ROUTE
 from app.modules.videos.entrypoints.backoffice import VIDEOS_ROUTE
 from app.modules.media.public import VideoProcessingStatus
@@ -180,7 +179,6 @@ CARD_ROUTES = {
     "openFailedVideos": f"/{VIDEOS_ROUTE}?status=FAILED",  # the listing reads its filters from the URL
     "openFlows": f"/{FLOWS_ROUTE}",
     "openDeadFlows": f"/{DEAD_FLOWS_ROUTE}",
-    "openWorkerEvents": f"/{WORKER_EVENTS_ROUTE}",
     "openUsers": f"/{USERS_ROUTE}",
 }
 # A card whose figure means something is wrong shows a red «▼ Revisar» (the renderer ignores a card's style).
@@ -229,7 +227,7 @@ def build_cards(
             description="Flujo JOBS", alert=nats_down,
         ),
         "workers": _card(
-            "Workers activos", f"{running} de {len(workers)}", "openWorkerEvents", alert=fallen or not workers,
+            "Workers activos", f"{running} de {len(workers)}", alert=fallen or not workers,
         ),
         "users": _card(
             "Usuarios", accounts.total_users, "openUsers", alert=not accounts.has_super_admin,
@@ -312,10 +310,6 @@ class InstanceStatus(Dashboard):
     @action()
     def open_dead_flows(self) -> str:
         return CARD_ROUTES["openDeadFlows"]
-
-    @action()
-    def open_worker_events(self) -> str:
-        return CARD_ROUTES["openWorkerEvents"]
 
     @action()
     def open_users(self) -> str:

@@ -9,19 +9,7 @@ from app.modules.media.application.retry_processing import (  # noqa: F401 (publ
     VideoAlreadyProcessedError,
     VideoNotFailedError,
 )
-from app.modules.media.application.worker_events import (  # noqa: F401 (public: read worker events, until B-134)
-    GetWorkerEvent,
-    ListWorkerEvents,
-    WorkerEventNotFoundError,
-)
 from app.modules.media.domain.media import VideoProcessingStatus  # noqa: F401 (public: clip processing states)
-from app.modules.media.domain.operations import (  # noqa: F401 (public: worker-event data, until B-134)
-    NewWorkerEvent,
-    WorkerEvent,
-    WorkerEventFilters,
-    WorkerEventLog,
-    WorkerEventPage,
-)
 from app.modules.media.domain.events import ProcessingRequested, ThumbnailChangeRequested  # noqa: F401 (public: events media writes)
 from app.modules.media.domain.jobs import (  # noqa: F401 (public: orders media runs)
     DeleteClipFiles,
@@ -42,14 +30,6 @@ def video_storage_root() -> str:
     from config.settings import settings
 
     return settings.video_storage_path
-
-
-def record_worker_event(event: "NewWorkerEvent") -> None:
-    """Save a worker event on its own session; errors are logged, never raised (for the worker)."""
-    from app.modules.media.infrastructure.worker_events import record_worker_event_safely
-    from app.shared.infrastructure.db.session import SessionLocal
-
-    record_worker_event_safely(event, SessionLocal)
 
 
 class UploadSettings(SettingsSection):

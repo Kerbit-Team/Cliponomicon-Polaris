@@ -46,7 +46,7 @@ Antes de proponerlo (sale de la antigua persona `architect`):
 - ¿Respeta la dirección de dependencias y tiene puerto y fake cada dependencia externa nueva?
 - ¿Cambia un contrato que consume el frontend? Se apunta en `docs/notes/release-v2.md`; no se espera a su equipo.
 - ¿Necesita migración? ¿Es reversible (`downgrade`)?
-- ¿Qué se registra en logs, `worker_events` o auditoría?
+- ¿Qué se registra en logs, eventos o auditoría?
 - ¿Cómo se prueba cada paso? Un paso pequeño, una verificación.
 
 ## Cómo se verá

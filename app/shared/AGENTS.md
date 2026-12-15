@@ -42,7 +42,7 @@ sequenceDiagram
 - Lo usan los casos de uso de cuentas (`accounts/application/user_management.py` y `RegisterUser` con `actor`), tanto desde
   `/users` y `/auth/register` como desde el backoffice. Acciones: `user.create`, `user.update` (con los valores antes y después),
   `user.delete` y `user.password.set` (solo cuando un admin pone la contraseña de otro; nunca se guarda la contraseña).
-- Fechas (1.5d, B-125): `created_at` de la auditoría y de `worker_events` es `DATETIME(6)` en MySQL/MariaDB
+- Fechas (1.5d, B-125): `created_at` de la auditoría es `DATETIME(6)` en MySQL/MariaDB
   (`PreciseDateTime` de `app/shared/infrastructure/db/types.py`) y lo pone el código con `utc_now()`, sin valor por defecto
   en la base. Así las acciones del mismo segundo conservan su orden.
 - Más acciones auditadas: `video.processing.retry` y `video.delete` (1.3c-2); `queue.job.requeue`, `queue.job.delete` y
