@@ -41,6 +41,7 @@ Usuarios, roles, login local y OIDC, tokens, y la implementación del puerto de 
   - `shared` solo declara esas dependencias (el puerto). `accounts` las implementa (`get_current_actor_from_user`, a partir
     de `get_current_user`) y `app.bootstrap` las conecta con `app.dependency_overrides` al crear la app.
   - Los tests que simulan `get_current_user` siguen valiendo, porque la implementación pasa por ahí.
+- **Un usuario repetido deshace solo su cambio** (`begin_nested`), al crear y al editar, no el resto de la transacción (B-105).
 - Roles con rango: `user`(1) < `admin`(2) < `super_admin`(3).
   - `can_create_user_with_role`: super_admin crea admin/user, admin crea user; nadie crea super_admin.
   - `can_manage_user`: solo se gestiona a rangos estrictamente inferiores (más uno mismo, con límites).
