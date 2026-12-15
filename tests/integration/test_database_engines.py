@@ -17,6 +17,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import NullPool
 
 import app.bootstrap.models  # noqa: F401  (registers every model)
+from app.modules.accounts.entrypoints.user_routes import MAX_AVATAR_BYTES
 from app.modules.accounts.infrastructure.models import UserModel
 from app.modules.accounts.infrastructure.repository import SqlAlchemyUserRepository
 from app.modules.backups.domain.ports import DatabaseBackupError
@@ -168,6 +169,19 @@ def test_the_migrated_tables_are_those_of_the_models(engine) -> None:
         changes = compare_metadata(MigrationContext.configure(connection, opts={"compare_type": True}), Base.metadata)
     # PostgreSQL does not repeat a unique constraint that is the same as the primary key of its table.
     assert [change for change in changes if change[1].name not in SAME_AS_THE_PRIMARY_KEY] == []
+
+
+# --- the sizes ---------------------------------------------------------------------
+
+
+def test_the_biggest_avatar_the_api_takes_fits(session) -> None:
+    user, image = _user("ana"), b"\x89PNG\r\n\x1a\n".ljust(MAX_AVATAR_BYTES, b"\xff")
+    user.avatar_image = image
+    session.add(user)
+    session.commit()
+    session.expire_all()
+
+    assert user.avatar_image == image
 
 
 # --- the comparisons -----------------------------------------------------------------

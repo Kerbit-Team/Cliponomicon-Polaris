@@ -1,11 +1,11 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, LargeBinary, String, Text, func
+from sqlalchemy import Boolean, DateTime, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 from uuid import uuid4
 
 from app.shared.infrastructure.db.base import Base
-from app.shared.infrastructure.db.types import UniqueName
+from app.shared.infrastructure.db.types import ImageBytes, UniqueName
 
 
 class UserModel(Base):
@@ -17,7 +17,7 @@ class UserModel(Base):
     display_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
     bio: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
-    avatar_image: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    avatar_image: Mapped[bytes | None] = mapped_column(ImageBytes, nullable=True)
 
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
 
