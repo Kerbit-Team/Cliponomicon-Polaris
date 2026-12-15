@@ -1,4 +1,6 @@
 from abc import ABC, abstractmethod
+from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 from app.modules.accounts.domain.user import User, UserCreate, UserRole
@@ -6,6 +8,29 @@ from app.modules.accounts.domain.user import User, UserCreate, UserRole
 
 class UserPersistenceConflictError(Exception):
     pass
+
+
+@dataclass(frozen=True)
+class UserName:
+    """What other modules show of an account."""
+
+    id: UUID
+    username: str
+    display_name: str | None
+
+
+class UserNames(ABC):
+    """The names of several accounts, for the modules that keep only their ids.
+
+    Why it exists:
+        Whoever shows a page (the clips and their owners) asks once for all of
+        it, always with the current names, and without loading whole accounts
+        (avatar and password hash included). It does not check who is asking.
+    """
+
+    @abstractmethod
+    def read(self, user_ids: Iterable[UUID]) -> dict[UUID, UserName]:
+        """In one query; an account that no longer exists is not there."""
 
 
 class UserRepository(ABC):

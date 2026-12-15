@@ -5,7 +5,6 @@ import pytest
 from app.modules.accounts.domain.user import UserRole
 from app.modules.videos.domain.video import (
     Video,
-    VideoOwner,
     can_delete_video,
     can_edit_video,
 )
@@ -19,11 +18,6 @@ def make_video(*, owner_id=None) -> Video:
     return Video(
         id=uuid4(),
         owner_id=resolved_owner_id,
-        owner=VideoOwner(
-            id=resolved_owner_id,
-            username="owner",
-            display_name=None,
-        ),
         title="Clip",
         description="Context",
         original_filename="clip.mp4",
@@ -37,8 +31,8 @@ def make_video(*, owner_id=None) -> Video:
         source_created_at=None,
         thumbnail_path=None,
         favorite_count=0,
-        categories=[],
-        tags=[],
+        category_ids=[],
+        tag_ids=[],
         created_at=now,
         updated_at=now,
     )

@@ -58,13 +58,8 @@ class SqlAlchemyVideoRepository(VideoRepository):
             select(VideoModel)
             .where(*conditions)
             .options(
-                selectinload(VideoModel.category_assignments).selectinload(
-                    VideoCategoryAssignmentModel.category,
-                ),
-                selectinload(VideoModel.tag_assignments).selectinload(
-                    VideoTagAssignmentModel.tag,
-                ),
-                selectinload(VideoModel.owner),
+                selectinload(VideoModel.category_assignments),
+                selectinload(VideoModel.tag_assignments),
             )
             .order_by(*self._list_order_by(filters))
             .limit(limit)
@@ -150,13 +145,8 @@ class SqlAlchemyVideoRepository(VideoRepository):
             select(VideoModel)
             .where(VideoModel.id == str(video_id))
             .options(
-                selectinload(VideoModel.category_assignments).selectinload(
-                    VideoCategoryAssignmentModel.category,
-                ),
-                selectinload(VideoModel.tag_assignments).selectinload(
-                    VideoTagAssignmentModel.tag,
-                ),
-                selectinload(VideoModel.owner),
+                selectinload(VideoModel.category_assignments),
+                selectinload(VideoModel.tag_assignments),
             )
         )
 

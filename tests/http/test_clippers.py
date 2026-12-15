@@ -49,7 +49,7 @@ def _as(app, user) -> None:
 
 @pytest.mark.http
 def test_a_clipper_appears_with_its_star_clip_and_anyone_reads_it(app, client, world):
-    star = world.clip(world.ana, categories=[world.games])
+    star = world.clip(world.ana, category_ids=[world.games.id])
     _as(app, world.ana)
     assert client.put("/me/clipper/star-clip", json={"video_id": str(star.id)}).status_code == 204
     _as(app, None)

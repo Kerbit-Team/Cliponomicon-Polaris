@@ -15,8 +15,13 @@ from app.modules.interactions.infrastructure.repository import (
     SqlAlchemyInteractionRepository,
     SqlAlchemyViewRepository,
 )
+from app.modules.accounts.wiring import get_user_names
+from app.modules.catalog.domain.catalog import VideoCategoryCreate, VideoTagCreate
+from app.modules.catalog.infrastructure.repository import SqlAlchemyVideoCategoryRepository, SqlAlchemyVideoTagRepository
+from app.modules.catalog.wiring import get_read_catalog
 from app.modules.media.wiring import get_files_of_clips
 from app.modules.videos.application.upload_video import UploadVideoCommand
+from app.modules.videos.infrastructure.repository import SqlAlchemyVideoRepository
 from app.modules.videos.wiring import get_interactions_of_clips, get_video_repository
 from app.shared.domain.actor import Actor, Role
 from app.shared.infrastructure.db.session import get_db
@@ -81,7 +86,13 @@ def test_the_interactions_of_several_clips_come_together(session, owner) -> None
 
 @pytest.mark.db
 def test_a_listing_makes_the_same_queries_for_one_clip_as_for_many(app, client, engine, session_factory, session, owner) -> None:
-    _clips(session, owner, 5)
+    category = SqlAlchemyVideoCategoryRepository(session).create(VideoCategoryCreate(name="Juegos"))
+    tag = SqlAlchemyVideoTagRepository(session).create(VideoTagCreate(name="boss"))
+    for clip in _clips(session, owner, 5):
+        SqlAlchemyVideoRepository(session).update_metadata(clip, category_ids=[category.id], tag_ids=[tag.id])
+    SqlAlchemyUnitOfWork(session).commit()
+    app.dependency_overrides.pop(get_user_names)
+    app.dependency_overrides.pop(get_read_catalog)
     app.dependency_overrides.pop(get_interactions_of_clips)
     app.dependency_overrides.pop(get_files_of_clips)
     app.dependency_overrides[get_video_repository] = lambda: get_video_repository(session)
@@ -97,7 +108,9 @@ def test_a_listing_makes_the_same_queries_for_one_clip_as_for_many(app, client, 
     def queries(limit: int) -> int:
         session.expire_all()
         statements.clear()
-        assert len(client.get(f"/videos?limit={limit}").json()["items"]) == limit
+        items = client.get(f"/videos?limit={limit}").json()["items"]
+        assert [[c["name"] for c in i["categories"] + i["tags"]] for i in items] == [["Juegos", "boss"]] * limit
+        assert {item["owner"]["username"] for item in items} == {"owner"}
         return len(statements)
 
     assert queries(1) == queries(5)

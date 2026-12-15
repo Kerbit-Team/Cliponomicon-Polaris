@@ -142,8 +142,8 @@ y `steam`. `app/shared` solo tiene lo genérico. Lo que se exige siempre:
   `domain`. `domain` sin FastAPI ni SQLAlchemy. Las rutas no usan `infrastructure` directamente.
 - **Desde fuera de un módulo solo se usa su `public.py`**; `shared` no depende de ningún módulo.
   `app.bootstrap` y los `wiring.py` pueden importar cualquier módulo, porque montan las piezas.
-- **`lint-imports` lo comprueba** (`.importlinter`). Las excepciones de `ignore_imports` (B-086)
-  **solo pueden reducirse**; una nueva se acuerda con el usuario.
+- **`lint-imports` lo comprueba** (`.importlinter`), sin excepciones desde el 2026-12-15 (B-086). Una nueva
+  **se acuerda antes con el usuario**.
 - **Cada carpeta de `app/` tiene `__init__.py`**; sin él, import-linter no la ve.
 
 ## Reglas de código

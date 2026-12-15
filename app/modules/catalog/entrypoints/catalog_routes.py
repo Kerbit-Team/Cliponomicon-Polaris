@@ -4,7 +4,6 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from app.shared.wiring import get_unit_of_work, require_admin_actor
-from app.modules.steam.wiring import get_steamgriddb_client
 from app.shared.domain.actor import Actor
 from app.modules.catalog.domain.ports import VideoCategoryRepository
 from app.modules.catalog.domain.catalog import VideoCategoryCreate, VideoCategorySource
@@ -16,7 +15,7 @@ from app.modules.catalog.entrypoints.schemas import (
     VideoCategoryCreateRequest,
     VideoCategoryResponse,
 )
-from app.modules.catalog.wiring import get_video_category_repository
+from app.modules.catalog.wiring import get_steamgriddb_client, get_video_category_repository
 from app.shared.infrastructure.providers.steam.steamgriddb_client import (
     SteamGridDbClient,
     SteamGridDbConfigurationError,

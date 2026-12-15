@@ -1,4 +1,5 @@
 import json
+from collections.abc import Iterable
 from datetime import datetime
 from uuid import UUID
 
@@ -6,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.modules.accounts.domain.ports import UserPersistenceConflictError, UserRepository
+from app.modules.accounts.domain.ports import UserName, UserNames, UserPersistenceConflictError, UserRepository
 from app.modules.accounts.domain.user import OIDC_PASSWORD_HASH, AuthProvider, User, UserCreate, UserRole
 from app.modules.accounts.infrastructure.mappers import (
     user_create_to_model,
@@ -14,6 +15,20 @@ from app.modules.accounts.infrastructure.mappers import (
 )
 from app.modules.accounts.infrastructure.models import UserModel
 from app.shared.infrastructure.db.unit_of_work import flush_changes
+
+
+class SqlAlchemyUserNames(UserNames):
+    def __init__(self, session: Session) -> None:
+        self.session = session
+
+    def read(self, user_ids: Iterable[UUID]) -> dict[UUID, UserName]:
+        wanted = {str(user_id) for user_id in user_ids}
+        if not wanted:
+            return {}
+        rows = self.session.execute(
+            select(UserModel.id, UserModel.username, UserModel.display_name).where(UserModel.id.in_(wanted))
+        )
+        return {UUID(user_id): UserName(UUID(user_id), username, name) for user_id, username, name in rows}
 
 
 class SqlAlchemyUserRepository(UserRepository):

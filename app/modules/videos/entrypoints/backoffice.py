@@ -31,6 +31,8 @@ from app.modules.media.public import (
 )
 from app.modules.videos.application.errors import VideoNotFoundError, VideoPermissionError
 from app.modules.videos.application.list_videos import ListVideosQuery
+from app.modules.accounts.public import UserName
+from app.modules.videos.entrypoints.clip_labels import ClipLabels, ReadClipLabels
 from app.modules.videos.domain.video import Video, VideoProcessingStatus
 from app.shared.domain.actor import Role
 from app.shared.entrypoints.backoffice import backoffice_actor, require_super_admin
@@ -131,15 +133,15 @@ def _size(size_bytes: int) -> str:
     return f"{size_bytes / (1024 * 1024):.1f} MB"
 
 
-def _owner(video: Video) -> str:
-    return video.owner.username if video.owner is not None else str(video.owner_id)
+def _owner(video: Video, owners: dict[UUID, UserName]) -> str:
+    return owners[video.owner_id].username if video.owner_id in owners else str(video.owner_id)
 
 
-def _row(video: Video) -> VideoRow:
+def _row(video: Video, owners: dict[UUID, UserName]) -> VideoRow:
     return VideoRow(
         id=str(video.id),
         title=video.title,
-        owner=_owner(video),
+        owner=_owner(video, owners),
         status=STATUS_LABELS[video.processing_status],
         duration=_duration(video.duration_seconds),
         favorites=video.favorite_count,
@@ -147,19 +149,19 @@ def _row(video: Video) -> VideoRow:
     )
 
 
-def _detail(video: Video, files: ClipFiles) -> VideoDetail:
+def _detail(video: Video, files: ClipFiles, labels: ClipLabels) -> VideoDetail:
     error = files.latest_error
     return VideoDetail(
         title=video.title,
         description=video.description,
-        owner=_owner(video),
+        owner=_owner(video, labels.owners),
         status=STATUS_LABELS[video.processing_status],
         original_filename=video.original_filename,
         resolution=f"{video.width}×{video.height}" if video.width and video.height else "",
         duration=_duration(video.duration_seconds),
         favorites=video.favorite_count,
-        categories=", ".join(category.name for category in video.categories),
-        tags=", ".join(tag.name for tag in video.tags),
+        categories=", ".join(category.name for category in labels.categories(video)),
+        tags=", ".join(tag.name for tag in labels.tags(video)),
         uploaded=_when(video.created_at),
         last_error=f"{error.error_type}: {error.error_message} ({_when(error.created_at)})" if error else "",
         variants=[
@@ -208,7 +210,8 @@ class VideosListing(
         actor = backoffice_actor()
         with _open_videos_services() as services:
             result = services.list_videos.execute(query, actor)
-        return ListingData(rows=[_row(video) for video in result.items], total_elements=result.total)
+            owners = services.users.read({video.owner_id for video in result.items})
+        return ListingData(rows=[_row(video, owners) for video in result.items], total_elements=result.total)
 
     def view(self, id, http=None) -> VideoDetail:
         actor = backoffice_actor()
@@ -219,7 +222,8 @@ class VideosListing(
                 raise UserFacingException("Ese vídeo ya no existe.") from None
             rules = services.rules.of_clip(actor, video.id)
             files = services.files.read([video.id]).get(video.id, ClipFiles())
-        detail = _detail(video, files)
+            labels = ReadClipLabels(services.users, services.catalog).read([video])
+        detail = _detail(video, files, labels)
         detail.access_rules = [
             ClipRuleRow(subject=text.subject, effect=text.effect, action=text.action)
             for text in map(describe_rule, rules)

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Iterable
 from uuid import UUID
 
 from app.modules.catalog.domain.catalog import (
@@ -23,6 +24,10 @@ class VideoCategoryRepository(ABC):
     @abstractmethod
     def get_by_id(self, category_id: UUID) -> VideoCategory | None:
         pass
+
+    @abstractmethod
+    def by_ids(self, category_ids: Iterable[UUID]) -> list[VideoCategory]:
+        """Those that exist, in no particular order."""
 
     @abstractmethod
     def create(self, category: VideoCategoryCreate) -> VideoCategory:
@@ -49,6 +54,10 @@ class VideoTagRepository(ABC):
     @abstractmethod
     def get_by_id(self, tag_id: UUID) -> VideoTag | None:
         pass
+
+    @abstractmethod
+    def by_ids(self, tag_ids: Iterable[UUID]) -> list[VideoTag]:
+        """Those that exist, in no particular order."""
 
     @abstractmethod
     def search(

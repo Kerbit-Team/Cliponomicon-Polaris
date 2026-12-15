@@ -14,7 +14,6 @@ from app.modules.videos.infrastructure.models import (
     VideoModel,
     VideoTagAssignmentModel,
 )
-from app.modules.catalog.infrastructure.models import VideoCategoryModel, VideoTagModel
 from app.modules.interactions.infrastructure.models import VideoFavoriteModel, VideoReactionModel
 from tests.factories import utc_now
 
@@ -67,30 +66,16 @@ def test_video_model_to_domain_preserves_video_fields() -> None:
         created_at=now,
         updated_at=now,
     )
-    category = VideoCategoryModel(
-        id=str(category_id),
-        name="Highlights",
-        created_at=now,
-        updated_at=now,
-    )
-    tag = VideoTagModel(
-        id=str(tag_id),
-        name="boss-fight",
-        created_at=now,
-        updated_at=now,
-    )
     model.category_assignments = [
         VideoCategoryAssignmentModel(
             video_id=str(video_id),
             category_id=str(category_id),
-            category=category,
         )
     ]
     model.tag_assignments = [
         VideoTagAssignmentModel(
             video_id=str(video_id),
             tag_id=str(tag_id),
-            tag=tag,
         )
     ]
 
@@ -106,8 +91,8 @@ def test_video_model_to_domain_preserves_video_fields() -> None:
     assert video.processing_status == VideoProcessingStatus.READY
     assert video.aspect_ratio == VideoAspectRatio.RATIO_16_9
     assert video.favorite_count == 3
-    assert [category.name for category in video.categories] == ["Highlights"]
-    assert [tag.name for tag in video.tags] == ["boss-fight"]
+    assert video.category_ids == [category_id]
+    assert video.tag_ids == [tag_id]
 
 
 @pytest.mark.unit

@@ -33,6 +33,9 @@ clip↔categoría y clip↔tag. Emite `videos.clip.created`, `videos.clip.update
   `videos` aplica la ACL, pagina y carga los clips. Un clip que la persona ya no puede ver no sale ni cuenta en el total.
 - **Lo que otros módulos piden de un clip está en `Clips`** (`public.py`): sus datos para la ACL, cuáles se pueden ver,
   títulos, bloqueo y `favorite_count`. No hace `commit`: guarda quien lo llama, en su transacción (B-098).
+- **El clip guarda solo los ids de su dueño, sus categorías y sus tags** (B-086, B-104). Sus nombres son de `accounts` y
+  `catalog`, y los lee `ReadClipLabels` (`entrypoints/clip_labels.py`) una vez por respuesta. Las claves foráneas siguen,
+  por nombre de tabla: quien use los modelos importa antes `app.bootstrap.models`.
 - **El estado de procesado y la miniatura los cambia `media` con `ClipProcessing`** (`public.py`), también sin `commit`
   (B-101). Son columnas de `videos`; qué guarda cada uno está en [media](../media/AGENTS.md).
 - Editar metadata: propietario, admin o super_admin. Borrar: propietario o super_admin
@@ -111,5 +114,4 @@ stateDiagram-v2
 
 ## Pendiente
 
-- Cruces que quedan de la fase 0: `videos` lee el nombre del dueño de `users` (B-104) y usa por dentro `catalog` (B-086).
 - ACL de V2 (B-068, decisión 27) y enlaces temporales (decisión 28).

@@ -66,7 +66,7 @@ def test_each_change_of_status_saves_both_sides(session, session_factory, owner)
     assert (video.aspect_ratio.value, variants, error.attempt) == ("16:9", ["low_h264"], 2)
 
     clips = SqlAlchemyClipProcessing(session)
-    assert (clips.state(clip).owner_username, clips.state(clip).duration_seconds) == ("owner", 12.5)
+    assert (clips.state(clip).owner_id, clips.state(clip).duration_seconds) == (UUID(owner.id), 12.5)
     clips.reset(clip)
     SqlAlchemyProcessingRecords(session).replace_variants(clip, [])
     SqlAlchemyUnitOfWork(session).commit()

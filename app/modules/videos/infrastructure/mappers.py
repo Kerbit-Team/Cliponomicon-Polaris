@@ -1,32 +1,13 @@
 from uuid import UUID
 
-from app.modules.catalog.infrastructure.mappers import (
-    video_category_model_to_domain,
-    video_tag_model_to_domain,
-)
-from app.modules.videos.domain.video import Video, VideoAspectRatio, VideoCreate, VideoOwner, VideoProcessingStatus
+from app.modules.videos.domain.video import Video, VideoAspectRatio, VideoCreate, VideoProcessingStatus
 from app.modules.videos.infrastructure.models import VideoModel
 
 
 def video_model_to_domain(model: VideoModel) -> Video:
-    categories = [
-        video_category_model_to_domain(assignment.category)
-        for assignment in model.category_assignments
-    ]
-    tags = [video_tag_model_to_domain(assignment.tag) for assignment in model.tag_assignments]
-
     return Video(
         id=UUID(model.id),
         owner_id=UUID(model.owner_id),
-        owner=(
-            VideoOwner(
-                id=UUID(model.owner.id),
-                username=model.owner.username,
-                display_name=model.owner.display_name,
-            )
-            if model.owner is not None
-            else None
-        ),
         title=model.title,
         description=model.description,
         original_filename=model.original_filename,
@@ -44,8 +25,8 @@ def video_model_to_domain(model: VideoModel) -> Video:
         source_created_at=model.source_created_at,
         thumbnail_path=model.thumbnail_path,
         favorite_count=model.favorite_count,
-        categories=categories,
-        tags=tags,
+        category_ids=[UUID(assignment.category_id) for assignment in model.category_assignments],
+        tag_ids=[UUID(assignment.tag_id) for assignment in model.tag_assignments],
         created_at=model.created_at,
         updated_at=model.updated_at,
         thumbnail_status=model.thumbnail_status,

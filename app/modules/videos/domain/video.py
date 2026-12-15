@@ -6,7 +6,6 @@ from uuid import UUID
 from app.shared.domain.actor import Actor, Role
 from app.shared.domain.events import RecordsEvents
 from app.modules.videos.domain.events import ClipCreated, ClipDeleted, ClipUpdated
-from app.modules.catalog.domain.catalog import VideoCategory, VideoTag
 
 
 class VideoAspectRatio(str, Enum):
@@ -25,13 +24,6 @@ class VideoProcessingStatus(str, Enum):
 
 
 @dataclass
-class VideoOwner:
-    id: UUID
-    username: str
-    display_name: str | None
-
-
-@dataclass
 class VideoCreate:
     owner_id: UUID
     title: str
@@ -47,8 +39,7 @@ class VideoCreate:
 @dataclass
 class Video(RecordsEvents):
     id: UUID
-    owner_id: UUID
-    owner: VideoOwner | None
+    owner_id: UUID  # of accounts, which has the name
     title: str
     description: str
     original_filename: str
@@ -62,8 +53,8 @@ class Video(RecordsEvents):
     source_created_at: datetime | None
     thumbnail_path: str | None
     favorite_count: int
-    categories: list[VideoCategory]
-    tags: list[VideoTag]
+    category_ids: list[UUID]  # of catalog, which has their names
+    tag_ids: list[UUID]
     created_at: datetime
     updated_at: datetime
     # A thumbnail change (B-074); the value of media's ThumbnailStatus, a plain string like processing filters.

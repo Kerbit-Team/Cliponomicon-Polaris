@@ -10,6 +10,7 @@ from jose import JWTError, jwt
 from pydantic import ValidationError
 
 from app.modules.accounts.application.login import (
+    AccessTokenService,
     InactiveUserError,
     InvalidCredentialsError,
     LoginResult,
@@ -62,7 +63,6 @@ from app.modules.accounts.wiring import (
     get_register_user,
     require_admin,
 )
-from app.modules.accounts.infrastructure.jwt_service import JwtService
 from app.modules.accounts.domain.user import User
 from app.shared.infrastructure.logging import get_logger
 from app.modules.accounts.public import CorsSettings, OidcSettings, RefreshTokenDelivery, SessionSettings
@@ -366,7 +366,7 @@ def refresh(
     response: Response,
     body: RefreshTokenRequest | None = Body(default=None),
     refresh_session: RefreshSession = Depends(get_refresh_session),
-    jwt_service: JwtService = Depends(get_jwt_service),
+    access_tokens: AccessTokenService = Depends(get_jwt_service),
 ):
     """Swap the refresh token (cookie or body) for a new pair; the old one stops working (decision 25)."""
     token = _presented_refresh_token(request, body)
@@ -387,7 +387,7 @@ def refresh(
         request,
         response,
         LoginResult(
-            access_token=jwt_service.create_access_token(result.user, result.session.id),
+            access_token=access_tokens.create_access_token(result.user, result.session.id),
             refresh_token=result.refresh_token,
             token_type="bearer",
             user=user_to_public(result.user),
@@ -502,7 +502,7 @@ def oidc_exchange(
     request: Request,
     response: Response,
     exchange: ExchangeCode = Depends(get_exchange_code),
-    jwt_service: JwtService = Depends(get_jwt_service),
+    access_tokens: AccessTokenService = Depends(get_jwt_service),
 ) -> LoginResponse:
     """Swap the code of the OIDC redirect for the tokens, as ``/auth/login`` returns them."""
     _ensure_oidc_enabled()
@@ -519,7 +519,7 @@ def oidc_exchange(
         request,
         response,
         LoginResult(
-            access_token=jwt_service.create_access_token(result.user, result.session.id),
+            access_token=access_tokens.create_access_token(result.user, result.session.id),
             refresh_token=result.refresh_token,
             token_type="bearer",
             user=user_to_public(result.user),

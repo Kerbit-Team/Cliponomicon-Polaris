@@ -16,10 +16,12 @@ from app.modules.videos.application.delete_video import DeleteVideo
 from app.modules.videos.application.get_video import GetVideo
 from app.modules.videos.application.list_videos import ListVideos
 from app.modules.videos.entrypoints import backoffice as videos_backoffice
-from tests.factories import make_user, make_video, make_video_variant
+from tests.factories import make_user, make_video, make_video_category, make_video_tag, make_video_variant
 from tests.fakes import (
     FakeAuditLog,
     FakeFilesOfClips,
+    FakeReadCatalog,
+    FakeUserNames,
     FakeClipProcessing,
     FakeProcessingRecords,
     FakeUnitOfWork,
@@ -39,16 +41,18 @@ def screens(monkeypatch):
     owner_id = uuid4()
     ready = make_video(
         owner_id=owner_id,
-        owner_username="ana",
         title="Remontada",
         processing_status=VideoProcessingStatus.READY,
         duration_seconds=75,
         width=1920,
         height=1080,
     )
-    failed = make_video(owner_id=owner_id, owner_username="ana", title="Roto", processing_status=VideoProcessingStatus.FAILED)
-    hidden = make_video(owner_id=owner_id, owner_username="ana", title="Privado")
+    failed = make_video(owner_id=owner_id, title="Roto", processing_status=VideoProcessingStatus.FAILED)
+    hidden = make_video(owner_id=owner_id, title="Privado")
     videos = FakeVideoRepository([ready, failed, hidden])
+    videos.add_owner(make_user(id=owner_id, username="ana"))
+    ready.category_ids.append(videos.add_category(make_video_category(name="Juegos")).id)
+    ready.tag_ids.append(videos.add_tag(make_video_tag(name="boss")).id)
     videos.variants[ready.id] = [make_video_variant(video_id=ready.id)]
     storage, queue, uow, audit = FakeVideoStorage(), FakeOutbox(), FakeUnitOfWork(), FakeAuditLog()
     clips, records = FakeClipProcessing(videos), FakeProcessingRecords(videos)
@@ -64,6 +68,8 @@ def screens(monkeypatch):
             delete_video=DeleteVideo(videos, uow, audit),
             retry_processing=RetryVideoProcessing(clips, records, storage, queue, uow, audit),
             files=FakeFilesOfClips(videos),
+            catalog=FakeReadCatalog(videos),
+            users=FakeUserNames(videos),
             rules=rules_console(rule_store, FakeRuleTargets(videos)),
         )
 
@@ -128,12 +134,13 @@ def test_filters_and_search(screens) -> None:
 
 
 @pytest.mark.http
-def test_detail_shows_variants(screens) -> None:
+def test_detail_shows_variants_and_the_names_of_its_categories_and_tags(screens) -> None:
     detail = row_of(screens.open_as("boss"), "Remontada").open()
 
     assert detail.field("resolution").value == "1920×1080"
     assert detail.field("status").value == "Listo"
     assert len(detail.state["variants"]) == 1
+    assert (detail.field("categories").value, detail.field("tags").value) == ("Juegos", "boss")
 
 
 @pytest.mark.http

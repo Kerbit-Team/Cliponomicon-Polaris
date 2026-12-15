@@ -16,12 +16,13 @@ from app.modules.access.public import (
     TemporaryLink,
 )
 from app.shared.domain.actor import Actor
-from app.modules.catalog.entrypoints.schemas import VideoCategoryResponse, VideoTagResponse
+from app.modules.accounts.public import UserName
+from app.modules.catalog.public import VideoCategoryResponse, VideoTagResponse
 from app.modules.interactions.public import VideoReactionCountResponse
+from app.modules.videos.entrypoints.clip_labels import ClipLabels
 from app.modules.videos.domain.video import (
     Video,
     VideoAspectRatio,
-    VideoOwner,
     VideoProcessingStatus,
     can_delete_video,
     can_edit_video,
@@ -38,7 +39,7 @@ class VideoOwnerResponse(BaseModel):
     display_name: str | None
 
     @classmethod
-    def from_domain(cls, owner: VideoOwner) -> "VideoOwnerResponse":
+    def from_domain(cls, owner: UserName) -> "VideoOwnerResponse":
         return cls(
             id=owner.id,
             username=owner.username,
@@ -115,19 +116,18 @@ class VideoSummaryResponse(BaseModel):
 
     @classmethod
     def from_domain(
-        cls, video: Video, comment_count: int = 0, latest_error: VideoProcessingError | None = None
+        cls,
+        video: Video,
+        labels: ClipLabels,
+        comment_count: int = 0,
+        latest_error: VideoProcessingError | None = None,
     ) -> "VideoSummaryResponse":
         return cls(
             id=video.id,
             title=video.title,
             description=video.description,
             owner=VideoOwnerResponse.from_domain(
-                video.owner
-                or VideoOwner(
-                    id=video.owner_id,
-                    username="-",
-                    display_name=None,
-                )
+                labels.owner(video) or UserName(id=video.owner_id, username="-", display_name=None)
             ),
             edited=video.edited,
             edited_at=video.edited_at,
@@ -140,11 +140,8 @@ class VideoSummaryResponse(BaseModel):
             favorite_count=video.favorite_count,
             comment_count=comment_count,
             popularity_score=video_popularity_score(video),
-            categories=[
-                VideoCategoryResponse.from_domain(category)
-                for category in video.categories
-            ],
-            tags=[VideoTagResponse.from_domain(tag) for tag in video.tags],
+            categories=[VideoCategoryResponse.from_domain(category) for category in labels.categories(video)],
+            tags=[VideoTagResponse.from_domain(tag) for tag in labels.tags(video)],
             created_at=video.created_at,
             updated_at=video.updated_at,
         )
@@ -180,6 +177,7 @@ class VideoDetailResponse(VideoSummaryResponse):
     def from_domain(
         cls,
         video: Video,
+        labels: ClipLabels,
         *,
         current_user: Actor | None,
         is_favorite: bool,
@@ -190,7 +188,7 @@ class VideoDetailResponse(VideoSummaryResponse):
     ) -> "VideoDetailResponse":
         """``seen_at_by_video``: the clips the user has as seen; ``None`` leaves ``seen`` empty (anonymous)."""
         return cls(
-            **VideoSummaryResponse.from_domain(video, comment_count, files.latest_error).model_dump(),
+            **VideoSummaryResponse.from_domain(video, labels, comment_count, files.latest_error).model_dump(),
             original_filename=video.original_filename,
             playback_url=(
                 f"/videos/{video.id}/stream"

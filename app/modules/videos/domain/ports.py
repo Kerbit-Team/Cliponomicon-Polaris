@@ -132,7 +132,6 @@ class ClipState:
 
     id: UUID
     owner_id: UUID
-    owner_username: str | None
     processing_status: VideoProcessingStatus
     duration_seconds: float | None
     thumbnail_request_id: UUID | None
