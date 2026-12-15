@@ -229,7 +229,7 @@ Anteriores a V2:
 - [ ] B-012 [WORKER] Metadatos de FFmpeg/ffprobe en eventos: duration_seconds, width, height, aspect_ratio, variants_count, output_size_bytes.
 - [ ] B-013 [WORKER] Tipos de error normalizados: `ffprobe_failed`, `ffmpeg_failed`, `storage_missing`, `repository_error` y `unknown`, para filtrar en el backoffice.
 - [ ] B-014 [BACKOFFICE] Timeline en el detalle de vídeo: mostrar en orden subida, encolado, processing.started, completed/failed, retry y delete.
-- [ ] B-015 [BACKOFFICE] Filtros de eventos del worker: añadir event_type, date_from/date_to, owner_id y request_id a los actuales level/video_id/job_id.
+- [-] B-015 [BACKOFFICE] Filtros de eventos del worker: añadir event_type, date_from/date_to, owner_id y request_id a los actuales level/video_id/job_id. Cerrado sin hacer (2026-12-15): la pantalla se retiró con B-134.
 - [ ] B-016 [BACKOFFICE] Metadata en auditoría: hacerla expandible en cada entrada, además de actor/action/entity/result.
 
 ## Prioridad media
@@ -381,7 +381,7 @@ Anteriores a V2:
 - [ ] B-131 [TESTS] Tests dentro de Docker: una etapa o imagen de desarrollo con pytest, para que `./run check` ejecute lo mismo en cualquier equipo y en la CI. Hoy usa el `.venv` local.
 - [ ] B-132 [INFRA] Fijar ruff en `requirements/dev.txt` (hoy `./run` usa el ruff del equipo, 0.14.4, si no está en `.venv`) y, si se quiere, su configuración en el repo. Es una dependencia nueva: se acuerda antes.
 - [ ] B-133 [DOCS][HALLAZGO] Los flujos 1 (servicios) y 2 (dependencias entre módulos) de `docs/notes/architecture.md` describen la fase 0: no salen NATS, el rol worker (`app worker`), `orchestration` ni `settings`, y el grafo de imports no es el actual. Regenerar el 2 a partir de los imports y actualizar el 1. Encontrado en la fase C de `docs/plans/archive/2026-11-27-agentes-como-sirius.md`.
-- [ ] B-134 [API] Retirar `worker_events`: el procesado deja de escribir en ella en el 1.8a y los arranques de jaimito se van con RQ en el 1.8b. Borrar la pantalla «Eventos del worker», sus casos de uso, `WorkerEventLog` y la tabla con su migración (acordado 2026-11-27).
+- [x] B-134 [API] Retirar `worker_events`: el procesado deja de escribir en ella en el 1.8a y los arranques de jaimito se van con RQ en el 1.8b. Borrar la pantalla «Eventos del worker», sus casos de uso, `WorkerEventLog` y la tabla con su migración (acordado 2026-11-27). Hecho 2026-12-15.
 - [ ] B-135 [PERF] Caché en Redis de «usuario activo»: hoy cada petición autenticada lee el usuario en MySQL para comprobar que existe y está activo. Decidido en el 1.9 seguir con MySQL (2026-11-28); se retoma si esa lectura pesa.
 - [x] B-136 [AUTH][SEC] Revocar las sesiones al cambiar la contraseña desde la API (`ChangePassword`) y al desactivar un usuario. Hoy solo lo hace `app reset-password`; el refresh ya rechaza a un inactivo, pero sus sesiones quedan abiertas si se reactiva. Fuera del 1.9a (2026-11-28). Hecho 1.9c.
 
@@ -444,7 +444,7 @@ Anteriores a V2:
 - [-] B-047 [WORKER] Cola separada para notificaciones Discord con reintentos. Sustituido por B-079.
 - [ ] B-048 [BACKOFFICE] Estado de la notificación Discord por vídeo: pendiente, enviada, fallida u omitida por privacidad.
 - [ ] B-049 [TESTS] Tests unitarios de los payloads de eventos operativos y auditoría.
-- [ ] B-050 [TESTS] Tests HTTP que comprueben que las operaciones admin generan los audit entries y worker_events esperados.
+- [ ] B-050 [TESTS] Tests HTTP que comprueben que las operaciones admin generan los audit entries esperados.
 - [ ] B-051 [TESTS] Tests de Discord: comprobar que un fallo del webhook no cambia el estado `ready`. El payload ya tiene tests en `tests/notifications/test_discord_webhook.py`; el aviso, en `tests/notifications/test_notices.py`.
 - [ ] B-052 [DOCS] Catálogo de event_type: metadata esperada y cómo depurar por request_id/video_id/job_id.
 - [ ] B-053 [DOCS] Playbook de incidencias: Redis caído, fallo de FFmpeg, storage missing, upload 413, SteamGridDB 401/404.

@@ -1,22 +1,18 @@
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
 
 from fastapi import Depends
 from sqlalchemy.orm import Session
 
 from app.modules.media.application.process_clip import ProcessClipHandler
 from app.modules.media.application.process_video import ProcessVideo
-from app.modules.media.application.worker_events import GetWorkerEvent, ListWorkerEvents
 from app.modules.media.application.retry_processing import RetryVideoProcessing
 from app.modules.media.application.thumbnails import ChangeThumbnailHandler, RequestThumbnail, ThumbnailServices
-from app.modules.media.domain.operations import WorkerEventLog
 from app.modules.media.domain.ports import (
     MediaProcessingRepository,
     VideoStorage,
     VideoTranscoder,
 )
-from app.modules.media.infrastructure.worker_events import SqlAlchemyWorkerEventLog
 from app.modules.media.infrastructure.repository import SqlAlchemyMediaProcessingRepository
 from app.modules.media.infrastructure.video_storage import LocalVideoStorage
 from app.modules.media.infrastructure.video_transcoder import FfmpegVideoTranscoder
@@ -71,38 +67,6 @@ def get_retry_video_processing(
     audit_log: AuditLog = Depends(get_audit_log),
 ) -> RetryVideoProcessing:
     return RetryVideoProcessing(media_repository, video_storage, outbox, unit_of_work, audit_log)
-
-
-def get_worker_event_log(db: Session = Depends(get_db)) -> WorkerEventLog:
-    return SqlAlchemyWorkerEventLog(db)
-
-
-def get_list_worker_events(
-    worker_event_log: WorkerEventLog = Depends(get_worker_event_log),
-) -> ListWorkerEvents:
-    return ListWorkerEvents(worker_event_log)
-
-
-@dataclass(frozen=True)
-class MediaOperationsServices:
-    list_worker_events: ListWorkerEvents
-    get_worker_event: GetWorkerEvent
-
-
-@contextmanager
-def open_media_operations(session_factory: Callable[[], Session] | None = None) -> Iterator[MediaOperationsServices]:
-    """Build the worker-event use cases on a session of their own, for the backoffice.
-
-    Why it exists:
-        Backoffice screens run outside ``Depends``. One session serves the
-        whole action and is closed at the end; tests replace the whole helper.
-    """
-    with (session_factory or SessionLocal)() as session:
-        worker_event_log = SqlAlchemyWorkerEventLog(session)
-        yield MediaOperationsServices(
-            list_worker_events=ListWorkerEvents(worker_event_log),
-            get_worker_event=GetWorkerEvent(worker_event_log),
-        )
 
 
 def _delete_clip_files(order: DeleteClipFiles) -> None:

@@ -7,7 +7,6 @@ from app.modules.access.entrypoints.backoffice import AccessRulesListing, Tempor
 from app.modules.accounts.entrypoints.backoffice import MergeAccounts, SessionsListing, UsersListing
 from app.modules.backups.entrypoints.backoffice import CopiesListing, DestinationsListing
 from app.modules.interactions.entrypoints.backoffice import CommentsListing
-from app.modules.media.entrypoints.backoffice import WorkerEventsListing
 from app.modules.orchestration.entrypoints.backoffice import DeadFlowsListing, FlowsListing, ScheduledTasksListing
 from app.modules.videos.entrypoints.backoffice import VideosListing
 from app.shared.entrypoints.audit_backoffice import AuditListing
@@ -48,8 +47,6 @@ def build_shell(settings_views: list[tuple[str, type]]) -> type:
 
     def comments(self) -> CommentsListing: ...
 
-    def worker_events(self) -> WorkerEventsListing: ...
-
     def flows(self) -> FlowsListing: ...
 
     def dead_flows(self) -> DeadFlowsListing: ...
@@ -76,7 +73,6 @@ def build_shell(settings_views: list[tuple[str, type]]) -> type:
         "flows": menu_item("Flujos", group=OPERATIONS)(flows),
         "dead_flows": menu_item("Flujos muertos", group=OPERATIONS)(dead_flows),
         "scheduled_tasks": menu_item("Tareas programadas", group=OPERATIONS)(scheduled_tasks),
-        "worker_events": menu_item("Eventos del worker", group=OPERATIONS)(worker_events),
         "backup_copies": menu_item("Copias de seguridad", group=OPERATIONS)(backup_copies),
         "backup_destinations": menu_item("Destinos de copias", group=OPERATIONS)(backup_destinations),
         "audit": menu_item("Auditoría", group=OPERATIONS)(audit),

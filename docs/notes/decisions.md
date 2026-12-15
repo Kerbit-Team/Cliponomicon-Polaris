@@ -129,7 +129,7 @@ Decisiones abiertas para el cambio de arquitectura y para V2. Al cerrar una, se 
 15. ~~Logs, `worker_events` y auditoría.~~ Decidido:
     - Se deja de escribir a mano en `worker_events`. La actividad del backoffice sale del estado de los flujos del orquestador y de los eventos.
     - Lo que no es un flujo (arranque o parada del worker, cambios de escala del supervisor) se emite como eventos `worker.*`.
-    - La tabla `worker_events` se borra cuando la nueva vista funcione, no antes.
+    - La tabla `worker_events` se borra cuando la nueva vista funcione, no antes. Borrada el 2026-12-15 (B-134).
     - La auditoría ("quién hizo qué") se decide en el bloque de seguridad; el `actorid` de cada evento ya da la base.
     - (2026-12-09) La auditoría se queda en la transacción del caso de uso, no como consumidor de eventos: la entrada y
       el cambio se guardan juntos o ninguno, y un consumidor podría perderla o escribirla tarde.

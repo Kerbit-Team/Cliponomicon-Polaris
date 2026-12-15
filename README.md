@@ -362,7 +362,7 @@ El backoffice lo sirve la propia API, hecho con [Mateu](https://github.com/migue
   - «Estado»: versión, si hay super admin y número de usuarios;
   - «Configuración» (solo `super_admin`): un formulario por sección, con su historial. Ver abajo.
 - El backoffice viejo (React, en `backoffice/`) se retiró el 2026-11-25, y su API `/admin/*` en el 1.10. Usuarios,
-  sesiones, vídeos, eventos del worker, flujos y auditoría tienen su pantalla en Mateu.
+  sesiones, vídeos, flujos y auditoría tienen su pantalla en Mateu.
 
 La imagen Docker ya trae la página (el renderizador `mateu-primer`, indicado en `MATEU_UI`). Fuera de Docker hay que
 descargarlo una vez y decir dónde está; sin `MATEU_UI` solo responde la API de Mateu, sin página:
@@ -726,9 +726,6 @@ Niveles:
 
 Los procesos del rol worker rellenan `worker`, `job_id` y `video_id`. El procesado registra `owner_id`,
 `username`, estado anterior y nuevo, duración y error.
-
-La tabla `worker_events` y la pantalla «Eventos del worker» guardan lo que escribía el worker de RQ hasta el
-1.8b; ya no recibe eventos del procesado y se retira con B-134.
 
 Las acciones sensibles del backoffice se registran en `admin_audit_entries`, incluyendo actor, accion, entidad afectada, resultado, metadata y fecha.
 

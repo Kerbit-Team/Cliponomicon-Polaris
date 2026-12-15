@@ -74,7 +74,7 @@ app/
     videos/    domain, application (casos de uso), entrypoints (/videos/*); conserva las tablas de
                asignación clip↔categoría y clip↔tag, y las columnas de procesado de `videos`
     steam/     domain (SteamGame), application (upsert), entrypoints (juegos públicos de un perfil)
-    admin/     entrypoints + infrastructure (read model); `worker_events` vive en media desde el 1.3c-3
+    admin/     entrypoints + infrastructure (read model)
   shared/
     domain/actor.py          Actor (id, rol), Role y rangos de rol
     domain/audit.py          Puerto AuditLog y AuditEntry (quién hizo qué)
@@ -149,7 +149,6 @@ Detalle, login y diagrama en `docs/notes/backoffice.md` › Cómo está hecho.
 | `video_reactions` | Reacciones (`reaction_type`), varias por usuario y vídeo hasta el límite. |
 | `steam_games` | Caché de juegos Steam (appid, nombre). |
 | `idempotency_records` | Idempotencia de subidas: scope+user+key únicos, hash, estado, respuesta guardada. |
-| `worker_events` | Eventos operativos del worker y backoffice (tipo, nivel, video_id, job_id, metadata JSON). |
 | `admin_audit_entries` | Auditoría de acciones administrativas (actor, acción, entidad, resultado, metadata). |
 | `backup_destinations` | Carpetas donde el worker escribe las copias (B-080): nombre único, ruta absoluta, marcas «Para la base» y «Para vídeos» (un destino por tipo como mucho) y la última comprobación del worker. |
 | `backup_copies` | Registro de copias: tipo, destino (id y nombre, sin clave ajena), ruta absoluta, estado `running`/`completed`/`failed`, inicio y fin, tamaño, SHA-256, error, `paired_id` (una copia de vídeos y el volcado de la base que hace antes se apuntan entre sí) y `chain_id` (la cadena de una copia de vídeos: la completa y sus incrementales). |
@@ -166,11 +165,8 @@ Los IDs son UUID guardados como `String(36)`.
   `user_id`, `username`, `user_role`, `user_agent`, `worker`, `job_id`, `video_id`.
 - `SensitiveDataFilter` redacta `token=`, `password=`, `Bearer ...`, etc.
 - `LOG_FORMAT=pretty|json`; nivel por `LOG_LEVEL` o DEBUG si `APP_ENV` es local/dev.
-- `worker_events` y la auditoría se consultan en el backoffice («Eventos del worker», «Auditoría»). El router `admin`
-  que también los servía se retiró en el 1.10.
-- `worker_events` es de `media` desde el 1.3c-3: puerto `WorkerEventLog` (`media/domain/operations.py`), casos de uso
-  en `media/application/worker_events.py` y adaptador `SqlAlchemyWorkerEventLog`. Solo guarda lo histórico del
-  worker de RQ y de las acciones del router `admin` retirado; se retira con B-134.
+- La auditoría se consulta en el backoffice («Auditoría»). Lo que hace el worker se ve en «Flujos» y «Estado»; sus
+  arranques, paradas y cambios de escala son eventos `worker.*`. La tabla `worker_events` se borró con B-134.
 
 ## Despliegue
 
@@ -229,7 +225,7 @@ flowchart LR
     API -->|search, games, grids| SG
 
     WK -->|eventos y órdenes| NT
-    WK -->|estado de vídeo, worker_events| DB
+    WK -->|estado de vídeo| DB
     WK -->|ffprobe / ffmpeg| VOL
     WK -->|POST mensaje| DW
 ```

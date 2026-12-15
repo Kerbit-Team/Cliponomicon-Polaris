@@ -20,7 +20,7 @@ Discord), el flujo `app/modules/orchestration/flows/clip_processing.py`,
   bus): todo paso es idempotente. Se piensa siempre qué pasa si llega dos veces o tras un corte.
 - **Las salidas se escriben en `processing_tmp/` y se mueven al final**: nunca queda un fichero
   parcial visible. Si FFmpeg falla a mitad, se limpian los temporales.
-- **Cada fallo queda registrado** en `worker_events` y `video_processing_errors`, con `error_type`
+- **Cada fallo queda registrado** en `video_processing_errors`, con `error_type`
   y un mensaje útil para el backoffice.
 
 ## Límites y coste

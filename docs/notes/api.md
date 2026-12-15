@@ -244,8 +244,8 @@ Los clips de un clipeador se listan con `GET /videos?owner_id=`.
 ## Admin (`/admin`), retirado
 
 El router `/admin/*` se retiró en el 1.10: todas sus rutas responden 404. Lo que hacía está en el backoffice: «Estado»
-(`dashboard`), «Vídeos» (listar, detalle, reprocesar y borrar), «Eventos del worker» (`worker/events` y `worker/logs`),
-«Usuarios» y «Auditoría». `/admin/config` no tiene sustituto. Para la API, las rutas de siempre: `/videos`, `/users` y
+(`dashboard`), «Vídeos» (listar, detalle, reprocesar y borrar), «Usuarios» y «Auditoría». `/admin/config`,
+`worker/events` y `worker/logs` no tienen sustituto (la tabla `worker_events` se borró con B-134). Para la API, las rutas de siempre: `/videos`, `/users` y
 `/videos/{id}/processing/retry`.
 
 ## Errores habituales

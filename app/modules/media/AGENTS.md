@@ -1,7 +1,7 @@
 # media — notas
 
-Ficheros de vídeo: almacenamiento, FFmpeg, procesado, entrega y aviso a Discord. `worker_events` y su
-pantalla guardan lo que escribía el worker de RQ, retirado en el 1.8b (B-134). Antes de tocarlo, lee [media.md](../../../docs/rules/media.md).
+Ficheros de vídeo: almacenamiento, FFmpeg, procesado, entrega y aviso a Discord.
+Antes de tocarlo, lee [media.md](../../../docs/rules/media.md).
 
 ## Flujo de procesado (orquestador, 1.8)
 
@@ -24,8 +24,6 @@ Lo arranca `videos.clip.created` (subida) o `media.processing.requested` («Repr
      - Temporal → `pending` si quedan reintentos de «Orquestación» (`last_attempt` falso), `failed` en el último.
 2. `jobs.notifications.discord.clip_ready`: el aviso a Discord, que vive en `notifications` desde B-102. Un error del
    webhook se reintenta y nunca cambia el estado del clip.
-
-El procesado ya no escribe en `worker_events` (B-134).
 
 «Reprocesar» (super_admin): `POST /videos/{id}/processing/retry` o el
 backoffice → `RetryVideoProcessing`: solo si está `failed` (409 si no); borra salidas, deja `pending`, escribe
@@ -143,7 +141,6 @@ flowchart TD
 
 ## Pendiente
 
-- Retirar `worker_events`, su pantalla y su tabla (B-134).
 - Si el flujo muere sin que `ProcessVideo` termine (supervisor caído en el último intento, paso sin respuesta), el clip
   queda en `pending` o `processing` y «Reprocesar» da 409. La salida es «Flujos muertos › Reintentar» o
   `app media resume-processing`. Tampoco se impide reintentar un flujo muerto de un clip que ya se reprocesó con otro flujo.

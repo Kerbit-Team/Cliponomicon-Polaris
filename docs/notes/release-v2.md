@@ -56,6 +56,8 @@ fichero se vacía. Un paso nuevo que cambie algo de esto lo añade aquí en su M
 **Al desplegar**
 - Migrar y reiniciar todos los procesos a la vez: un proceso con el código viejo no puede escribir
   `worker_events` ni la auditoría tras la migración de B-125 (1.5d).
+- La migración de B-134 borra la tabla `worker_events` con su histórico. Quien quiera conservarlo hace una copia de
+  la base antes de actualizar; el `downgrade` la recrea vacía.
 
 ## Para el frontend
 

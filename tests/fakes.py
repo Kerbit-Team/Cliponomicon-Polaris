@@ -1313,36 +1313,6 @@ class FakeAuditLog:
         self.entries.append(entry)
 
 
-class FakeWorkerEventLog:
-    def __init__(self, events=None) -> None:
-        self.events = list(events or [])
-        self.recorded: list = []
-
-    def record(self, event) -> None:
-        self.recorded.append(event)
-
-    def list(self, filters, *, limit: int, offset: int):
-        from app.modules.media.domain.operations import WorkerEventPage
-
-        def matches(event) -> bool:
-            if filters.level and event.level != filters.level:
-                return False
-            if filters.event_type and event.event_type != filters.event_type:
-                return False
-            if filters.video_id and event.video_id != filters.video_id:
-                return False
-            if filters.search:
-                needle = filters.search.lower()
-                return needle in event.message.lower() or needle in event.event_type.lower()
-            return True
-
-        found = sorted((event for event in self.events if matches(event)), key=lambda event: event.created_at, reverse=True)
-        return WorkerEventPage(items=found[offset : offset + limit], total=len(found))
-
-    def get(self, event_id: str):
-        return next((event for event in self.events if event.id == event_id), None)
-
-
 class FakeAuditTrail:
     def __init__(self, records=None) -> None:
         self.records = list(records or [])
