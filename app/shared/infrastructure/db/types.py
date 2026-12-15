@@ -1,12 +1,15 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import DateTime, String
+from sqlalchemy import DateTime, LargeBinary, String
 from sqlalchemy.dialects import mysql
 
 # DATETIME(6) in MySQL and MariaDB (microseconds), plain DateTime elsewhere (B-125).
 # Rows of the same second keep their real order when sorted by date.
 PreciseDateTime = DateTime().with_variant(mysql.DATETIME(fsp=6), "mysql", "mariadb")
 
+
+# The bytes of an image, up to 16 MB. A plain ``LargeBinary`` is a ``BLOB`` in MySQL and MariaDB: 64 KB at most.
+ImageBytes = LargeBinary().with_variant(mysql.MEDIUMBLOB(), "mysql", "mariadb")
 
 # A name of up to 100 characters that cannot be repeated with other case or accents: «Ana», «ana» and «Aná» are the same
 # one. MySQL and MariaDB compare so by default; PostgreSQL needs this collation, which a migration creates (B-096).

@@ -334,3 +334,9 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
   medio, sin contar la primera construcción de la imagen. Conviene añadirlo a la CI además de `./run check`.
 - **Devops:** `app restore` rechaza un volcado de otro motor antes de tocar nada.
 - **Changelog:** soporte de MariaDB y PostgreSQL, con sus copias de seguridad y su restauración.
+
+## Avatares de más de 64 KB (2026-12-15)
+
+- **Devops:** migración `a3d9f5c1e7b4`. En MySQL y MariaDB reescribe `users` y `video_categories` para ampliar sus columnas de
+  imagen, y las bloquea mientras dura; con pocas filas es un momento. En PostgreSQL no hace nada.
+- **Changelog:** subir un avatar de entre 64 KB y 2 MB ya no da un error 500 en MySQL.

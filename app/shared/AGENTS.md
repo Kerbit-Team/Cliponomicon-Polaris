@@ -74,5 +74,6 @@ sequenceDiagram
   - `matches_text` (`db/search.py`) busca sin mayúsculas ni acentos; en PostgreSQL, con `unaccent`;
   - `UniqueName` (`db/types.py`) es un nombre que no se repite aunque cambien mayúsculas o acentos; en PostgreSQL, con la
     colación `polaris_names`, que crea una migración. `ILIKE` no funciona sobre ella: se busca con `matches_text`;
+  - `ImageBytes` (`db/types.py`) guarda imágenes de hasta 16 MB. Un `LargeBinary` a secas se queda en 64 KB en MySQL y MariaDB;
   - `new_engine` (`db/session.py`) apaga `innodb_snapshot_isolation` en MariaDB. Con él encendido, bloquear una fila que otro
     cambió desde que empezó la transacción da un error en vez de leer la nueva.

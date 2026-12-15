@@ -4,7 +4,6 @@ from uuid import uuid4
 from sqlalchemy import (
     DateTime,
     Integer,
-    LargeBinary,
     String,
     UniqueConstraint,
     func,
@@ -12,7 +11,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.shared.infrastructure.db.base import Base
-from app.shared.infrastructure.db.types import UniqueName
+from app.shared.infrastructure.db.types import ImageBytes, UniqueName
 
 
 class VideoCategoryModel(Base):
@@ -39,9 +38,9 @@ class VideoCategoryModel(Base):
     )
     thumbnail_vertical_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     thumbnail_horizontal_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
-    thumbnail_vertical_image: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    thumbnail_vertical_image: Mapped[bytes | None] = mapped_column(ImageBytes, nullable=True)
     thumbnail_vertical_content_type: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    thumbnail_horizontal_image: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    thumbnail_horizontal_image: Mapped[bytes | None] = mapped_column(ImageBytes, nullable=True)
     thumbnail_horizontal_content_type: Mapped[str | None] = mapped_column(String(100), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime,
