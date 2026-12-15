@@ -14,6 +14,8 @@ from app.modules.backups.domain.ports import (
     BackupCopyRepository,
     BackupStorage,
     BackupStorageError,
+    DatabaseBackupError,
+    DatabaseBackupTool,
     DestinationRepository,
 )
 from app.modules.backups.domain.restore import (
@@ -49,14 +51,16 @@ class PrepareRestore:
         its gzip is read to the end and, when the record still has it,
         its SHA-256 compared. A videos copy brings the full copy and the
         incrementals before it in its chain, and every file they restore is
-        read and compared with its manifest.
+        read and compared with its manifest. A dump only loads on the engine
+        that made it, so another one is refused here too (B-096).
 
     Raises:
-        RestoreError: the path is not a copy, a file is missing or a checksum does not match.
+        RestoreError: the path is not a copy, a file is missing, a checksum does not match or the dump is of another engine.
     """
 
-    def __init__(self, storage: BackupStorage, folders: tuple[str, ...]) -> None:
+    def __init__(self, storage: BackupStorage, folders: tuple[str, ...], tool: DatabaseBackupTool) -> None:
         self.storage = storage
+        self.tool = tool
         self.folders = folders  # the videos storage folders a copy may write to
 
     def execute(self, path: str, recorded_checksum: str | None = None, progress: Progress = _quiet) -> RestorePlan:
@@ -81,6 +85,7 @@ class PrepareRestore:
             raise RestoreError(str(error)) from error
         if recorded and recorded != checksum:
             raise RestoreError(f"El checksum de {path} no coincide con el del registro de copias")
+        self._require_this_engine(path)
         progress(1, 1)
         return RestorePlan(
             kind=BackupKind.DATABASE,
@@ -108,6 +113,7 @@ class PrepareRestore:
         total = len(files) + 1
         progress(0, total)
         self._require_same(database, manifest.database.size, manifest.database.sha256)
+        self._require_this_engine(database)
         progress(1, total)
         for done, entry in enumerate(files, start=2):
             self._require_same(f"{entry.source_root}/{entry.path}", entry.size, entry.sha256)
@@ -137,6 +143,12 @@ class PrepareRestore:
             except (BackupStorageError, ValueError) as error:
                 raise RestoreError(f"No se puede leer {manifest_path}: {error}") from error
         return copies
+
+    def _require_this_engine(self, database: str) -> None:
+        try:
+            self.tool.check(Path(database))
+        except DatabaseBackupError as error:
+            raise RestoreError(str(error)) from error
 
     def _require_safe(self, entry: RestoreFile) -> None:
         parts = PurePosixPath(entry.path).parts

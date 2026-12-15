@@ -2121,8 +2121,15 @@ class FakeBackupCopyRepository:
 class FakeDatabaseBackupTool:
     """``DatabaseBackupTool`` that writes a fixed gzip file and remembers what it loads, or fails like a broken program."""
 
-    def __init__(self, content: bytes = b"-- dump\n", error: str | None = None, load_error: str | None = None) -> None:
+    def __init__(
+        self,
+        content: bytes = b"-- dump\n",
+        error: str | None = None,
+        load_error: str | None = None,
+        check_error: str | None = None,
+    ) -> None:
         self.content = content
+        self.check_error = check_error
         self.error = error
         self.load_error = load_error
         self.dumps = 0
@@ -2148,3 +2155,9 @@ class FakeDatabaseBackupTool:
             raise DatabaseBackupError(self.load_error)
         with gzip.open(source, "rb") as reader:
             self.loaded.append(reader.read())
+
+    def check(self, source) -> None:
+        from app.modules.backups.domain.ports import DatabaseBackupError
+
+        if self.check_error:
+            raise DatabaseBackupError(self.check_error)

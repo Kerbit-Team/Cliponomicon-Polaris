@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from app.modules.backups.infrastructure import mysql_dump
+from app.modules.backups.infrastructure import mysql_dump, native_dump
 from app.modules.backups.infrastructure.mysql_dump import MysqlDumpTool, options_file_text
 
 
@@ -21,7 +21,7 @@ def test_values_are_quoted_so_a_hash_or_a_backslash_is_not_cut() -> None:
 @pytest.mark.unit
 def test_a_failed_write_does_not_leave_the_dump_process_behind(tmp_path, monkeypatch) -> None:
     started = []
-    real_popen = mysql_dump.subprocess.Popen
+    real_popen = native_dump.subprocess.Popen
 
     def popen(command, **kwargs):
         # A dump that never ends, in place of mysqldump.
@@ -39,9 +39,9 @@ def test_a_failed_write_does_not_leave_the_dump_process_behind(tmp_path, monkeyp
         def write(self, chunk):
             raise OSError(errno.ENOSPC, "No space left on device")
 
-    monkeypatch.setattr(mysql_dump.shutil, "which", lambda program: "/usr/bin/mysqldump")
-    monkeypatch.setattr(mysql_dump.subprocess, "Popen", popen)
-    monkeypatch.setattr(mysql_dump.gzip, "open", lambda target, mode: FullDisk())
+    monkeypatch.setattr(native_dump.shutil, "which", lambda program: "/usr/bin/mysqldump")
+    monkeypatch.setattr(native_dump.subprocess, "Popen", popen)
+    monkeypatch.setattr(native_dump.gzip, "open", lambda target, mode: FullDisk())
     monkeypatch.setattr(mysql_dump.tempfile, "tempdir", str(tmp_path))
 
     with pytest.raises(OSError, match="No space"):

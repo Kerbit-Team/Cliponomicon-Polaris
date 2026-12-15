@@ -175,8 +175,9 @@ el proyecto también sirve para aprender y enseñar arquitectura):
       (decisión del usuario, anotada en la decisión 15).
   - Broker acordado: **NATS JetStream** (ligero, plug and play, sirve para eventos y para colas de trabajo). Redpanda y Kafka se descartaron por consumo de RAM. Un adaptador para Kafka podrá añadirse en el futuro detrás del mismo puerto.
   - El outbox sirve también para las órdenes de trabajo: el job se escribe en la misma transacción que el vídeo. Así se elimina el 503 y el rollback de la subida cuando la cola no está disponible.
-- [ ] B-096 [INFRA] Soporte de MySQL, MariaDB y PostgreSQL:
-  - Puertos con adaptador por motor: `DatabaseBackupTool` y `DistributedLock`. Hecho: `DistributedLock` con adaptador de MySQL/MariaDB (1.4, 2026-11-26); falta el de PostgreSQL.
+- [x] B-096 [INFRA] Soporte de MySQL, MariaDB y PostgreSQL:
+  - Hecho el 2026-12-15: plan [2026-12-15-motores-bd.md](../plans/archive/2026-12-15-motores-bd.md). La mudanza entre motores sigue en B-081.
+  - Puertos con adaptador por motor: `DatabaseBackupTool` y `DistributedLock`.
   - Migraciones portables y revisión de colaciones, emoji y JSON.
   - Tests de integración en los tres motores; devops lo integra en Jenkins.
   - Mudanza entre motores mediante la exportación neutra de B-081.

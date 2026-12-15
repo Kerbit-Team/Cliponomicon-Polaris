@@ -1,14 +1,39 @@
+"""The database of the ``db`` tests: a SQLite file, or a real engine when ``ENGINE_TESTS_URL`` is set (``./run engines``)."""
+
+import os
+
 import pytest
 from sqlalchemy import create_engine, event, select
-from sqlalchemy.orm import configure_mappers, sessionmaker
+from sqlalchemy.orm import close_all_sessions, configure_mappers, sessionmaker
 
 import app.bootstrap.models  # noqa: F401  (registers every model)
 from app.modules.accounts.infrastructure.models import UserModel
 from app.shared.infrastructure.db.base import Base
+from app.shared.infrastructure.db.session import new_engine
+from tests.engines import empty_tables, migrate
+
+ENGINE_URL = os.getenv("ENGINE_TESTS_URL")
+
+
+@pytest.fixture(scope="session")
+def real_engine():
+    """The server of ``ENGINE_TESTS_URL`` with the tables the migrations create, not the ones of the models."""
+    configure_mappers()
+    migrate(ENGINE_URL, "head")
+    engine = new_engine(ENGINE_URL)
+    empty_tables(engine)
+    yield engine
+    engine.dispose()
 
 
 @pytest.fixture
-def engine(tmp_path):
+def engine(tmp_path, request):
+    if ENGINE_URL:
+        engine = request.getfixturevalue("real_engine")
+        yield engine
+        close_all_sessions()  # one a test left open would block emptying the tables
+        empty_tables(engine)
+        return
     # A file, not :memory:, so each session gets its own connection and only
     # sees what other sessions committed.
     engine = create_engine(f"sqlite+pysqlite:///{tmp_path / 'test.db'}")

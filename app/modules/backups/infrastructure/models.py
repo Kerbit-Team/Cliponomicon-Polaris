@@ -6,14 +6,14 @@ from sqlalchemy import BigInteger, Boolean, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.shared.infrastructure.db.base import Base
-from app.shared.infrastructure.db.types import PreciseDateTime
+from app.shared.infrastructure.db.types import PreciseDateTime, UniqueName
 
 
 class BackupDestinationModel(Base):
     __tablename__ = "backup_destinations"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
-    name: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(UniqueName, nullable=False, unique=True)
     folder: Mapped[str] = mapped_column(String(500), nullable=False)
     for_database: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     for_videos: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

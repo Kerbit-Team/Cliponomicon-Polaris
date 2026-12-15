@@ -4,6 +4,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
 from app.modules.backups.application.copies import ManageCopies, RemoveCopies
@@ -15,7 +16,8 @@ from app.modules.backups.domain.jobs import CheckDestination, DeleteCopies, RunD
 from app.modules.backups.domain.model import BackupCopy, BackupKind
 from app.modules.backups.domain.ports import DatabaseBackupTool
 from app.modules.backups.infrastructure.local_storage import LocalBackupStorage
-from app.modules.backups.infrastructure.mysql_dump import MysqlDumpTool
+from app.modules.backups.infrastructure.mysql_dump import MariadbDumpTool, MysqlDumpTool
+from app.modules.backups.infrastructure.postgres_dump import PostgresDumpTool
 from app.modules.backups.infrastructure.repository import (
     SqlAlchemyBackupCopyRepository,
     SqlAlchemyDestinationRepository,
@@ -28,7 +30,7 @@ from app.shared.infrastructure.db.session import SessionLocal
 from app.shared.infrastructure.db.types import utc_now
 from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
 from app.shared.infrastructure.messaging.outbox import SqlAlchemyOutbox
-from app.shared.wiring import get_distributed_lock
+from app.shared.wiring import UnsupportedDatabaseError, get_distributed_lock
 
 
 @dataclass(frozen=True)
@@ -64,10 +66,20 @@ def _video_sources() -> VideoSources:
     return VideoSources(root=video_storage_root(), folders=VIDEO_BACKUP_FOLDERS)
 
 
-def _dump_tool():
+def _dump_tool(database_url: str | None = None) -> DatabaseBackupTool:
+    """The dump program of the engine in ``DATABASE_URL``.
+
+    Raises:
+        UnsupportedDatabaseError: the engine has none (SQLite, only for tests).
+    """
     from config.settings import settings
 
-    return MysqlDumpTool(settings.database_url)
+    url = database_url or settings.database_url
+    tools = {"mysql": MysqlDumpTool, "mariadb": MariadbDumpTool, "postgresql": PostgresDumpTool}
+    backend = make_url(url).get_backend_name()
+    if backend not in tools:
+        raise UnsupportedDatabaseError(f"No dump program for the '{backend}' database")
+    return tools[backend](url)
 
 
 def _check_destination(order: CheckDestination) -> None:
@@ -128,11 +140,11 @@ class RestoreServices:
 
 
 def restore_services() -> RestoreServices:
-    sources, storage = _video_sources(), LocalBackupStorage()
+    sources, storage, tool = _video_sources(), LocalBackupStorage(), _dump_tool()
     return RestoreServices(
-        prepare=PrepareRestore(storage, sources.folders),
+        prepare=PrepareRestore(storage, sources.folders, tool),
         videos=RestoreVideos(storage),
-        tool=_dump_tool(),
+        tool=tool,
         video_root=sources.root,
         video_folders=sources.folders,
     )

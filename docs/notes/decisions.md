@@ -79,7 +79,7 @@ Decisiones abiertas para el cambio de arquitectura y para V2. Al cerrar una, se 
   - Se cuidan las diferencias de colación y mayúsculas, el soporte de emoji (`utf8mb4` en MySQL y MariaDB) y los tipos JSON.
   - Los tests de integración se ejecutan contra los tres motores. El backend deja los comandos y devops lo integra en Jenkins.
   - Para mudarse de motor se usa la exportación e importación en formato neutro de RF-09 (decisión 39), no los volcados nativos.
-  - Tarea: B-096.
+  - Tarea: B-096, hecha el 2026-12-15 con MySQL 8.4, MariaDB 11.8 y PostgreSQL 17: los nombres y las búsquedas ignoran mayúsculas y acentos en los tres, una sola imagen lleva los programas de copias, y los tests se lanzan con `./run engines`.
 - **Backoffice:** el router `admin` actual desaparecerá. El backoffice pasará a una SPA genérica *metadata-driven*, al estilo de Mateu: el backend describe vistas, formularios y acciones como metadatos, y la SPA los pinta. El diseño (pantallas, vistas y contrato de metadatos) se hace aparte, en `docs/notes/backoffice.md`.
 
 ### Arquitectura general

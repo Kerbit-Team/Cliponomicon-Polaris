@@ -21,7 +21,7 @@ from app.modules.backups.domain.restore import (
 from app.modules.backups.domain.videos import FileEntry, Manifest, SourceFile
 from app.modules.backups.infrastructure.local_storage import LocalBackupStorage
 from tests.backups.test_videos import FOLDERS, World
-from tests.fakes import FakeBackupCopyRepository, FakeDestinationRepository, FakeUnitOfWork
+from tests.fakes import FakeBackupCopyRepository, FakeDatabaseBackupTool, FakeDestinationRepository, FakeUnitOfWork
 
 
 def manifest(copy_id: str, full: bool, files=(), deleted=(), chain: str = "c") -> Manifest:
@@ -90,8 +90,8 @@ def database_copy(tmp_path: Path, content: bytes = b"-- dump\n") -> str:
     return str(path)
 
 
-def prepare() -> PrepareRestore:
-    return PrepareRestore(LocalBackupStorage(), FOLDERS)
+def prepare(tool=None) -> PrepareRestore:
+    return PrepareRestore(LocalBackupStorage(), FOLDERS, tool or FakeDatabaseBackupTool())
 
 
 @pytest.mark.unit
@@ -124,6 +124,15 @@ def test_a_damaged_dump_or_a_path_that_is_not_a_copy_stops_before_anything(tmp_p
         prepare().execute(str(tmp_path / "missing.sql.gz"))
     with pytest.raises(RestoreError, match="no es una copia"):
         prepare().execute(str(tmp_path))
+
+
+@pytest.mark.unit
+def test_a_dump_of_another_engine_stops_before_anything(tmp_path) -> None:
+    tool = FakeDatabaseBackupTool(check_error="El volcado es de PostgreSQL y esta instancia usa MySQL")
+
+    with pytest.raises(RestoreError, match="PostgreSQL y esta instancia usa MySQL"):
+        prepare(tool).execute(database_copy(tmp_path))
+    assert tool.loaded == []
 
 
 # --- a videos copy -------------------------------------------------------------------

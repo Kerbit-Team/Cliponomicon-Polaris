@@ -5,6 +5,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from uuid import uuid4
 
 from app.shared.infrastructure.db.base import Base
+from app.shared.infrastructure.db.types import UniqueName
 
 
 class UserModel(Base):
@@ -12,7 +13,7 @@ class UserModel(Base):
 
     id: Mapped[str] = mapped_column(String(36),primary_key=True,default=lambda: str(uuid4()),)
 
-    username: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
+    username: Mapped[str] = mapped_column(UniqueName, nullable=False, unique=True)
     display_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
     bio: Mapped[str | None] = mapped_column(String(500), nullable=True)
 

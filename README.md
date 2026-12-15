@@ -1,6 +1,6 @@
 # Cliponomicon Polaris API
 
-Backend de Cliponomicon Polaris construido con FastAPI, SQLAlchemy, Alembic, MySQL y NATS. El proyecto esta organizado por modulos de negocio para mantener separadas las rutas HTTP, los casos de uso, el dominio y la infraestructura.
+Backend de Cliponomicon Polaris construido con FastAPI, SQLAlchemy, Alembic, MySQL (o MariaDB o PostgreSQL) y NATS. El proyecto esta organizado por modulos de negocio para mantener separadas las rutas HTTP, los casos de uso, el dominio y la infraestructura.
 
 ## Estado Actual
 
@@ -26,7 +26,7 @@ La API incluye:
 - FastAPI + Uvicorn.
 - Pydantic Settings.
 - SQLAlchemy + Alembic.
-- MySQL 8.4.
+- MySQL 8.4, MariaDB 11.8 o PostgreSQL 17 (ver [Motores de base de datos](#motores-de-base-de-datos)).
 - NATS JetStream (eventos y órdenes).
 - Redis 7: caché de las decisiones de la ACL (decisión 27c). Si no está, la API decide con MySQL (decisión 26).
 - FFmpeg para transcodificacion y miniaturas.
@@ -198,6 +198,22 @@ VIDEO_STORAGE_PATH=/app/storage/videos
 REDIS_URL=redis://redis:6379/0
 NATS_URL=nats://nats:4222
 ```
+
+## Motores de base de datos
+
+`DATABASE_URL` elige el motor:
+
+| Motor | Versión probada | `DATABASE_URL` |
+|---|---|---|
+| MySQL | 8.4 | `mysql+pymysql://usuario:clave@host:3306/polaris` |
+| MariaDB | 11.8 | `mariadb+pymysql://usuario:clave@host:3306/polaris` |
+| PostgreSQL | 17 | `postgresql+psycopg://usuario:clave@host:5432/polaris` |
+
+- Con MariaDB la URL empieza por `mariadb`, no por `mysql`: de ahí salen el programa de copias y un ajuste de la conexión.
+- En MySQL y MariaDB, la base se crea con `utf8mb4` y la colación por defecto del servidor, que ignora mayúsculas y acentos.
+- En PostgreSQL, la base es `UTF8` y el usuario es su dueño (o tiene `CREATE` en ella y en el esquema `public`): la migración
+  añade la extensión `unaccent` y una colación. Con PgBouncer, en modo sesión: el candado de los workers es de la conexión.
+- Una copia de seguridad solo se restaura en el motor que la hizo. Pasar los datos de un motor a otro aún no se puede (B-081).
 
 ## Base de Datos y Migraciones
 
@@ -797,11 +813,11 @@ Marcas:
 
 Los tests actuales usan fakes para repositorios, storage, transcoder, cola y cliente Steam cuando corresponde.
 
-Test de integracion del candado distribuido (MySQL o MariaDB), opt-in:
+Tests de base de datos en MySQL, MariaDB y PostgreSQL reales, en contenedores temporales (necesita Docker):
 
 ```bash
-set MYSQL_INTEGRATION_URL=mysql+pymysql://usuario:clave@localhost:3306/polaris
-pytest -m integration tests/integration/test_mysql_distributed_lock.py
+./run engines            # los tres
+./run engines postgres   # uno: mysql, mariadb o postgres
 ```
 
 Test de integracion del bus de eventos (NATS JetStream), opt-in. Usa un NATS propio (`nats-test`, profile

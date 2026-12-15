@@ -24,6 +24,17 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends /tmp/mysql/*.deb \
     && rm -rf /tmp/mysql /var/lib/apt/lists/*
 
+# The dump programs of the other engines (B-096). Installing Debian's mariadb-client would remove MySQL's, so only its
+# two programs are taken out of the package. pg_dump must not be older than the server: 17 here.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends postgresql-client-17 libncurses6 \
+    && mkdir /tmp/mariadb && chown _apt /tmp/mariadb && cd /tmp/mariadb \
+    && apt-get download mariadb-client mariadb-client-core \
+    && for package in *.deb; do dpkg -x "$package" files; done \
+    && install -t /usr/local/bin files/usr/bin/mariadb files/usr/bin/mariadb-dump \
+    && mariadb --version && mariadb-dump --version && pg_dump --version && mysqldump --version \
+    && rm -rf /tmp/mariadb /var/lib/apt/lists/*
+
 COPY requirements/base.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt
 
