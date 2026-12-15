@@ -73,8 +73,11 @@ Cada módulo de `app/modules/<módulo>/` sigue una arquitectura hexagonal ligera
 ## Modelos y migraciones
 
 - **Un cambio de modelo lleva su migración** en `migrations/versions/`, con `upgrade` y
-  `downgrade`, **revisada a mano para MySQL**: el autogenerate se equivoca con tipos, índices y
-  valores por defecto.
+  `downgrade`, **revisada a mano para MySQL, MariaDB y PostgreSQL**: el autogenerate se equivoca con
+  tipos, índices y valores por defecto. Un booleano lleva `sa.false()`, nunca `sa.text("0")`.
+- **Un cambio de modelo, de migración o de consulta pasa `./run engines`** ([testing.md](testing.md)).
+- **Un texto se busca con `matches_text`** (`app/shared/infrastructure/db/search.py`), nunca con `ilike` a mano, y **un nombre
+  único es `UniqueName`** (`db/types.py`): así PostgreSQL ignora mayúsculas y acentos como los demás.
 - **Un módulo de modelos nuevo se registra en `app/bootstrap/models.py`**; si falta,
   `tests/db/test_model_registry.py` falla.
 - **Una migración que ya está en `develop` no se reescribe**: se añade otra.

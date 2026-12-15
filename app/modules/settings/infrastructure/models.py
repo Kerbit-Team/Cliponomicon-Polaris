@@ -2,14 +2,10 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from sqlalchemy import JSON, Boolean, DateTime, Index, String, func
-from sqlalchemy.dialects import mysql
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.shared.infrastructure.db.base import Base
-
-
-# Microseconds, so the history keeps its order when several changes happen in the same second.
-PRECISE_DATETIME = DateTime().with_variant(mysql.DATETIME(fsp=6), "mysql")
+from app.shared.infrastructure.db.types import PreciseDateTime
 
 
 def _utc_now() -> datetime:
@@ -46,4 +42,5 @@ class SettingChangeModel(Base):
     changed_by_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     changed_by_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
     restored_from_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
-    changed_at: Mapped[datetime] = mapped_column(PRECISE_DATETIME, nullable=False, default=_utc_now)
+    # Microseconds, so the history keeps its order when several changes happen in the same second.
+    changed_at: Mapped[datetime] = mapped_column(PreciseDateTime, nullable=False, default=_utc_now)

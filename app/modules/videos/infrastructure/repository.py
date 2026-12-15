@@ -22,6 +22,7 @@ from app.modules.videos.infrastructure.models import (
     VideoModel,
     VideoTagAssignmentModel,
 )
+from app.shared.infrastructure.db.search import matches_text
 from app.shared.infrastructure.db.unit_of_work import flush_changes
 
 VIDEO_LIST_SORT_COLUMNS = {
@@ -161,7 +162,7 @@ class SqlAlchemyVideoRepository(VideoRepository):
         if filters.except_ids:
             conditions.append(VideoModel.id.not_in([str(video_id) for video_id in filters.except_ids]))
         if filters.title:
-            conditions.append(VideoModel.title.ilike(f"%{filters.title}%"))
+            conditions.append(matches_text(VideoModel.title, f"%{filters.title}%"))
         if filters.owner_id is not None:
             conditions.append(VideoModel.owner_id == str(filters.owner_id))
         if filters.created_from is not None:

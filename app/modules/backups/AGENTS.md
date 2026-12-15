@@ -32,10 +32,15 @@ mantenimiento.
   completadas que sobran y las fallidas anteriores a la más antigua que se guarda se borran. Las fallidas más nuevas
   se quedan para que se vea su error. Las copias `running` y las emparejadas con una copia de vídeos (`paired_id`)
   no cuentan. Las filas se borran en el commit y los ficheros después, porque un fichero borrado no se puede deshacer.
-- **Volcado** (`infrastructure/mysql_dump.py`, `MysqlDumpTool`): `mysqldump` de Oracle 8.4 (decisión 38b), con
+- **Volcado**: `_dump_tool` (`wiring.py`) elige el adaptador por el motor de `DATABASE_URL` (B-096). Lo común está en
+  `infrastructure/native_dump.py`. Cada volcado dice en su cabecera de qué motor es, y `check` rechaza el de otro.
+- **MySQL** (`infrastructure/mysql_dump.py`, `MysqlDumpTool`): `mysqldump` de Oracle 8.4 (decisión 38b), con
   `--single-transaction` (sin bloquear tablas), `--no-tablespaces`, triggers y `utf8mb4`. Sin rutinas ni eventos: la
   aplicación no los crea. La contraseña va en un fichero de opciones temporal con permisos 0600, nunca en la línea de
-  órdenes. La salida pasa por gzip sin cargarse en memoria. MariaDB y PostgreSQL: B-096.
+  órdenes. La salida pasa por gzip sin cargarse en memoria.
+- **MariaDB** (`MariadbDumpTool`): lo mismo con `mariadb-dump` y `mariadb`, sin exigir un certificado verificable, como la app.
+- **PostgreSQL** (`infrastructure/postgres_dump.py`): `pg_dump` y `psql`, sin dueños ni permisos. La carga borra las tablas y
+  lee el volcado en una transacción: si falla, la base queda como estaba. `pg_dump` no puede ser más viejo que el servidor.
 - **La copia de vídeos** (`application/videos.py`, `BackupVideos`; reglas en `domain/videos.py`):
   - flujo `backups.videos`, tarea semanal (domingo 04:30); candado `backups.videos`;
   - primero un volcado de la base (fila `database` con `paired_id` hacia la copia de vídeos, y al revés): lo que se
@@ -70,7 +75,7 @@ mantenimiento.
 - **Restaurar** (`app restore "<ruta>"`, en `app/bootstrap/restore_cli.py`; casos de uso en `application/restore.py`):
   - solo por ruta (respuesta del 2026-12-08): un `.sql.gz` de `…/database/` o la carpeta de una copia de vídeos. El
     volcado emparejado suelto no se acepta: se restaura con su copia;
-  - `PrepareRestore` lo comprueba todo sin tocar nada: el gzip entero y, si el registro tiene la copia, su SHA-256; en
+  - `PrepareRestore` lo comprueba todo sin tocar nada: que el volcado sea de este motor, el gzip entero y, si el registro tiene la copia, su SHA-256; en
     una de vídeos, la cadena desde su última copia completa (`restore_chain`), su volcado y cada fichero que restaura,
     leído de la copia que lo escribió por última vez (`chain_files`). Un fichero fuera de las carpetas de vídeos falla;
   - después: nombre de la instancia, mantenimiento, espera a los trabajos, copia de la base actual sin borrar copias
@@ -97,11 +102,9 @@ mantenimiento.
   de `app restore` con pasos falsos.
 - `tests/db/test_backups.py`: repositorios. `tests/http/test_backup_destinations_backoffice.py` y
   `test_backup_copies_backoffice.py`: las pantallas.
-- `tests/integration/test_mysql_dump.py`: `mysqldump` y `mysql` reales; necesita `MYSQL_INTEGRATION_URL` y los programas
-  (están en la imagen, no en el equipo). La prueba de la carga crea su propia base, así que el usuario necesita
-  `CREATE`; si no puede, se salta.
+- `tests/integration/test_database_engines.py`: volcado y carga con los programas reales de cada motor (`./run engines`).
 - En desarrollo, `docker-compose.dev.yml` monta `./storage/backups` en `/backups` del worker.
 
 ## Pendiente
 
-- Destinos remotos (decisión 38b), MariaDB y PostgreSQL (B-096), importación y exportación neutra (B-081).
+- Destinos remotos (decisión 38b), importación y exportación neutra (B-081).

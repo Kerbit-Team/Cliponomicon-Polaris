@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.modules.clippers.domain.ports import ClipperPage, ClipperProfileRepository
 from app.modules.clippers.domain.profiles import ClipperProfile
 from app.modules.clippers.infrastructure.models import ClipperProfileModel
+from app.shared.infrastructure.db.search import matches_text
 from app.shared.infrastructure.db.unit_of_work import flush_changes
 
 
@@ -62,8 +63,8 @@ class SqlAlchemyClipperProfileRepository(ClipperProfileRepository):
             pattern = f"%{_escape_like(query)}%"
             conditions.append(
                 or_(
-                    ClipperProfileModel.username.ilike(pattern, escape="\\"),
-                    ClipperProfileModel.display_name.ilike(pattern, escape="\\"),
+                    matches_text(ClipperProfileModel.username, pattern, escape="\\"),
+                    matches_text(ClipperProfileModel.display_name, pattern, escape="\\"),
                 )
             )
         models = self.session.scalars(

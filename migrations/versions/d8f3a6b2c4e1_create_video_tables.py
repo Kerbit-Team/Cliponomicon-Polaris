@@ -66,13 +66,13 @@ def upgrade() -> None:
         sa.Column(
             "is_registered_only",
             sa.Boolean(),
-            server_default=sa.text("0"),
+            server_default=sa.false(),
             nullable=False,
         ),
         sa.Column(
             "edited",
             sa.Boolean(),
-            server_default=sa.text("0"),
+            server_default=sa.false(),
             nullable=False,
         ),
         sa.Column("edited_at", sa.DateTime(), nullable=True),

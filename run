@@ -17,6 +17,7 @@ uso: ./run <orden> [argumentos]
   install            crea .venv con Python 3.12 e instala requirements/dev.txt
   check              documentación, import-linter, ruff y tests rápidos: lo que pasa antes de una MR
   test [args]        pytest; sin argumentos, -m "unit or http or db"
+  engines [motor]    tests de base de datos en MySQL, MariaDB y PostgreSQL reales, en contenedores temporales
   imports            lint-imports
   lint               ruff check
   docs               tools/check_agents_md.sh
@@ -85,6 +86,9 @@ case "$cmd" in
     else
       run_pytest "$@"
     fi
+    ;;
+  engines)
+    tools/engines.sh "$@"
     ;;
   imports)
     ensure_venv

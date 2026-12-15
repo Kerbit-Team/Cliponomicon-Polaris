@@ -1,20 +1,22 @@
-"""``DatabaseBackupTool`` for MySQL with Oracle's ``mysqldump`` (decision 38b); MariaDB and PostgreSQL: B-096."""
+"""``DatabaseBackupTool`` for MySQL, with Oracle's ``mysqldump``, and for MariaDB, with its own (decision 38b, B-096)."""
 
-import gzip
 import os
-import shutil
-import subprocess
 import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from sqlalchemy.engine import make_url
 
 from app.modules.backups.domain.ports import DatabaseBackupError, DatabaseBackupTool
-
-CHUNK = 1024 * 1024
+from app.modules.backups.infrastructure.native_dump import dump_to, load_from, require_dump_of, require_program
 
 
 class MysqlDumpTool(DatabaseBackupTool):
+    engine = "MySQL"
+    dump_options: tuple[str, ...] = ("--set-gtid-purged=OFF",)
+    client_options: tuple[str, ...] = ()  # lines of the options file, for both programs
+
     def __init__(self, database_url: str, program: str = "mysqldump", client: str = "mysql") -> None:
         self.url = make_url(database_url)
         self.program = program
@@ -34,38 +36,23 @@ class MysqlDumpTool(DatabaseBackupTool):
         Raises:
             DatabaseBackupError: the program is missing or exits with an error.
         """
-        if shutil.which(self.program) is None:
-            raise DatabaseBackupError(f"No está instalado «{self.program}» en el worker")
-        options = self._options_file()
-        try:
+        require_program(self.program)
+        with self._options_file() as options:
             command = [
                 self.program,
                 f"--defaults-extra-file={options}",
                 "--single-transaction",
                 "--no-tablespaces",
                 "--triggers",
-                "--set-gtid-purged=OFF",
+                *self.dump_options,
                 "--hex-blob",
                 "--default-character-set=utf8mb4",
                 self.url.database or "",
             ]
-            with tempfile.TemporaryFile() as errors, gzip.open(target, "wb") as out:
-                process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=errors)
-                try:
-                    assert process.stdout is not None
-                    for chunk in iter(lambda: process.stdout.read(CHUNK), b""):
-                        out.write(chunk)
-                    code = process.wait()
-                finally:
-                    if process.poll() is None:  # writing failed (a full disk): do not leave mysqldump behind
-                        process.kill()
-                        process.wait()
-                errors.seek(0)
-                message = errors.read(500).decode("utf-8", "replace").strip()
-            if code != 0:
-                raise DatabaseBackupError(f"mysqldump terminó con el código {code}: {message}")
-        finally:
-            os.unlink(options)
+            dump_to(target, command)
+
+    def check(self, source: Path) -> None:
+        require_dump_of(self.engine, source)
 
     def load(self, source: Path) -> None:
         """Drop every table, then stream the dump through ``mysql``.
@@ -79,40 +66,16 @@ class MysqlDumpTool(DatabaseBackupTool):
         Raises:
             DatabaseBackupError: the client is missing, a table cannot be dropped or ``mysql`` exits with an error.
         """
-        if shutil.which(self.client) is None:
-            raise DatabaseBackupError(f"No está instalado «{self.client}» en el worker")
+        require_program(self.client)
         self._drop_everything()
-        options = self._options_file()
-        try:
+        with self._options_file() as options:
             command = [
                 self.client,
                 f"--defaults-extra-file={options}",
                 "--default-character-set=utf8mb4",
                 self.url.database or "",
             ]
-            with tempfile.TemporaryFile() as errors, gzip.open(source, "rb") as reader:
-                process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=errors)
-                try:
-                    assert process.stdin is not None
-                    try:
-                        for chunk in iter(lambda: reader.read(CHUNK), b""):
-                            process.stdin.write(chunk)
-                        process.stdin.close()
-                    except BrokenPipeError:
-                        pass  # mysql stopped reading: its exit code and message say why
-                    code = process.wait()
-                finally:
-                    if process.poll() is None:  # reading the dump failed: do not leave mysql behind
-                        process.kill()
-                        process.wait()
-                errors.seek(0)
-                message = errors.read(500).decode("utf-8", "replace").strip()
-            if code != 0:
-                raise DatabaseBackupError(f"mysql terminó con el código {code}: {message}")
-        except (OSError, EOFError) as error:
-            raise DatabaseBackupError(f"No se pudo leer el volcado {source}: {error}") from error
-        finally:
-            os.unlink(options)
+            load_from(source, command)
 
     def _drop_everything(self) -> None:
         from sqlalchemy import create_engine
@@ -135,11 +98,31 @@ class MysqlDumpTool(DatabaseBackupTool):
         finally:
             engine.dispose()
 
-    def _options_file(self) -> str:
+    @contextmanager
+    def _options_file(self) -> Iterator[str]:
         descriptor, path = tempfile.mkstemp(suffix=".cnf")
-        with os.fdopen(descriptor, "w") as handle:  # mkstemp creates it with mode 0600
-            handle.write(options_file_text(self.url.username, self.url.password, self.url.host, self.url.port))
-        return path
+        try:
+            with os.fdopen(descriptor, "w") as handle:  # mkstemp creates it with mode 0600
+                text = options_file_text(self.url.username, self.url.password, self.url.host, self.url.port)
+                handle.write(text + "".join(f"{line}\n" for line in self.client_options))
+            yield path
+        finally:
+            os.unlink(path)
+
+
+class MariadbDumpTool(MysqlDumpTool):
+    """The same with MariaDB's programs: ``mysqldump`` from Oracle does not understand a MariaDB server.
+
+    Since 11.4 they demand a certificate they can verify. The app connects
+    without that demand, so here TLS is also used only if the server has it.
+    """
+
+    engine = "MariaDB"
+    dump_options = ()
+    client_options = ("skip-ssl-verify-server-cert",)
+
+    def __init__(self, database_url: str, program: str = "mariadb-dump", client: str = "mariadb") -> None:
+        super().__init__(database_url, program, client)
 
 
 def options_file_text(user: str | None, password: str | None, host: str | None, port: int | None) -> str:

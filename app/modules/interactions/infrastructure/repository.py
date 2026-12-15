@@ -168,7 +168,7 @@ def _upsert(session: Session, rows: list[dict], updates) -> None:
     Why it exists:
         Two plays of the same clip at once must both count, so the row is
         written in one statement instead of read and then written. MySQL and
-        SQLite (the tests) spell it differently. ``updates(existing, new)``
+        MariaDB spell it one way, PostgreSQL and SQLite (the tests) another. ``updates(existing, new)``
         gives the assignments, in order: MySQL applies them left to right on
         the already updated row, so a column that reads ``seen`` goes before
         ``seen``.
@@ -183,7 +183,10 @@ def _upsert(session: Session, rows: list[dict], updates) -> None:
             statement = insert(table).values(batch)
             statement = statement.on_duplicate_key_update(updates(table.c, statement.inserted))
         else:
-            from sqlalchemy.dialects.sqlite import insert
+            if dialect == "postgresql":
+                from sqlalchemy.dialects.postgresql import insert
+            else:
+                from sqlalchemy.dialects.sqlite import insert
 
             statement = insert(table).values(batch)
             statement = statement.on_conflict_do_update(

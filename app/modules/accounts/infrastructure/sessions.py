@@ -16,6 +16,7 @@ from app.modules.accounts.domain.sessions import (
     SessionRow,
 )
 from app.modules.accounts.infrastructure.models import UserModel
+from app.shared.infrastructure.db.search import matches_text
 from app.shared.infrastructure.db.base import Base
 from app.shared.infrastructure.db.types import PreciseDateTime
 from app.shared.infrastructure.db.unit_of_work import flush_changes
@@ -106,7 +107,7 @@ class SqlAlchemySessionRepository(SessionRepository):
         if filters.user_id is not None:
             conditions.append(AuthSessionModel.user_id == str(filters.user_id))
         if filters.username:
-            conditions.append(func.lower(UserModel.username).contains(filters.username.strip().lower()))
+            conditions.append(matches_text(UserModel.username, f"%{filters.username.strip()}%"))
         if filters.lower_roles is not None:
             visible = UserModel.role.in_(filters.lower_roles)
             if filters.own_user_id is not None:

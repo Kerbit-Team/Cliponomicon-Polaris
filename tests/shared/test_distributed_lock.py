@@ -1,6 +1,7 @@
 import pytest
 
 from app.shared.infrastructure.locks.mysql import MAX_LOCK_NAME, mysql_lock_name
+from app.shared.infrastructure.locks.postgres import postgres_lock_key
 from app.shared.wiring import UnsupportedDatabaseError, get_distributed_lock
 from tests.fakes import FakeDistributedLock
 from tests.shared.lock_contract import check_distributed_lock_contract
@@ -21,10 +22,23 @@ def test_mysql_lock_names_are_prefixed_and_fit() -> None:
 
 
 @pytest.mark.unit
-def test_the_wiring_picks_mysql_and_refuses_engines_without_an_adapter() -> None:
+def test_the_wiring_picks_the_lock_of_the_engine_and_refuses_one_without_it() -> None:
     from app.shared.infrastructure.locks.mysql import MySqlDistributedLock
+    from app.shared.infrastructure.locks.postgres import PostgresDistributedLock
 
-    assert isinstance(get_distributed_lock("mysql+pymysql://user:pass@db.example.com/app"), MySqlDistributedLock)
-    for url in ("postgresql://user:pass@db.example.com/app", "sqlite+pysqlite:///:memory:"):
-        with pytest.raises(UnsupportedDatabaseError, match="B-096"):
-            get_distributed_lock(url)
+    for scheme, adapter in (
+        ("mysql+pymysql", MySqlDistributedLock),
+        ("mariadb+pymysql", MySqlDistributedLock),
+        ("postgresql+psycopg", PostgresDistributedLock),
+    ):
+        assert isinstance(get_distributed_lock(f"{scheme}://user:pass@db.example.com/app"), adapter)
+    with pytest.raises(UnsupportedDatabaseError, match="sqlite"):
+        get_distributed_lock("sqlite+pysqlite:///:memory:")
+
+
+@pytest.mark.unit
+def test_postgres_lock_keys_are_stable_and_fit_in_64_bits_with_sign() -> None:
+    keys = [postgres_lock_key(f"lock-{n}") for n in range(50)]
+    assert len(set(keys)) == 50 and all(-(2**63) <= key < 2**63 for key in keys)
+    assert min(keys) < 0 < max(keys)  # both signs are used
+    assert postgres_lock_key("outbox-relay") == postgres_lock_key("outbox-relay")

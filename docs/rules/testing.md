@@ -12,7 +12,11 @@ Cada test lleva una marca, `@pytest.mark.<marca>` (definidas en `pytest.ini`):
 | `unit` | dominio y casos de uso | fakes de `tests/fakes.py` |
 | `http` | contrato, permisos y códigos de error de una ruta | `TestClient` con `app.dependency_overrides` |
 | `db` | repositorios y transacciones | un fichero SQLite temporal con claves foráneas (`tests/db/conftest.py`) |
-| `integration` | MySQL, NATS o FFmpeg reales | servicios reales; se salta si falta su variable |
+| `integration` | bases de datos, NATS o Redis reales | servicios reales; se salta si falta su variable |
+
+**`./run engines` repite los `db` en MySQL, MariaDB y PostgreSQL** (B-096), con las tablas que crean las migraciones, y añade
+`tests/integration/test_database_engines.py`: candado, copias, migraciones y comparación de textos. Corre en la imagen de
+Polaris, que trae los programas de copias. Se lanza al tocar modelos, migraciones, consultas, el candado o las copias.
 
 **`./run test` y `./run check` ejecutan `unit or http or db`**, sin red ni servicios: es lo que
 debe ejecutar la CI de devops.
@@ -48,15 +52,12 @@ debe ejecutar la CI de devops.
 
 ## Tests de integración
 
-Se saltan si falta su variable. Con el stack de desarrollo, MySQL no se publica en el
-equipo, y el contenedor `api` no trae pytest (B-131), así que hoy se prueban apuntando a servicios
-accesibles o ejecutando el cuerpo del test dentro del contenedor. **NATS tiene su servicio de
+Los de base de datos van con `./run engines`. Los demás se saltan si falta su variable. **NATS tiene su servicio de
 pruebas**, `nats-test` (profile `test`, `127.0.0.1:4223`, vacío en cada arranque): el NATS del
 stack tiene el consumidor `jobs` real, que choca con el del test (B-129).
 
 | Prueba | Variable |
 |---|---|
-| Candado distribuido | `MYSQL_INTEGRATION_URL=mysql+pymysql://usuario:clave@host/base` (el usuario debe poder hacer `KILL` de sus propias conexiones) |
 | Bus de eventos | `NATS_INTEGRATION_URL=nats://localhost:4223`, tras `docker compose -f docker-compose.dev.yml --profile test up -d nats-test` (crea los streams si faltan y borra sus consumidores y mensajes al acabar) |
 | Caché de la ACL | `REDIS_INTEGRATION_URL=redis://host:6379/15`: una base que el stack no use, porque el test la vacía al empezar y al acabar |
 

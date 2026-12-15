@@ -20,7 +20,7 @@ clips de vídeo de juegos, con usuarios y roles, categorías ligadas a Steam/Ste
 reacciones y un backoffice de operación. El frontend es otro repositorio (Sirius), de otro equipo,
 y consume esta API.
 
-- API: FastAPI + SQLAlchemy 2 + Alembic + MySQL 8.4. Mensajería: NATS (eventos, órdenes, outbox).
+- API: FastAPI + SQLAlchemy 2 + Alembic + MySQL 8.4, MariaDB 11.8 o PostgreSQL 17. Mensajería: NATS (eventos, órdenes, outbox).
 - Procesado de vídeo: flujo `media.clip.processing` del orquestador y FFmpeg (desde el 1.8, sin RQ).
   Rol worker sobre NATS (`app worker`): relay del outbox, orquestador y ejecutores de trabajos.
 - Backoffice: Mateu (`mateu-ui`), servido por la API en `/backoffice`.
@@ -173,7 +173,7 @@ El detalle y los motivos están en [code.md](docs/rules/code.md).
 
 ## Checklist al cambiar
 
-- Modelo SQLAlchemy → migración nueva revisada para MySQL; un módulo de modelos nuevo, en
+- Modelo SQLAlchemy → migración nueva revisada para los tres motores y `./run engines`; un módulo de modelos nuevo, en
   `app/bootstrap/models.py`.
 - Variable de entorno (solo arranque y conexión) → `config/settings.py`, `.env.example` y
   `README.md`.

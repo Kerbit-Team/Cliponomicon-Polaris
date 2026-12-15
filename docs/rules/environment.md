@@ -22,6 +22,7 @@ despliegue son de devops: el backend deja en el repo los comandos y la configura
 | `./run install` | Crea `.venv` e instala `requirements/dev.txt` |
 | `./run check` | Documentación, `lint-imports`, `ruff check` y `pytest -m "unit or http or db"`. **Es lo que tiene que pasar antes de una MR** |
 | `./run test [args]` | pytest; sin argumentos, `unit or http or db`. `./run test tests/http -k upload` |
+| `./run engines [motor]` | Los tests `db` y los de motor en MySQL, MariaDB y PostgreSQL reales, en contenedores temporales que se borran al acabar. Necesita Docker |
 | `./run imports` · `./run lint` · `./run docs` | Cada parte del check por separado |
 | `./run up` · `./run down` · `./run logs [servicio]` | Stack de desarrollo: API con recarga y backoffice, worker, MySQL, Redis, NATS |
 | `./run shell` | Una terminal en el contenedor `api` |

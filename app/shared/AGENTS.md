@@ -61,11 +61,18 @@ sequenceDiagram
 - Adaptador `MySqlDistributedLock` (`app/shared/infrastructure/locks/mysql.py`), también válido para MariaDB: `GET_LOCK`,
   `RELEASE_LOCK` e `IS_USED_LOCK` sobre una conexión propia de un engine con `NullPool`. Si el proceso muere, la base cierra la
   conexión y suelta el candado. Los nombres llevan el prefijo `cliponomicon:` y se acortan con un hash si pasan de 64 caracteres.
-- `get_distributed_lock()` en `app/shared/wiring.py` elige el adaptador por el motor de `DATABASE_URL`; PostgreSQL y SQLite dan
-  `UnsupportedDatabaseError` hasta que exista su adaptador (B-096).
-- Contrato común en `tests/shared/lock_contract.py`, probado con el doble (`FakeDistributedLock`) y con MySQL real
-  (`tests/integration/test_mysql_distributed_lock.py`, variable `MYSQL_INTEGRATION_URL`).
+- Adaptador `PostgresDistributedLock` (`locks/postgres.py`): `pg_advisory_lock` con un número sacado del nombre, también sobre una
+  conexión propia. No sirve a través de PgBouncer en modo transacción.
+- `get_distributed_lock()` en `app/shared/wiring.py` elige el adaptador por el motor de `DATABASE_URL`; SQLite, que solo se usa en
+  los tests, da `UnsupportedDatabaseError`.
+- Contrato común en `tests/shared/lock_contract.py`, probado con el doble (`FakeDistributedLock`) y con los tres motores
+  (`./run engines`).
 
-## Pendiente
+## Motores de base de datos (B-096)
 
-- Adaptadores del candado para PostgreSQL y SQLite (B-096).
+- MySQL 8.4, MariaDB 11.8 y PostgreSQL 17 se comportan igual para el resto del código:
+  - `matches_text` (`db/search.py`) busca sin mayúsculas ni acentos; en PostgreSQL, con `unaccent`;
+  - `UniqueName` (`db/types.py`) es un nombre que no se repite aunque cambien mayúsculas o acentos; en PostgreSQL, con la
+    colación `polaris_names`, que crea una migración. `ILIKE` no funciona sobre ella: se busca con `matches_text`;
+  - `new_engine` (`db/session.py`) apaga `innodb_snapshot_isolation` en MariaDB. Con él encendido, bloquear una fila que otro
+    cambió desde que empezó la transacción da un error en vez de leer la nueva.

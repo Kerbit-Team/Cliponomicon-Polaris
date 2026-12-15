@@ -322,3 +322,15 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
 
 - **Devops:** las líneas de log del procesado (`Video processing started`, `failed` y `completed`) ya no llevan `username=`
   del dueño del clip; conservan `owner_id=`. Sin migraciones ni variables nuevas.
+
+## MariaDB y PostgreSQL (B-096, 2026-12-15)
+
+- **Devops:** Polaris funciona también con MariaDB 11.8 y PostgreSQL 17, según `DATABASE_URL`
+  ([README](../../README.md#motores-de-base-de-datos)). Una instancia de MySQL no tiene que cambiar nada: la migración nueva
+  no hace nada en ella.
+- **Devops:** la imagen trae ahora los programas de copias de los tres motores y pesa unos 110 MB más. Paquete nuevo:
+  `psycopg[binary]`.
+- **Devops:** `./run engines` pasa los tests de base de datos en los tres motores. Necesita Docker y tarda alrededor de minuto y
+  medio, sin contar la primera construcción de la imagen. Conviene añadirlo a la CI además de `./run check`.
+- **Devops:** `app restore` rechaza un volcado de otro motor antes de tocar nada.
+- **Changelog:** soporte de MariaDB y PostgreSQL, con sus copias de seguridad y su restauración.

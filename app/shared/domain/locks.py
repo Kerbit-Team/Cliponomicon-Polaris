@@ -36,7 +36,7 @@ class DistributedLock(ABC):
         Several worker processes may run at once, but some pieces must run in
         only one. The lock lives in the database, which every process shares,
         and is freed by the database itself if the holder dies, so another
-        process can take over. Each engine has its own adapter (B-096).
+        process can take over. Each engine has its own adapter.
     """
 
     @abstractmethod

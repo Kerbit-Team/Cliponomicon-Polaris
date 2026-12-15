@@ -86,7 +86,7 @@ app/
       logging.py             contextvars, filtros (contexto, redacción de secretos), formato pretty/json
       providers/
         steam/               SteamClient (Web API), SteamGridDbClient
-migrations/versions/         Alembic (MySQL)
+migrations/versions/         Alembic (MySQL, MariaDB y PostgreSQL)
 ```
 
 ### Capas por módulo
@@ -196,7 +196,7 @@ flowchart LR
     subgraph Stack["Docker Compose"]
         API["api<br/>FastAPI + Uvicorn :8000<br/>migraciones al arrancar<br/>backoffice Mateu en /backoffice"]
         WK["supervisor (app worker)<br/>outbox, orquestador, trabajos + FFmpeg"]
-        DB[("mysql 8.4")]
+        DB[("MySQL 8.4, MariaDB 11.8<br/>o PostgreSQL 17")]
         NT[("nats<br/>JetStream")]
         RD[("redis 7<br/>caché de la ACL")]
         VOL[["volumen video_storage"]]
@@ -214,7 +214,7 @@ flowchart LR
     DC -->|GET /share/id y su mp4| NGX
     NGX -->|/ y /backoffice| API
 
-    API -->|SQLAlchemy / PyMySQL| DB
+    API -->|SQLAlchemy| DB
     API -->|lee y escribe ficheros| VOL
     API -->|code ↔ tokens, JWKS| KC
     API -->|GetOwnedGames, ResolveVanityURL| ST

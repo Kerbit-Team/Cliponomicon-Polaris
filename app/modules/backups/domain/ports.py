@@ -45,7 +45,7 @@ class DatabaseBackupError(Exception):
 
 
 class DatabaseBackupTool(ABC):
-    """The database engine's own dump program, one adapter per engine (decision 38b, B-096)."""
+    """The database engine's own dump program, one adapter per engine (decision 38b)."""
 
     @abstractmethod
     def dump(self, target: Path) -> None:
@@ -54,6 +54,10 @@ class DatabaseBackupTool(ABC):
         Raises:
             DatabaseBackupError: the program is missing or failed.
         """
+
+    @abstractmethod
+    def check(self, source: Path) -> None:
+        """Raises DatabaseBackupError when ``source`` is not a dump of this engine, the only one ``load`` takes."""
 
     @abstractmethod
     def load(self, source: Path) -> None:

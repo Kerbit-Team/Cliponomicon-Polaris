@@ -5,6 +5,7 @@ from sqlalchemy import JSON, String, func, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from app.shared.domain.audit import AuditEntry, AuditFilters, AuditLog, AuditPage, AuditRecord, AuditTrail
+from app.shared.infrastructure.db.search import matches_text
 from app.shared.infrastructure.db.base import Base
 from app.shared.infrastructure.db.types import PreciseDateTime, utc_now
 from app.shared.infrastructure.db.unit_of_work import flush_changes
@@ -64,7 +65,7 @@ def _conditions(filters: AuditFilters) -> list:
     conditions = []
     if filters.search:
         pattern = f"%{filters.search}%"
-        conditions.append(AuditEntryModel.actor_username.ilike(pattern) | AuditEntryModel.entity_id.ilike(pattern))
+        conditions.append(matches_text(AuditEntryModel.actor_username, pattern) | AuditEntryModel.entity_id.ilike(pattern))
     if filters.action:
         conditions.append(AuditEntryModel.action == filters.action)
     if filters.entity_type:

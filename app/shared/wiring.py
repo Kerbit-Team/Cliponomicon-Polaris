@@ -79,24 +79,23 @@ class UnsupportedDatabaseError(RuntimeError):
 def get_distributed_lock(database_url: str | None = None) -> DistributedLock:
     """The lock adapter for the database engine in ``DATABASE_URL``.
 
-    Why it exists:
-        ``GET_LOCK`` only exists in MySQL and MariaDB. PostgreSQL will get its
-        own adapter (B-096); until then, and for SQLite, this fails loudly
-        instead of running two active instances by mistake.
-
     Raises:
-        UnsupportedDatabaseError: the engine has no lock adapter yet.
+        UnsupportedDatabaseError: the engine has no lock (SQLite, only for tests): failing is better than running
+            two active instances by mistake.
     """
     from sqlalchemy.engine import make_url
 
     from app.shared.infrastructure.locks.mysql import MySqlDistributedLock
+    from app.shared.infrastructure.locks.postgres import PostgresDistributedLock
     from config.settings import settings
 
     url = database_url or settings.database_url
     backend = make_url(url).get_backend_name()
     if backend in ("mysql", "mariadb"):
         return MySqlDistributedLock(url)
-    raise UnsupportedDatabaseError(f"No distributed lock for the '{backend}' database yet (B-096)")
+    if backend == "postgresql":
+        return PostgresDistributedLock(url)
+    raise UnsupportedDatabaseError(f"No distributed lock for the '{backend}' database")
 
 
 def get_outbox(db: Session = Depends(get_db)) -> Outbox:

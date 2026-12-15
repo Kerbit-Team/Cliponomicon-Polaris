@@ -18,6 +18,7 @@ from app.modules.catalog.infrastructure.mappers import (
     video_tag_model_to_domain,
 )
 from app.modules.catalog.infrastructure.models import VideoCategoryModel, VideoTagModel
+from app.shared.infrastructure.db.search import matches_text
 from app.shared.infrastructure.db.unit_of_work import flush_changes
 
 
@@ -35,7 +36,7 @@ class SqlAlchemyVideoCategoryRepository(VideoCategoryRepository):
     def search(self, *, name: str | None = None) -> list[VideoCategory]:
         statement = select(VideoCategoryModel)
         if name:
-            statement = statement.where(VideoCategoryModel.name.ilike(f"%{name}%"))
+            statement = statement.where(matches_text(VideoCategoryModel.name, f"%{name}%"))
         statement = statement.order_by(VideoCategoryModel.name.asc())
 
         models = self.session.scalars(statement).all()
@@ -161,7 +162,7 @@ class SqlAlchemyVideoTagRepository(VideoTagRepository):
         if id:
             conditions.append(VideoTagModel.id.ilike(f"%{id}%"))
         if name:
-            conditions.append(VideoTagModel.name.ilike(f"%{name}%"))
+            conditions.append(matches_text(VideoTagModel.name, f"%{name}%"))
 
         statement = select(VideoTagModel)
         if conditions:
