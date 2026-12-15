@@ -17,10 +17,11 @@ class UserName:
     id: UUID
     username: str
     display_name: str | None
+    has_avatar: bool = False
 
 
 class UserNames(ABC):
-    """The names of several accounts, for the modules that keep only their ids.
+    """The names of several accounts, and their avatars, for the modules that keep only their ids.
 
     Why it exists:
         Whoever shows a page (the clips and their owners) asks once for all of
@@ -31,6 +32,10 @@ class UserNames(ABC):
     @abstractmethod
     def read(self, user_ids: Iterable[UUID]) -> dict[UUID, UserName]:
         """In one query; an account that no longer exists is not there."""
+
+    @abstractmethod
+    def avatar(self, user_id: UUID) -> tuple[bytes, str] | None:
+        """The image and its media type; ``None`` without an avatar or without such an account."""
 
 
 class UserRepository(ABC):

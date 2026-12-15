@@ -76,3 +76,15 @@ def test_a_new_name_shows_at_once_and_a_deleted_account_is_not_there(session, ow
     name = names.read([clip.owner_id, uuid4()])[clip.owner_id]
     assert (name.username, name.display_name) == ("ana", "Ana")
     assert names.read([uuid4()]) == {} == names.read([])
+
+
+@pytest.mark.db
+def test_the_names_tell_who_has_an_avatar_and_give_it(session, owner) -> None:
+    owner_id, names = UUID(owner.id), get_user_names(session)
+    assert names.read([owner_id])[owner_id].has_avatar is False and names.avatar(owner_id) is None
+
+    SqlAlchemyUserRepository(session).update(owner_id, avatar_image=b"GIF89a image")
+    SqlAlchemyUnitOfWork(session).commit()
+
+    assert names.read([owner_id])[owner_id].has_avatar is True
+    assert names.avatar(owner_id) == (b"GIF89a image", "image/gif") and names.avatar(uuid4()) is None

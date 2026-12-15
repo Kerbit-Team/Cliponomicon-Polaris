@@ -32,8 +32,8 @@ Usuarios, roles, login local y OIDC, tokens, y la implementación del puerto de 
 - `get_current_user` / `get_optional_current_user` (`accounts/wiring.py`) decodifican, cargan el usuario y
   rechazan inexistentes o inactivos. Rellenan el contexto de logging y `request.state.authenticated_user`.
 - `require_admin` / `require_super_admin` = `require_role_at_least(role)`. Las usa `accounts`.
-- **Nombres para otros módulos** (B-104): `UserNames` (`public.py`) da usuario y nombre visible de varias cuentas en una
-  consulta. Quien los enseña guarda el id y los pide en cada respuesta, así que un cambio de nombre se ve al momento.
+- **Nombres para otros módulos** (B-104): `UserNames` (`public.py`) da usuario, nombre visible y si hay avatar de varias
+  cuentas en una consulta, y la imagen de una. Quien los enseña guarda el id y los pide en cada respuesta, así que un cambio de nombre se ve al momento.
 - Identidad para el resto de módulos (paso 0.6):
   - `Actor(id, role)` y `Role` viven en `app/shared/domain/actor.py`. `UserRole` es otro nombre de `Role`.
   - Las rutas de `videos`, `media`, `catalog` e `interactions` usan `get_current_actor`, `get_optional_current_actor`,

@@ -108,8 +108,6 @@ Desviaciones a tener en cuenta:
 - Fuera de `accounts`, la identidad llega como `Actor` (id, rol) desde `app/shared/wiring.py`; ver
   [accounts/AGENTS.md](../../app/modules/accounts/AGENTS.md).
 - `catalog` usa el cliente de SteamGridDB, que su `wiring.py` toma del de `steam`.
-- Algunos `wiring.py` leen con su propia consulta tablas de otro módulo (nombres de cuentas y categorías en `interactions` y
-  `clippers`; B-140).
 
 ## Backoffice (Mateu)
 

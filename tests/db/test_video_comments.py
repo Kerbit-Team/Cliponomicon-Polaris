@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy import select
 
 from app.modules.accounts.infrastructure.models import UserModel
+from app.modules.accounts.wiring import get_user_names
 from app.modules.interactions.domain.comments import VideoComment
 from app.modules.interactions.infrastructure.repository import SqlAlchemyCommentRepository
 from app.modules.interactions.wiring import _AccountsAuthorNames
@@ -54,7 +55,7 @@ def test_comments_page_oldest_first_and_a_deleted_one_keeps_its_place(session, o
     assert (stored.text, stored.edited_at, stored.deleted_at, stored.deleted_by) == ("editado", T0, T0, author)
     assert repository.counts([clip.id, uuid4()]) == {clip.id: 2}
     assert [c.id for c in repository.newest_first()] == [later.id, middle.id, earlier.id]
-    assert _AccountsAuthorNames(session).usernames([author, uuid4()]) == {author: "owner"}
+    assert _AccountsAuthorNames(get_user_names(session)).usernames([author, uuid4()]) == {author: "owner"}
 
 
 @pytest.mark.db

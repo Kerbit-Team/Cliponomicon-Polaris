@@ -243,7 +243,7 @@ class FakeVideoRepository:
         return video
 
     def add_owner(self, user: User) -> None:
-        self.owners[user.id] = UserName(user.id, user.username, user.display_name)
+        self.owners[user.id] = UserName(user.id, user.username, user.display_name, user.avatar_image is not None)
 
     def add_category(self, category: VideoCategory) -> VideoCategory:
         self.categories[category.id] = category
@@ -530,6 +530,9 @@ class FakeUserNames:
     def read(self, user_ids) -> dict[UUID, UserName]:
         owners = self.video_repository.owners
         return {user_id: owners[user_id] for user_id in user_ids if user_id in owners}
+
+    def avatar(self, user_id):
+        return None  # no test reads an avatar through this double
 
 
 class FakeReadCatalog:

@@ -13,8 +13,8 @@ Rutas en `entrypoints/routes.py` (`/clippers`, `/me/clipper/star-clip`); casos d
   ver clips ocultos. Con 0 clips el perfil se oculta, pero la fila se queda: guarda el clip estrella elegido.
 - **No lee tablas de otros módulos (decisión 2).** Lo pide por puertos que monta `wiring.py`:
   - `PublicClips`: `videos` (`ready_clips`, `existing_ids`) y la ACL;
-  - `ClipperUsers`: nombres y avatar, de `accounts`;
-  - `CategoryNames`: nombres de categoría, de `catalog`;
+  - `ClipperUsers`: nombres y avatar, de `accounts` (`UserNames`);
+  - `CategoryNames`: nombres de categoría, de `catalog` (`ReadCatalog`);
   - `ClipCards`: título y miniatura del clip estrella, solo si ahora es `ready` y público.
 - **Los nombres se guardan solo para ordenar y buscar** (respuesta del plan). La respuesta los lee al momento de
   `accounts`; tras un cambio de nombre, el orden y la búsqueda se ponen al día en el siguiente recuento.
