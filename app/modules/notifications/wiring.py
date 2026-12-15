@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.modules.access.public import Action, CheckAccess
 from app.modules.access.wiring import get_check_access, open_check_access
+from app.modules.accounts.public import UserNames
+from app.modules.accounts.wiring import get_user_names
 from app.modules.media.domain.media import VideoVariantType
 from app.modules.videos.public import VideoProcessingStatus
 from app.modules.media.domain.ports import VideoStorage
@@ -33,10 +35,11 @@ from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
 class _VideosShareableClips(ShareableClips):
     """A clip of videos with its files in media, shown outside only when ready and anyone may view and embed it."""
 
-    def __init__(self, videos: VideoRepository, check_access: CheckAccess, storage: VideoStorage) -> None:
+    def __init__(self, videos: VideoRepository, check_access: CheckAccess, storage: VideoStorage, users: UserNames) -> None:
         self.videos = videos
         self.check_access = check_access
         self.storage = storage
+        self.users = users
 
     def _shareable(self, clip_id: UUID):
         video = self.videos.get_by_id(clip_id)
@@ -49,7 +52,8 @@ class _VideosShareableClips(ShareableClips):
         video = self._shareable(clip_id)
         if video is None:
             return None
-        owner = (video.owner.display_name or video.owner.username) if video.owner else "usuario"
+        name = self.users.read([video.owner_id]).get(video.owner_id)
+        owner = (name.display_name or name.username) if name is not None else "usuario"
         return ShareCard(video.id, video.title, owner, video.width, video.height, video.thumbnail_path is not None)
 
     def video_file(self, clip_id: UUID) -> Path | None:
@@ -85,15 +89,18 @@ def get_shareable_clips(
     videos: VideoRepository = Depends(get_video_repository),
     check_access: CheckAccess = Depends(get_check_access),
     storage: VideoStorage = Depends(get_video_storage),
+    users: UserNames = Depends(get_user_names),
 ) -> ShareableClips:
-    return _VideosShareableClips(videos, check_access, storage)
+    return _VideosShareableClips(videos, check_access, storage, users)
 
 
 def build_notices(session: Session, channel: DiscordChannel | None = None) -> Notices:
     """For the worker and the probe command, on a session they already have."""
     return Notices(
         SqlAlchemyDeliveryRepository(session),
-        _VideosShareableClips(SqlAlchemyVideoRepository(session), open_check_access(session), get_video_storage()),
+        _VideosShareableClips(
+            SqlAlchemyVideoRepository(session), open_check_access(session), get_video_storage(), get_user_names(session)
+        ),
         channel or get_discord_channel(),
         SqlAlchemyUnitOfWork(session),
         discord_config,

@@ -29,7 +29,10 @@ from app.modules.videos.application.reassign_clips import ReassignClipsOfUser
 from app.modules.videos.domain.jobs import ReassignClips
 from app.modules.media.domain.ports import VideoStorage
 from app.modules.catalog.domain.ports import VideoCategoryRepository, VideoTagRepository
-from app.modules.catalog.wiring import get_video_category_repository, get_video_tag_repository
+from app.modules.accounts.public import UserNames
+from app.modules.accounts.wiring import get_user_names
+from app.modules.catalog.public import ReadCatalog
+from app.modules.catalog.wiring import get_read_catalog, get_video_category_repository, get_video_tag_repository
 from app.modules.interactions.domain.ports import CommentRepository, InteractionRepository, ViewRepository
 from app.modules.interactions.infrastructure.repository import (
     SqlAlchemyCommentRepository,
@@ -218,6 +221,8 @@ class VideosServices:
     delete_video: DeleteVideo
     retry_processing: RetryVideoProcessing
     files: FilesOfClips
+    catalog: ReadCatalog
+    users: UserNames
     rules: RulesConsole  # the clip's access rules in the detail (B-068)
 
 
@@ -237,6 +242,8 @@ def open_videos_services(session_factory: Callable[[], Session] | None = None) -
         check_access = open_check_access(session)
         yield VideosServices(
             files=get_files_of_clips(session),
+            users=get_user_names(session),
+            catalog=get_read_catalog(get_video_category_repository(session), get_video_tag_repository(session)),
             rules=build_rules_console(session),
             list_videos=ListVideos(video_repository, check_access),
             get_video=GetVideo(video_repository, check_access),

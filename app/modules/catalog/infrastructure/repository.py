@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from uuid import UUID
 
 from sqlalchemy import select
@@ -46,6 +47,10 @@ class SqlAlchemyVideoCategoryRepository(VideoCategoryRepository):
             return None
 
         return video_category_model_to_domain(model)
+
+    def by_ids(self, category_ids: Iterable[UUID]) -> list[VideoCategory]:
+        statement = select(VideoCategoryModel).where(VideoCategoryModel.id.in_([str(i) for i in category_ids]))
+        return [video_category_model_to_domain(model) for model in self.session.scalars(statement)]
 
     def create(self, category: VideoCategoryCreate) -> VideoCategory:
         model = VideoCategoryModel(
@@ -141,6 +146,10 @@ class SqlAlchemyVideoTagRepository(VideoTagRepository):
             return None
 
         return video_tag_model_to_domain(model)
+
+    def by_ids(self, tag_ids: Iterable[UUID]) -> list[VideoTag]:
+        statement = select(VideoTagModel).where(VideoTagModel.id.in_([str(i) for i in tag_ids]))
+        return [video_tag_model_to_domain(model) for model in self.session.scalars(statement)]
 
     def search(
         self,

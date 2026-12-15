@@ -31,7 +31,7 @@ from app.modules.accounts.application.superuser import CreateSuperuser, ResetPas
 from app.modules.accounts.application.user_management import ChangePassword, DeleteUser, GetUser, ListUsers, UpdateUser
 from app.modules.accounts.infrastructure.jwt_service import JwtService
 from app.modules.accounts.infrastructure.oidc_provider import KeycloakOidcProvider
-from app.modules.accounts.domain.ports import UserRepository
+from app.modules.accounts.domain.ports import UserNames, UserRepository
 from app.modules.accounts.application.merge import DeleteRemovedAccount, MergeUsers
 from app.shared.infrastructure.messaging.outbox import SqlAlchemyOutbox
 from app.modules.accounts.domain.jobs import DeleteMergedUser, PurgeSessions
@@ -41,7 +41,7 @@ from app.shared.infrastructure.db.types import utc_now
 from app.modules.accounts.domain.user import User, UserRole, has_role_at_least
 from app.modules.accounts.public import OidcSettings, SessionSettings
 from app.modules.settings.public import read_settings
-from app.modules.accounts.infrastructure.repository import SqlAlchemyUserRepository
+from app.modules.accounts.infrastructure.repository import SqlAlchemyUserNames, SqlAlchemyUserRepository
 from app.shared.domain.actor import Actor
 from app.shared.infrastructure.db.session import SessionLocal, get_db
 from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
@@ -60,6 +60,10 @@ from app.shared.domain.unit_of_work import UnitOfWork
 
 def get_user_repository(db: Session = Depends(get_db)) -> UserRepository:
     return SqlAlchemyUserRepository(db)
+
+
+def get_user_names(db: Session = Depends(get_db)) -> UserNames:
+    return SqlAlchemyUserNames(db)
 
 
 def _set_authenticated_user_context(user: User) -> None:

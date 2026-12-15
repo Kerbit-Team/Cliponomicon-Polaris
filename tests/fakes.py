@@ -10,7 +10,7 @@ from app.modules.steam.domain.steam_game import SteamGame, SteamGameCreate
 from app.modules.accounts.domain.user import OIDC_PASSWORD_HASH, AuthProvider, User, UserCreate, UserRole
 from app.modules.access.public import ViewFilter
 from app.modules.videos.domain.ports import VideoListFilters, VideoListResult
-from app.modules.videos.domain.video import Video, VideoCreate, VideoOwner
+from app.modules.videos.domain.video import Video, VideoCreate
 from app.modules.videos.public import (
     ClipState,
     ProcessedClip,
@@ -18,6 +18,8 @@ from app.modules.videos.public import (
     VideoProcessingStatus,
     clip_facts,
 )
+from app.modules.accounts.public import UserName
+from app.modules.catalog.public import CatalogItems
 from app.modules.media.domain.media import ClipFiles, VideoProcessingError, VideoProcessingResult, VideoVariant
 from app.modules.catalog.domain.catalog import (
     VideoCategory,
@@ -227,18 +229,25 @@ class FakeVideoRepository:
         self.reactions: dict[tuple[UUID, UUID, str], VideoReaction] = {}
         self.views: dict[tuple[UUID, UUID], VideoView] = {}  # (video_id, user_id), B-070
         self.comments: dict[UUID, VideoComment] = {}  # B-071
+        # What catalog knows, read through FakeReadCatalog.
+        self.categories: dict[UUID, VideoCategory] = {}
         self.tags: dict[UUID, VideoTag] = {}
-        # Owners the real repository would load from the users table.
-        self.owners: dict[UUID, VideoOwner] = {}
+        # What accounts knows of the owners, read through FakeUserNames.
+        self.owners: dict[UUID, UserName] = {}
 
         for video in videos or []:
             self.add(video)
 
     def add(self, video: Video) -> Video:
         self.videos[video.id] = video
-        for tag in video.tags:
-            self.tags[tag.id] = tag
         return video
+
+    def add_owner(self, user: User) -> None:
+        self.owners[user.id] = UserName(user.id, user.username, user.display_name)
+
+    def add_category(self, category: VideoCategory) -> VideoCategory:
+        self.categories[category.id] = category
+        return category
 
     def add_tag(self, tag: VideoTag) -> VideoTag:
         self.tags[tag.id] = tag
@@ -251,7 +260,7 @@ class FakeVideoRepository:
         from app.modules.videos.domain.ports import ReadyClip
 
         return [
-            ReadyClip(video.id, video.owner_id, video.created_at, frozenset(c.id for c in video.categories))
+            ReadyClip(video.id, video.owner_id, video.created_at, frozenset(video.category_ids))
             for video in _admitted(self.videos.values(), access)
             if video.processing_status == VideoProcessingStatus.READY and (owner_id is None or video.owner_id == owner_id)
         ]
@@ -311,14 +320,14 @@ class FakeVideoRepository:
             videos = [
                 video
                 for video in videos
-                if category_ids & {category.id for category in video.categories}
+                if category_ids & set(video.category_ids)
             ]
         if filters.tag_ids:
             tag_ids = set(filters.tag_ids)
             videos = [
                 video
                 for video in videos
-                if tag_ids & {tag.id for tag in video.tags}
+                if tag_ids & set(video.tag_ids)
             ]
         if filters.only_ids is not None:
             videos = [video for video in videos if video.id in filters.only_ids]
@@ -331,24 +340,19 @@ class FakeVideoRepository:
 
     def create(self, video: VideoCreate) -> Video:
         self.created.append(video)
-        created = self.add(
+        return self.add(
             make_video(
                 id=video.id,
                 owner_id=video.owner_id,
-                owner_username="test-user",
                 title=video.title,
                 description=video.description,
                 original_filename=video.original_filename,
                 edited=video.edited,
                 source_created_at=video.source_created_at,
-                tags=self._tags_for_ids(video.tag_ids),
+                category_ids=list(video.category_ids),
+                tag_ids=list(dict.fromkeys(video.tag_ids)),
             )
         )
-        owner = self.owners.get(video.owner_id)
-        if owner is None:
-            return created
-
-        return self.add(replace(created, owner=owner))
 
     def update_metadata(
         self,
@@ -383,7 +387,8 @@ class FakeVideoRepository:
             title=title if title is not None else video.title,
             description=description if description is not None else video.description,
             edited=edited if edited is not None else video.edited,
-            tags=self._tags_for_ids(tag_ids) if tag_ids is not None else video.tags,
+            category_ids=category_ids if category_ids is not None else video.category_ids,
+            tag_ids=list(dict.fromkeys(tag_ids)) if tag_ids is not None else video.tag_ids,
             source_created_at=(
                 source_created_at if source_created_at_set else video.source_created_at
             ),
@@ -392,16 +397,6 @@ class FakeVideoRepository:
         self.videos[video_id] = updated_video
 
         return updated_video
-
-    def _tags_for_ids(self, tag_ids: list[UUID]) -> list[VideoTag]:
-        tags = []
-        for tag_id in dict.fromkeys(tag_ids):
-            tag = self.tags.get(tag_id)
-            if tag is None:
-                tag = make_video_tag(id=tag_id, name=str(tag_id))
-                self.tags[tag_id] = tag
-            tags.append(tag)
-        return tags
 
     def _sort_videos(
         self,
@@ -454,7 +449,6 @@ class FakeClipProcessing:
         return ClipState(
             id=video.id,
             owner_id=video.owner_id,
-            owner_username=video.owner.username if video.owner is not None else None,
             processing_status=video.processing_status,
             duration_seconds=video.duration_seconds,
             thumbnail_request_id=video.thumbnail_request_id,
@@ -524,6 +518,31 @@ class FakeProcessingRecords:
                 id=uuid4(), video_id=video_id, attempt=len(errors) + 1, error_type=error_type,
                 error_message=error_message, job_id=job_id, duration_ms=duration_ms, created_at=utc_now(),
             )
+        )
+
+
+class FakeUserNames:
+    """``UserNames`` over the owners given to a FakeVideoRepository."""
+
+    def __init__(self, video_repository: FakeVideoRepository) -> None:
+        self.video_repository = video_repository
+
+    def read(self, user_ids) -> dict[UUID, UserName]:
+        owners = self.video_repository.owners
+        return {user_id: owners[user_id] for user_id in user_ids if user_id in owners}
+
+
+class FakeReadCatalog:
+    """``ReadCatalog`` over the categories and tags given to a FakeVideoRepository."""
+
+    def __init__(self, video_repository: FakeVideoRepository) -> None:
+        self.video_repository = video_repository
+
+    def read(self, category_ids, tag_ids) -> CatalogItems:
+        categories, tags = self.video_repository.categories, self.video_repository.tags
+        return CatalogItems(
+            categories={i: categories[i] for i in category_ids if i in categories},
+            tags={i: tags[i] for i in tag_ids if i in tags},
         )
 
 
@@ -663,6 +682,9 @@ class FakeVideoCategoryRepository:
             ]
         return sorted(categories, key=lambda category: category.name)
 
+    def by_ids(self, category_ids) -> list[VideoCategory]:
+        return [self.categories[i] for i in category_ids if i in self.categories]
+
     def get_by_id(self, category_id: UUID) -> VideoCategory | None:
         return self.categories.get(category_id)
 
@@ -757,6 +779,9 @@ class FakeVideoTagRepository:
 
     def list(self) -> list[VideoTag]:
         return sorted(self.tags.values(), key=lambda tag: tag.name)
+
+    def by_ids(self, tag_ids) -> list[VideoTag]:
+        return [self.tags[i] for i in tag_ids if i in self.tags]
 
     def get_by_id(self, tag_id: UUID) -> VideoTag | None:
         return self.tags.get(tag_id)

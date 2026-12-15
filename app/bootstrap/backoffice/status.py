@@ -5,9 +5,10 @@ know about each other; each module only gives its own figures.
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from datetime import datetime
 from typing import Annotated
+from uuid import UUID
 
 from mateu_ui.uidl import Dashboard, Label, Panel, action, button, eyes_only, title, ui
 from mateu_ui.uidl.components import Component, MetricCard, MetricTrend, Text
@@ -16,6 +17,7 @@ from mateu_ui.uidl.more_components import Grid, GridColumn
 
 from app.modules.accounts.application.overview import AccountsOverview, get_accounts_overview
 from app.modules.accounts.domain.ports import UserRepository
+from app.modules.accounts.public import UserName, UserNames
 from app.modules.accounts.entrypoints.backoffice import USERS_ROUTE
 from app.modules.orchestration.entrypoints.backoffice import DEAD_FLOWS_ROUTE, FLOWS_ROUTE
 from app.modules.videos.entrypoints.backoffice import VIDEOS_ROUTE
@@ -36,12 +38,14 @@ class InstanceOverview:
     accounts: AccountsOverview
     clips: dict[VideoProcessingStatus, int]
     recent_failures: list[Video]
+    owners: dict[UUID, UserName] = field(default_factory=dict)  # of those clips
 
 
 def gather_overview(
     actor: Actor,
     user_repository: UserRepository,
     list_videos: ListVideos,
+    user_names: UserNames,
 ) -> InstanceOverview:
     """Collect the figures of the panel.
 
@@ -61,6 +65,7 @@ def gather_overview(
         accounts=get_accounts_overview(user_repository),
         clips=clips,
         recent_failures=list(failures),
+        owners=user_names.read({video.owner_id for video in failures}),
     )
 
 
@@ -112,7 +117,7 @@ def _load_overview(actor: Actor) -> InstanceOverview:
     from app.modules.videos.wiring import open_videos_services
 
     with open_accounts_services() as accounts, open_videos_services() as videos:
-        return gather_overview(actor, accounts.user_repository, videos.list_videos)
+        return gather_overview(actor, accounts.user_repository, videos.list_videos, videos.users)
 
 
 @dataclass
@@ -165,10 +170,10 @@ class FailedClipRow:
     uploaded: Annotated[str, Label("Subido")] = ""
 
 
-def _failed_row(video: Video) -> FailedClipRow:
+def _failed_row(video: Video, owners: dict[UUID, UserName]) -> FailedClipRow:
     return FailedClipRow(
         title=video.title,
-        owner=video.owner.username if video.owner is not None else str(video.owner_id),
+        owner=owners[video.owner_id].username if video.owner_id in owners else str(video.owner_id),
         uploaded=video.created_at.strftime("%Y-%m-%d %H:%M") if video.created_at else "",
     )
 
@@ -286,7 +291,7 @@ class InstanceStatus(Dashboard):
         for name, card in build_cards(overview, messaging, workers).items():
             setattr(self, name, card)
         self.worker_nodes = _grid(WorkerNodeRow, workers) if workers else _empty("Ningún worker ha dado señales.")
-        failures = [_failed_row(video) for video in overview.recent_failures]
+        failures = [_failed_row(video, overview.owners) for video in overview.recent_failures]
         self.recent_failures = _grid(FailedClipRow, failures) if failures else _empty("Ningún clip ha fallado.")
         self.instance = Text(text=f"Versión {APP_VERSION}")
 

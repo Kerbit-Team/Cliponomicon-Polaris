@@ -40,6 +40,9 @@ from app.shared.wiring import (
 )
 from app.shared.domain.actor import Actor
 from app.modules.videos.application.delete_video import DeleteVideo
+from app.modules.accounts.public import UserNames
+from app.modules.catalog.public import ReadCatalog
+from app.modules.videos.entrypoints.clip_labels import ReadClipLabels
 from app.modules.media.public import (
     ClipFiles,
     FilesOfClips,
@@ -97,7 +100,9 @@ from app.modules.videos.wiring import (
     get_list_favorites,
     get_list_videos,
     get_retry_video_processing,
+    get_read_catalog,
     get_upload_video,
+    get_user_names,
     get_update_video,
 )
 from app.shared.infrastructure.idempotency import IdempotencyRepository
@@ -118,22 +123,25 @@ class ClipDetails:
     """The clips as the API returns them.
 
     Why it exists:
-        What ``interactions`` and ``media`` know of the clips is read all at
-        once for the whole answer, not once per clip (B-100). It does not check
+        What ``interactions``, ``media``, ``catalog`` and ``accounts`` know of
+        the clips is read all at once for the whole answer, not once per clip (B-100). It does not check
         the ACL: give it clips the user may see.
     """
 
-    def __init__(self, interactions: InteractionsOfClips, files: FilesOfClips) -> None:
+    def __init__(self, interactions: InteractionsOfClips, files: FilesOfClips, labels: ReadClipLabels) -> None:
         self.interactions = interactions
         self.files = files
+        self.labels = labels
 
     def of(self, videos: list[Video], current_user: Actor | None) -> list[VideoDetailResponse]:
         video_ids = [video.id for video in videos]
         read = self.interactions.read(video_ids, current_user.id if current_user is not None else None)
         files = self.files.read(video_ids)
+        labels = self.labels.read(videos)
         return [
             VideoDetailResponse.from_domain(
                 video,
+                labels,
                 current_user=current_user,
                 is_favorite=video.id in read.favorite_ids,
                 reaction_counts=read.reaction_counts.get(video.id, {}),
@@ -145,11 +153,18 @@ class ClipDetails:
         ]
 
 
+def get_clip_labels(
+    users: UserNames = Depends(get_user_names), catalog: ReadCatalog = Depends(get_read_catalog)
+) -> ReadClipLabels:
+    return ReadClipLabels(users, catalog)
+
+
 def get_clip_details(
     interactions: InteractionsOfClips = Depends(get_interactions_of_clips),
     files: FilesOfClips = Depends(get_files_of_clips),
+    labels: ReadClipLabels = Depends(get_clip_labels),
 ) -> ClipDetails:
-    return ClipDetails(interactions, files)
+    return ClipDetails(interactions, files, labels)
 
 
 def _fields_set(request: VideoUpdateRequest) -> set[str]:
@@ -472,6 +487,7 @@ async def upload_video(
     upload_video_use_case: UploadVideo = Depends(get_upload_video),
     idempotency_repository: IdempotencyRepository = Depends(get_idempotency_repository),
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    labels: ReadClipLabels = Depends(get_clip_labels),
 ) -> VideoDetailResponse | JSONResponse:
     original_filename = file.filename or "video"
     upload_size = getattr(file, "size", None)
@@ -577,6 +593,7 @@ async def upload_video(
 
     response = VideoDetailResponse.from_domain(
         video,
+        labels.read([video]),
         current_user=current_user,
         is_favorite=False,
         reaction_counts={},
@@ -751,6 +768,7 @@ def retry_video_processing(
     retry_processing: RetryVideoProcessing = Depends(get_retry_video_processing),
     get_video_use_case: GetVideo = Depends(get_get_video),
     files: FilesOfClips = Depends(get_files_of_clips),
+    labels: ReadClipLabels = Depends(get_clip_labels),
 ) -> VideoDetailResponse:
     try:
         retry_processing.execute(video_id, current_user)
@@ -762,6 +780,7 @@ def retry_video_processing(
 
     return VideoDetailResponse.from_domain(
         video,
+        labels.read([video]),
         current_user=current_user,
         is_favorite=False,
         reaction_counts={},

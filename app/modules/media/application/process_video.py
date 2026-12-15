@@ -62,14 +62,12 @@ class ProcessVideo:
         if not found:
             logger.warning("Video processing skipped reason=not_found video_id=%s", video_id)
             return None
-        username = clip.owner_username or "-"
 
         logger.info(
-            "Video processing started video_id=%s owner_id=%s username=%s "
+            "Video processing started video_id=%s owner_id=%s "
             "previous_status=%s new_status=%s",
             video_id,
             clip.owner_id,
-            username,
             clip.processing_status.value,
             VideoProcessingStatus.PROCESSING.value,
         )
@@ -90,11 +88,10 @@ class ProcessVideo:
                 )
             self.unit_of_work.commit()
             logger.exception(
-                "Video processing failed video_id=%s owner_id=%s username=%s "
+                "Video processing failed video_id=%s owner_id=%s "
                 "previous_status=%s new_status=%s duration_ms=%.2f error_type=%s",
                 video_id,
                 clip.owner_id,
-                username,
                 VideoProcessingStatus.PROCESSING.value,
                 new_status.value,
                 duration_ms,
@@ -120,12 +117,11 @@ class ProcessVideo:
         self.unit_of_work.commit()
         duration_ms = (perf_counter() - started_at) * 1000
         logger.info(
-            "Video processing completed video_id=%s owner_id=%s username=%s "
+            "Video processing completed video_id=%s owner_id=%s "
             "previous_status=%s new_status=%s duration_ms=%.2f width=%s height=%s "
             "variants=%s",
             video_id,
             clip.owner_id,
-            username,
             VideoProcessingStatus.PROCESSING.value,
             VideoProcessingStatus.READY.value,
             duration_ms,

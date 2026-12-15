@@ -50,7 +50,6 @@ def test_entities_hand_their_events_once_and_keep_them_out_of_equality() -> None
     )
     video.announce_deleted()
 
-    twin.owner = video.owner
     assert video == twin  # recorded events are not part of the data
     assert [event.event_type for event in video.pull_events()] == [
         "videos.clip.deleted"

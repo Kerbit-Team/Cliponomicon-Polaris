@@ -3,7 +3,7 @@ from uuid import UUID, uuid4
 
 from app.modules.steam.domain.steam_game import SteamGame
 from app.modules.accounts.domain.user import AuthProvider, User, UserRole
-from app.modules.videos.domain.video import Video, VideoOwner
+from app.modules.videos.domain.video import Video
 from app.modules.media.domain.media import VideoVariant, VideoVariantType
 from app.modules.videos.public import VideoProcessingStatus
 from app.modules.catalog.domain.catalog import VideoCategory, VideoCategorySource, VideoTag
@@ -129,8 +129,6 @@ def make_video(
     *,
     id: UUID | None = None,
     owner_id: UUID | None = None,
-    owner_username: str = "test-user",
-    owner_display_name: str | None = None,
     title: str = "Clip",
     description: str = "Context",
     original_filename: str = "clip.mp4",
@@ -143,21 +141,15 @@ def make_video(
     source_created_at: datetime | None = None,
     thumbnail_path: str | None = None,
     favorite_count: int = 0,
-    categories: list[VideoCategory] | None = None,
-    tags: list[VideoTag] | None = None,
+    category_ids: list[UUID] | None = None,
+    tag_ids: list[UUID] | None = None,
     created_at: datetime | None = None,
     updated_at: datetime | None = None,
 ) -> Video:
     now = utc_now()
-    resolved_owner_id = owner_id or uuid4()
     return Video(
         id=id or uuid4(),
-        owner_id=resolved_owner_id,
-        owner=VideoOwner(
-            id=resolved_owner_id,
-            username=owner_username,
-            display_name=owner_display_name,
-        ),
+        owner_id=owner_id or uuid4(),
         title=title,
         description=description,
         original_filename=original_filename,
@@ -171,8 +163,8 @@ def make_video(
         source_created_at=source_created_at,
         thumbnail_path=thumbnail_path,
         favorite_count=favorite_count,
-        categories=categories or [],
-        tags=tags or [],
+        category_ids=category_ids or [],
+        tag_ids=tag_ids or [],
         created_at=created_at or now,
         updated_at=updated_at or now,
     )

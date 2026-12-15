@@ -127,8 +127,8 @@ def test_upload_returns_owner_and_relations_from_the_database(session, owner) ->
         offset=0,
     )
 
-    assert video.owner is not None and video.owner.username == "owner"
-    assert [video_tag.name for video_tag in video.tags] == ["boss"]
+    assert video.owner_id == UUID(owner.id)
+    assert video.tag_ids == [tag.id]
     assert [item.id for item in result.items] == [video.id]
 
 

@@ -317,3 +317,8 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
   comprueba los checksums antes de tocar nada, pide el nombre de la instancia, espera a los trabajos en marcha, guarda
   una copia de la base actual, carga la copia (y sus vídeos), migra y vuelve a abrir. `app maintenance on|off|status`
   pone o quita el mantenimiento a mano.
+
+## Límites entre módulos (B-086, B-104, 2026-12-15)
+
+- **Devops:** las líneas de log del procesado (`Video processing started`, `failed` y `completed`) ya no llevan `username=`
+  del dueño del clip; conservan `owner_id=`. Sin migraciones ni variables nuevas.

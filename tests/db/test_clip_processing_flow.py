@@ -24,6 +24,7 @@ from app.modules.media.public import ProcessClip
 from app.modules.notifications.application.notices import DiscordConfig, Notices
 from app.modules.notifications.infrastructure.repository import SqlAlchemyDeliveryRepository
 from app.modules.notifications.public import NotifyClipReady
+from app.modules.accounts.wiring import get_user_names
 from app.modules.notifications.wiring import _VideosShareableClips
 from app.shared.infrastructure.db.types import utc_now
 from app.modules.orchestration.domain.model import FlowStatus
@@ -75,7 +76,7 @@ class Stack:
                 Notices(
                     SqlAlchemyDeliveryRepository(session),
                     _VideosShareableClips(
-                        SqlAlchemyVideoRepository(session), sql_check_access(session), FakeVideoStorage()
+                        SqlAlchemyVideoRepository(session), sql_check_access(session), FakeVideoStorage(), get_user_names(session)
                     ),
                     self.notifier,
                     SqlAlchemyUnitOfWork(session),

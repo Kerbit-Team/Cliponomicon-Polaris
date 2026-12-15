@@ -102,7 +102,6 @@ Cada módulo de `app/modules/<módulo>/` sigue una arquitectura hexagonal ligera
 
 ## Un error que ya está en el código no es precedente
 
-Un patrón se comprueba contra estas reglas, no se copia del vecino. Los imports que hoy incumplen
-están en `ignore_imports` de `.importlinter`, marcados B-086: **la lista solo puede reducirse**, y
-no se añade una excepción nueva sin acordarla con el usuario. Para comprobar que una norma
+Un patrón se comprueba contra estas reglas, no se copia del vecino. `.importlinter` no tiene
+excepciones (`ignore_imports`) desde el 2026-12-15, y **no se añade una sin acordarla con el usuario**. Para comprobar que una norma
 funciona, se añade un import prohibido de prueba, se ve fallar `lint-imports` y se deshace.

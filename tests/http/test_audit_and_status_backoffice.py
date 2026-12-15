@@ -18,7 +18,7 @@ from app.shared.domain.audit import AuditRecord
 from app.shared.domain.workers import WorkerNode
 from app.shared.entrypoints import audit_backoffice
 from tests.factories import make_user, make_video
-from tests.fakes import open_access, FakeAuditTrail, FakeUserRepository, FakeVideoRepository
+from tests.fakes import FakeUserNames, open_access, FakeAuditTrail, FakeUserRepository, FakeVideoRepository
 
 ADMIN = make_user(username="boss", role=UserRole.ADMIN)
 
@@ -115,15 +115,16 @@ def status_screen(monkeypatch):
     owner = make_user(username="ana")
     videos = FakeVideoRepository(
         [
-            make_video(owner_id=owner.id, owner_username="ana", title="Roto", processing_status=VideoProcessingStatus.FAILED),
-            make_video(owner_id=owner.id, owner_username="ana", title="Bien", processing_status=VideoProcessingStatus.READY),
-            make_video(owner_id=owner.id, owner_username="ana", title="Espera"),
+            make_video(owner_id=owner.id, title="Roto", processing_status=VideoProcessingStatus.FAILED),
+            make_video(owner_id=owner.id, title="Bien", processing_status=VideoProcessingStatus.READY),
+            make_video(owner_id=owner.id, title="Espera"),
         ]
     )
+    videos.add_owner(owner)
     users = FakeUserRepository([owner, ADMIN])
 
     def load(actor):
-        return status_backoffice.gather_overview(actor, users, ListVideos(videos, open_access()))
+        return status_backoffice.gather_overview(actor, users, ListVideos(videos, open_access()), FakeUserNames(videos))
 
     monkeypatch.setattr(status_backoffice, "_load_overview", load)
     nats = {"up": True}
@@ -168,7 +169,7 @@ def test_status_panel_shows_a_card_per_figure_and_marks_the_problems(status_scre
     assert alerts == {"Fallidos", "Flujos muertos", "Workers activos", "Usuarios"}
     # The workers are listed right below, so their card leads nowhere (B-134).
     assert not cards["Workers activos"].get("actionId")
-    assert screen.shows("Roto") and screen.shows("w-killed") and screen.shows("Caído") and screen.shows("62 %")
+    assert screen.shows("Roto") and screen.shows("ana") and screen.shows("w-killed") and screen.shows("Caído") and screen.shows("62 %")
 
     status_screen["up"] = False
     refreshed = screen.button("Refrescar").press()

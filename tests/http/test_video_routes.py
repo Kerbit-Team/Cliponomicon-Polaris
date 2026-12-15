@@ -14,7 +14,6 @@ from app.modules.accounts.domain.user import UserRole
 from app.modules.videos.public import VideoProcessingStatus
 from tests.factories import make_video_category, make_video_tag, make_video_variant
 from tests.fakes import FakeSteamGridDbClient
-from app.modules.videos.domain.video import VideoOwner
 from tests.fakes import FakeInteractionRepository
 from tests.fakes import FakeVideoStorage
 from app.modules.access.public import ANONYMOUS, REGISTERED, AccessRule, Action, Effect, Scope, Subject
@@ -34,29 +33,26 @@ def test_list_videos_supports_pagination_filters_and_created_at_desc_order(
     video_repository,
 ) -> None:
     owner = user_factory(username="owner", display_name="Owner")
-    category = make_video_category(name="Speedrun")
-    tag = make_video_tag(name="boss")
+    video_repository.add_owner(owner)
+    category = video_repository.add_category(make_video_category(name="Speedrun"))
+    tag = video_repository.add_tag(make_video_tag(name="boss"))
     matching_older = video_repository.add(
         video_factory(
             owner_id=owner.id,
-            owner_username=owner.username,
-            owner_display_name=owner.display_name,
             title="Boss clip older",
             favorite_count=8,
-            categories=[category],
-            tags=[tag],
+            category_ids=[category.id],
+            tag_ids=[tag.id],
             created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
         )
     )
     matching_newer = video_repository.add(
         video_factory(
             owner_id=owner.id,
-            owner_username=owner.username,
-            owner_display_name=owner.display_name,
             title="Boss clip newer",
             favorite_count=2,
-            categories=[category],
-            tags=[tag],
+            category_ids=[category.id],
+            tag_ids=[tag.id],
             created_at=datetime(2026, 1, 2, tzinfo=timezone.utc),
         )
     )
@@ -273,11 +269,7 @@ def test_upload_video_creates_video_and_stores_original(
     unit_of_work,
 ) -> None:
     user = user_factory(username="alice", display_name="Alice")
-    video_repository.owners[user.id] = VideoOwner(
-        id=user.id,
-        username="alice",
-        display_name="Alice",
-    )
+    video_repository.add_owner(user)
     app.dependency_overrides[get_video_repository] = lambda: video_repository
     app.dependency_overrides[get_video_storage] = lambda: video_storage
     app.dependency_overrides[get_current_user] = lambda: user
@@ -898,12 +890,11 @@ def test_get_video_detail_includes_permissions_favorite_and_reactions(
     video_repository,
 ) -> None:
     owner = user_factory(username="owner", display_name="Owner")
+    video_repository.add_owner(owner)
     other_user = user_factory()
     video = video_repository.add(
         video_factory(
             owner_id=owner.id,
-            owner_username=owner.username,
-            owner_display_name=owner.display_name,
         )
     )
     FakeInteractionRepository(video_repository).add_favorite(video.id, owner.id)
@@ -1168,14 +1159,14 @@ def test_patch_video_replaces_tags_independently_from_categories(
     video_repository,
 ) -> None:
     owner = user_factory()
-    category = make_video_category(name="Speedrun")
+    category = video_repository.add_category(make_video_category(name="Speedrun"))
     boss_tag = video_repository.add_tag(make_video_tag(name="boss"))
     clip_tag = video_repository.add_tag(make_video_tag(name="clip"))
     video = video_repository.add(
         video_factory(
             owner_id=owner.id,
-            categories=[category],
-            tags=[make_video_tag(name="old")],
+            category_ids=[category.id],
+            tag_ids=[video_repository.add_tag(make_video_tag(name="old")).id],
         )
     )
     app.dependency_overrides[get_video_repository] = lambda: video_repository

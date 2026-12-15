@@ -4,7 +4,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from app.bootstrap.backoffice.status import gather_overview
-from app.modules.accounts.infrastructure.repository import SqlAlchemyUserRepository
+from app.modules.accounts.infrastructure.repository import SqlAlchemyUserNames, SqlAlchemyUserRepository
 from app.modules.videos.infrastructure.clip_processing import SqlAlchemyClipProcessing
 from app.modules.videos.public import VideoProcessingStatus
 from app.modules.videos.application.list_videos import ListVideos
@@ -35,7 +35,10 @@ def test_overview_counts_accounts_and_clips_from_the_database(session, owner) ->
     SqlAlchemyUnitOfWork(session).commit()
     admin = Actor(id=uuid4(), role=Role.ADMIN, name="boss")
 
-    overview = gather_overview(admin, SqlAlchemyUserRepository(session), ListVideos(SqlAlchemyVideoRepository(session), sql_check_access(session)))
+    overview = gather_overview(
+        admin, SqlAlchemyUserRepository(session), ListVideos(SqlAlchemyVideoRepository(session), sql_check_access(session)),
+        SqlAlchemyUserNames(session),
+    )
 
     assert (overview.accounts.total_users, overview.accounts.active_users, overview.accounts.has_super_admin) == (1, 1, False)
     assert overview.clips == {
@@ -45,3 +48,4 @@ def test_overview_counts_accounts_and_clips_from_the_database(session, owner) ->
         VideoProcessingStatus.FAILED: 1,
     }
     assert [video.title for video in overview.recent_failures] == ["Roto"]
+    assert [name.username for name in overview.owners.values()] == ["owner"]

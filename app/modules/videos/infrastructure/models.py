@@ -15,8 +15,6 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.shared.infrastructure.db.base import Base
-from app.modules.accounts.infrastructure.models import UserModel
-from app.modules.catalog.infrastructure.models import VideoCategoryModel, VideoTagModel
 
 
 class VideoModel(Base):
@@ -81,7 +79,6 @@ class VideoModel(Base):
         back_populates="video",
         cascade="all, delete-orphan",
     )
-    owner: Mapped[UserModel] = relationship()
 
 
 class VideoCategoryAssignmentModel(Base):
@@ -106,7 +103,6 @@ class VideoCategoryAssignmentModel(Base):
     )
 
     video: Mapped[VideoModel] = relationship(back_populates="category_assignments")
-    category: Mapped[VideoCategoryModel] = relationship()
 
 
 class VideoTagAssignmentModel(Base):
@@ -131,6 +127,5 @@ class VideoTagAssignmentModel(Base):
     )
 
     video: Mapped[VideoModel] = relationship(back_populates="tag_assignments")
-    tag: Mapped[VideoTagModel] = relationship()
 
 

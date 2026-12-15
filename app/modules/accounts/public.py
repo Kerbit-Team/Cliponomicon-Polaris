@@ -6,6 +6,7 @@ from pydantic import field_validator, model_validator
 
 from app.modules.accounts.domain.events import UsersMerged  # noqa: F401 (public: events accounts emits)
 from app.modules.accounts.domain.jobs import DeleteMergedUser, PurgeSessions  # noqa: F401 (public: orders accounts runs)
+from app.modules.accounts.domain.ports import UserName, UserNames  # noqa: F401 (public: names of accounts)
 from app.modules.settings.public import Field, SecretStr, SettingsSection
 
 

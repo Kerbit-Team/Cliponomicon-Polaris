@@ -64,7 +64,7 @@ class World:
     def clip(self, owner=None, status=VideoProcessingStatus.READY, categories=(), days=0):
         return self.videos.add(
             make_video(
-                owner_id=owner or self.owner, processing_status=status, categories=list(categories),
+                owner_id=owner or self.owner, processing_status=status, category_ids=[category.id for category in categories],
                 created_at=T0 + timedelta(days=days), thumbnail_path="thumbnails/x.jpg",
             )
         )

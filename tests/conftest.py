@@ -10,6 +10,8 @@ from app.modules.interactions.wiring import (
     get_interaction_repository,
     get_view_repository,
 )
+from app.modules.accounts.wiring import get_user_names
+from app.modules.catalog.wiring import get_read_catalog
 from app.modules.media.wiring import get_clip_processing, get_clip_repository, get_files_of_clips, get_processing_records
 from app.bootstrap.cli import generate_key
 from app.modules.settings.domain.model import StoredValue
@@ -30,6 +32,8 @@ from tests.fakes import (
     FakeAuthorNames,
     FakeCommentRepository,
     FakeFilesOfClips,
+    FakeReadCatalog,
+    FakeUserNames,
     FakeClipProcessing,
     FakeProcessingRecords,
     FakePasswordHasher,
@@ -266,6 +270,8 @@ def app(
         FakeCommentRepository(current_video_fake()),
     )
     app.dependency_overrides[get_author_names] = lambda: comment_authors
+    app.dependency_overrides[get_user_names] = lambda: FakeUserNames(current_video_fake())
+    app.dependency_overrides[get_read_catalog] = lambda: FakeReadCatalog(current_video_fake())
     app.dependency_overrides[get_files_of_clips] = lambda: FakeFilesOfClips(current_video_fake())
     app.dependency_overrides[get_clip_repository] = current_video_fake
     app.dependency_overrides[get_clip_processing] = lambda: FakeClipProcessing(current_video_fake())
@@ -286,13 +292,15 @@ def quiet_status_panel(monkeypatch):
     """The backoffice home («Estado») fed by fakes; returns them to adjust per test."""
     from app.bootstrap.backoffice import status as status_backoffice
     from app.modules.videos.application.list_videos import ListVideos
-    from tests.fakes import FakeUserRepository, FakeVideoRepository, open_access
+    from tests.fakes import FakeUserNames, FakeUserRepository, FakeVideoRepository, open_access
 
     fakes = SimpleNamespace(users=FakeUserRepository(), videos=FakeVideoRepository([]))
     monkeypatch.setattr(
         status_backoffice,
         "_load_overview",
-        lambda actor: status_backoffice.gather_overview(actor, fakes.users, ListVideos(fakes.videos, open_access())),
+        lambda actor: status_backoffice.gather_overview(
+            actor, fakes.users, ListVideos(fakes.videos, open_access()), FakeUserNames(fakes.videos)
+        ),
     )
     monkeypatch.setattr(
         status_backoffice, "_load_messaging", lambda: status_backoffice.gather_messaging(dict, lambda: 0, lambda: 0)

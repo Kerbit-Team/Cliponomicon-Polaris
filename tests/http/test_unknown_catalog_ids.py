@@ -46,7 +46,7 @@ def test_an_upload_naming_unknown_ids_is_rejected_before_storing_anything(
 
 @pytest.mark.http
 def test_an_edit_naming_unknown_ids_changes_nothing(client, owner, catalog_references, video_repository, video_factory):
-    video = video_repository.add(video_factory(owner_id=owner.id, owner_username="alice"))
+    video = video_repository.add(video_factory(owner_id=owner.id))
     missing = uuid4()
     catalog_references.missing = {missing}
 

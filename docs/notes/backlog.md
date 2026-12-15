@@ -111,7 +111,7 @@ V2, bases técnicas (las necesitan muchos otros requisitos):
 Arquitectura (acordado el 2026-11-16: monolito modular orientado a eventos, con la opción de desacoplar módulos en el futuro;
 el proyecto también sirve para aprender y enseñar arquitectura):
 
-- [ ] B-086 [INFRA] Límites del monolito modular. **Primera prioridad: activar import-linter con la lista de excepciones actual; después, ir arreglando.**
+- [x] B-086 [INFRA] Límites del monolito modular. **Primera prioridad: activar import-linter con la lista de excepciones actual; después, ir arreglando.**
   - Cada módulo expone `public.py`; desde fuera solo se importa eso. La comunicación asíncrona va por eventos.
   - `Actor` común en `shared` y dependencia única `get_current_actor`, implementada por `auth` detrás de un puerto.
   - Fusionar `auth` y `users` en `accounts` (elimina el ciclo `auth ↔ users`), y mover el storage y el transcoder de `shared` al nuevo módulo `media`.
@@ -143,6 +143,8 @@ el proyecto también sirve para aprender y enseñar arquitectura):
     - `videos` ↔ `media`: plan [2026-12-15-limites-videos-media.md](../plans/archive/2026-12-15-limites-videos-media.md).
       Hecho el 2026-12-15; quedan 7 excepciones: `videos` → `catalog` (4), `videos` → `accounts` (B-104), `catalog` → `steam` y
       `jwt_service` dentro de `accounts`.
+    - Las siete últimas: plan [2026-12-15-limites-restantes.md](../plans/archive/2026-12-15-limites-restantes.md).
+      Hecho el 2026-12-15: `.importlinter` queda sin excepciones.
   - Pasos para activar el linter (aprobados para hacerse de los primeros):
     1. Añadir `import-linter` a `requirements/dev.txt`.
     2. Crear `.importlinter` con estas reglas:
@@ -247,8 +249,9 @@ V2, interacciones y funcionalidades con pocas dependencias:
 - [x] B-101 [ARQ] Hallazgo de 0.5: el estado de procesado (estado, ancho, alto, relación de aspecto, duración, miniatura) vive en columnas de `videos`, pero lo escribe `media` con `SqlAlchemyMediaProcessingRepository`, que reutiliza `get_video_model` de `videos`. Corregir en la fase 1: tabla propia de `media` y evento `media.processed` para que `videos` actualice su estado. Hecho 2026-12-15 de otra forma, acordada con el usuario: las columnas se quedan en `videos` y `media` las cambia con `ClipProcessing` (`videos.public`), en su misma transacción.
 - [x] B-102 [ARQ] Hallazgo de 0.5: el aviso a Discord vive provisionalmente en `media/infrastructure/discord_webhook.py`. Pasarlo al módulo `notifications` cuando exista, reaccionando al evento de clip listo. Hecho 2026-11-29 (plan de clipeadores, carrusel y Discord).
 - [ ] B-103 [ARQ] Hallazgo de 0.6: `UserRole` es otro nombre de `Role` (`accounts/domain/user.py`). Renombrar a `Role` en `accounts`, `admin` y tests, y quitar el alias. En el OpenAPI el enum ya se llama `Role`.
-- [ ] B-104 [ARQ] Hallazgo de 0.6: `videos` carga el nombre del dueño con una relación a `UserModel` (tabla `users` de `accounts`), y el worker importa `UserModel` solo para registrar las tablas. Corregir con la proyección del dueño en `videos` (evento `accounts.user.updated`) o pidiéndolo a `accounts.public`.
+- [x] B-104 [ARQ] Hallazgo de 0.6: `videos` carga el nombre del dueño con una relación a `UserModel` (tabla `users` de `accounts`), y el worker importa `UserModel` solo para registrar las tablas. Corregir con la proyección del dueño en `videos` (evento `accounts.user.updated`) o pidiéndolo a `accounts.public`. Hecho 2026-12-15 de la segunda forma: `UserNames` en `accounts.public`, una consulta por respuesta.
 - [ ] B-105 [ARQ] Hallazgo de 0.7: ante un error de integridad, los repositorios de `accounts` e `interactions` hacen `session.rollback()`, que descarta toda la unidad de trabajo, no solo su escritura. Hoy no importa (cada caso de uso hace una sola escritura), pero al combinar escrituras usar `session.begin_nested()` (SAVEPOINT). Hecho en `interactions` (2026-12-15); queda `accounts`.
+- [ ] B-140 [ARQ] Los `wiring.py` de `interactions` (autores de comentarios) y `clippers` (nombres, avatares y categorías) leen con su propia consulta las tablas de `accounts` y `catalog`. El linter lo permite, porque un `wiring.py` monta las piezas, pero la decisión (2) pide usar el `public.py` del dueño: `UserNames` y `ReadCatalog` ya lo cubren, salvo los avatares. Visto al cerrar B-086.
 - [x] B-106 [ERROR] Hallazgo de 0.7 (ya existía): subir o editar un clip con un id de tag o categoría que no existe devuelve 500. Validar los ids y responder 400 (o 404) con un mensaje claro. Hecho 2026-11-29 junto con B-004: 422, no 400 ni 404 (respuesta del usuario).
 - [ ] B-107 [ARQ] Hallazgo de 0.7: la idempotencia y la auditoría de `admin` hacen `commit` sobre la misma sesión de la petición, así que también guardan lo que el caso de uso tenga pendiente. Darles su propia sesión cuando se rehagan (la auditoría desaparece con `admin`, 1.10).
 - [ ] B-108 [MEJORA] Pendiente de la fase 0: en `videos`, `media`, `catalog` e `interactions` las variables siguen llamándose `current_user` aunque ahora son un `Actor`. Renombrarlas a `current_actor` (cosmético, sin cambio de contrato).

@@ -4,7 +4,7 @@ from collections.abc import Iterable
 from uuid import UUID
 
 from sqlalchemy import select, update
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session
 
 from app.modules.videos.domain.ports import ClipProcessing, ClipState, ProcessedClip
 from app.modules.videos.domain.video import VideoAspectRatio, VideoProcessingStatus
@@ -17,15 +17,12 @@ class SqlAlchemyClipProcessing(ClipProcessing):
         self.session = session
 
     def state(self, video_id: UUID) -> ClipState | None:
-        model = self.session.scalar(
-            select(VideoModel).where(VideoModel.id == str(video_id)).options(joinedload(VideoModel.owner))
-        )
+        model = self.session.scalar(select(VideoModel).where(VideoModel.id == str(video_id)))
         if model is None:
             return None
         return ClipState(
             id=UUID(model.id),
             owner_id=UUID(model.owner_id),
-            owner_username=model.owner.username if model.owner is not None else None,
             processing_status=VideoProcessingStatus(model.processing_status),
             duration_seconds=model.duration_seconds,
             thumbnail_request_id=UUID(model.thumbnail_request_id) if model.thumbnail_request_id else None,

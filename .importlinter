@@ -1,8 +1,6 @@
 # Normas de dependencias entre módulos y capas (B-086).
 # Se comprueban con `lint-imports` desde la raíz del repositorio.
-# Las líneas de `ignore_imports` son imports que hoy incumplen una norma. La lista solo puede reducirse:
-# al arreglar uno, se borra su línea. Nunca se añaden excepciones nuevas sin acordarlo, salvo las que
-# aparecen al separar un módulo en un paso aprobado de la reorganización; esas van marcadas con el paso (p. ej. B-086 0.4).
+# No hay excepciones desde el 2026-12-15. Una nueva (`ignore_imports`, con su motivo) se acuerda antes con el usuario.
 # `app.bootstrap` y los `wiring.py` pueden importar cualquier módulo porque montan las piezas.
 
 [importlinter]
@@ -44,9 +42,6 @@ allowed_importers =
     app.modules.accounts
     app.modules.*.wiring
     app.bootstrap
-# Excepciones actuales (B-086). Esta lista solo puede reducirse.
-ignore_imports =
-    app.modules.videos.infrastructure.models -> app.modules.accounts.infrastructure.models
 
 [importlinter:contract:boundary-backups]
 name = backups: desde fuera solo se usa su public.py
@@ -67,6 +62,7 @@ name = catalog: desde fuera solo se usa su public.py
 type = protected
 protected_modules =
     app.modules.catalog.domain
+    app.modules.catalog.application
     app.modules.catalog.entrypoints
     app.modules.catalog.infrastructure
     app.modules.catalog.wiring
@@ -74,13 +70,6 @@ allowed_importers =
     app.modules.catalog
     app.modules.*.wiring
     app.bootstrap
-# Excepciones actuales (B-086). Esta lista solo puede reducirse.
-ignore_imports =
-    # B-086 0.4: dependencias que ya existían dentro de videos y salen a la luz al separar catalog e interactions.
-    app.modules.videos.domain.video -> app.modules.catalog.domain.catalog
-    app.modules.videos.entrypoints.schemas -> app.modules.catalog.entrypoints.schemas
-    app.modules.videos.infrastructure.mappers -> app.modules.catalog.infrastructure.mappers
-    app.modules.videos.infrastructure.models -> app.modules.catalog.infrastructure.models
 
 [importlinter:contract:boundary-clippers]
 name = clippers: desde fuera solo se usa su public.py
@@ -150,9 +139,6 @@ allowed_importers =
     app.modules.steam
     app.modules.*.wiring
     app.bootstrap
-# Excepciones actuales (B-086). Esta lista solo puede reducirse.
-ignore_imports =
-    app.modules.catalog.entrypoints.catalog_routes -> app.modules.steam.wiring
 
 [importlinter:contract:boundary-videos]
 name = videos: desde fuera solo se usa su public.py
@@ -196,7 +182,6 @@ allowed_importers =
     app.modules.orchestration
     app.modules.*.wiring
     app.bootstrap
-ignore_imports =
 
 [importlinter:contract:boundary-settings]
 name = settings: desde fuera solo se usa su public.py
@@ -235,8 +220,6 @@ layers =
     infrastructure
     (application)
     (domain)
-# Excepciones actuales (B-086). Esta lista solo puede reducirse.
-ignore_imports =
 
 [importlinter:contract:entrypoints-via-wiring]
 name = entrypoints no usa infrastructure directamente (va por wiring)
@@ -246,9 +229,6 @@ source_modules =
 forbidden_modules =
     app.modules.*.infrastructure
 allow_indirect_imports = True
-# Excepciones actuales (B-086). Esta lista solo puede reducirse.
-ignore_imports =
-    app.modules.accounts.entrypoints.auth_routes -> app.modules.accounts.infrastructure.jwt_service
 
 [importlinter:contract:domain-pure]
 name = domain sin FastAPI ni SQLAlchemy
