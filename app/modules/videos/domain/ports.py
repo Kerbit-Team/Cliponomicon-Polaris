@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from collections.abc import Iterable
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from uuid import UUID
 
@@ -34,9 +35,9 @@ class VideoListFilters:
     processing_status: str | None = None
     # Who may see what (B-068); None lists every clip, as for code that is not answering a person.
     access: ViewFilter | None = None
-    # Seen or not seen by ``seen_by`` (B-070); both or neither.
-    seen_by: UUID | None = None
-    seen: bool | None = None
+    # Only these clips, or all but these, for what another module knows of them (seen or not, B-070).
+    only_ids: frozenset[UUID] | None = None
+    except_ids: frozenset[UUID] | None = None
     sort_by: str = VIDEO_LIST_DEFAULT_SORT_BY
     sort_direction: str = VIDEO_LIST_DEFAULT_SORT_DIRECTION
 
@@ -106,6 +107,54 @@ class VideoRepository(ABC):
     @abstractmethod
     def existing_ids(self, video_ids: set[UUID]) -> set[UUID]:
         """Which of these clips still exist."""
+
+    @abstractmethod
+    def visible_ids(self, access: ViewFilter, video_ids: Iterable[UUID] | None = None) -> list[UUID]:
+        """The clips ``access`` lets through: all of them, or those of ``video_ids``."""
+
+    @abstractmethod
+    def titles(self, video_ids: Iterable[UUID]) -> dict[UUID, str]:
+        """The title of each of these clips that exists."""
+
+    @abstractmethod
+    def lock(self, video_ids: Iterable[UUID]) -> None:
+        """Keep these rows locked until the transaction ends, taken always in the same order."""
+
+    @abstractmethod
+    def change_favorite_counts(self, video_ids: Iterable[UUID], by: int) -> None:
+        """Add ``by`` to each clip's ``favorite_count`` in the database; never below zero."""
+
+
+@dataclass(frozen=True)
+class ClipInteractions:
+    """What people did with some clips, for one viewer. A clip without any is left out of each field."""
+
+    favorite_ids: set[UUID] = field(default_factory=set)
+    reaction_counts: dict[UUID, dict[str, int]] = field(default_factory=dict)
+    comment_counts: dict[UUID, int] = field(default_factory=dict)
+    # The clips the viewer has as seen and since when; ``None`` for an anonymous visitor.
+    seen_at: dict[UUID, datetime | None] | None = None
+
+
+class InteractionsOfClips(ABC):
+    """What ``videos`` shows of the interactions of its clips (wired in ``wiring.py``), so it needs no import of them.
+
+    Why it exists:
+        A page of clips asks for everything at once, instead of once per clip
+        (B-100). It does not check the ACL: give it clips the viewer may see.
+    """
+
+    @abstractmethod
+    def read(self, video_ids: list[UUID], viewer_id: UUID | None) -> ClipInteractions:
+        """Of these clips, for this viewer (``None``: anonymous)."""
+
+    @abstractmethod
+    def seen_ids(self, viewer_id: UUID) -> set[UUID]:
+        """Every clip the viewer has as seen."""
+
+    @abstractmethod
+    def favorite_ids(self, viewer_id: UUID) -> list[UUID]:
+        """The viewer's favorites, the last one marked first."""
 
 
 class CatalogReferences(ABC):

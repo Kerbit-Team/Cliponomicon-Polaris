@@ -12,12 +12,13 @@ from app.modules.access.public import ANONYMOUS, REGISTERED, AccessRule, Action,
 from app.modules.interactions.domain.views import ViewOrigin
 from app.modules.interactions.infrastructure.models import VideoViewModel
 from app.modules.interactions.infrastructure.repository import SqlAlchemyViewRepository
+from app.modules.videos.application.list_videos import ListVideos, ListVideosQuery
 from app.modules.videos.application.upload_video import UploadVideoCommand
-from app.modules.videos.domain.ports import VideoListFilters
 from app.modules.videos.infrastructure.repository import SqlAlchemyVideoRepository
+from app.modules.videos.wiring import get_interactions_of_clips
 from app.shared.domain.actor import Actor, Role
 from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
-from tests.db.builders import sql_upload_video
+from tests.db.builders import sql_check_access, sql_upload_video
 
 T0 = datetime(2026, 11, 29, 12, 0, 0, 123456)
 
@@ -81,17 +82,21 @@ def test_the_seen_filter_is_per_user_and_visible_ids_follow_the_acl(session, own
     SqlAlchemyUnitOfWork(session).commit()
     repository = SqlAlchemyVideoRepository(session)
 
-    def titles(seen_flag, user):
-        page = repository.list_visible(filters=VideoListFilters(seen_by=user, seen=seen_flag), limit=10, offset=0)
+    list_videos = ListVideos(repository, sql_check_access(session), get_interactions_of_clips(session))
+
+    def listed(seen_flag, user):
+        page = list_videos.execute(ListVideosQuery(seen=seen_flag, limit=10), Actor(id=user, role=Role.USER))
+        assert page.total == len(page.items)
         return sorted(video.id for video in page.items)
 
-    assert titles(True, me) == [seen.id]
-    assert titles(False, me) == sorted([unseen.id, hidden.id])
-    assert titles(True, other) == []
+    assert listed(True, me) == [seen.id]
+    assert listed(False, me) == sorted([unseen.id, hidden.id])
+    assert listed(True, other) == []  # nothing seen is an empty list, not every clip
+    assert listed(False, other) == sorted([seen.id, unseen.id, hidden.id])
 
     access = view_filter(
         [AccessRule(subject, Effect.BLOCK, Action.VIEW, Scope.clip(hidden.id)) for subject in (ANONYMOUS, REGISTERED)],
         Actor(id=other, role=Role.USER),
     )
-    assert sorted(views.visible_clip_ids(access, None)) == sorted([seen.id, unseen.id])
-    assert views.visible_clip_ids(access, [hidden.id, seen.id]) == [seen.id]
+    assert sorted(repository.visible_ids(access)) == sorted([seen.id, unseen.id])
+    assert repository.visible_ids(access, [hidden.id, seen.id]) == [seen.id]

@@ -5,9 +5,8 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import case, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
-from app.modules.access.public import ViewFilter
 from app.modules.interactions.domain.interaction import VideoReaction
 from app.modules.interactions.domain.comments import CommentPage, VideoComment
 from app.modules.interactions.domain.merge import ReactionRow
@@ -20,14 +19,6 @@ from app.modules.interactions.domain.ports import (
 from app.modules.interactions.domain.views import VideoView, ViewOrigin
 from app.modules.interactions.infrastructure.mappers import video_reaction_model_to_domain
 from app.modules.interactions.infrastructure.models import VideoFavoriteModel, VideoCommentModel, VideoReactionModel, VideoViewModel
-from app.modules.videos.domain.ports import VideoListResult
-from app.modules.videos.infrastructure.mappers import video_model_to_domain
-from app.modules.videos.infrastructure.access_filter import access_condition  # B-099, see .importlinter
-from app.modules.videos.infrastructure.models import (
-    VideoCategoryAssignmentModel,
-    VideoModel,
-    VideoTagAssignmentModel,
-)
 from app.shared.infrastructure.db.unit_of_work import flush_changes
 
 
@@ -35,84 +26,32 @@ class SqlAlchemyInteractionRepository(InteractionRepository):
     def __init__(self, session: Session) -> None:
         self.session = session
 
-    def add_favorite(self, video_id: UUID, user_id: UUID) -> None:
-        model = VideoFavoriteModel(video_id=str(video_id), user_id=str(user_id))
-        video_model = self.session.scalar(
-            select(VideoModel).where(VideoModel.id == str(video_id))
-        )
-        if video_model is None:
-            return
-
-        self.session.add(model)
+    def add_favorite(self, video_id: UUID, user_id: UUID) -> bool:
         try:
-            self.session.flush()
+            with self.session.begin_nested():  # only the repeated row is undone (B-105)
+                self.session.add(VideoFavoriteModel(video_id=str(video_id), user_id=str(user_id)))
+                self.session.flush()
         except IntegrityError:
-            self.session.rollback()
-            return
-
-        video_model.favorite_count += 1
+            return False
         flush_changes(self.session)
+        return True
 
-    def remove_favorite(self, video_id: UUID, user_id: UUID) -> None:
-        model = self.session.scalar(
-            select(VideoFavoriteModel).where(
-                VideoFavoriteModel.video_id == str(video_id),
-                VideoFavoriteModel.user_id == str(user_id),
+    def remove_favorite(self, video_id: UUID, user_id: UUID) -> bool:
+        result = self.session.execute(
+            delete(VideoFavoriteModel).where(
+                VideoFavoriteModel.video_id == str(video_id), VideoFavoriteModel.user_id == str(user_id)
             )
         )
-        if model is None:
-            return
-
-        video_model = self.session.scalar(
-            select(VideoModel).where(VideoModel.id == str(video_id))
-        )
-        self.session.delete(model)
-        if video_model is not None:
-            video_model.favorite_count = max(video_model.favorite_count - 1, 0)
         flush_changes(self.session)
+        return bool(result.rowcount)
 
-    def list_favorites(
-        self,
-        *,
-        user_id: UUID,
-        access: ViewFilter | None,
-        limit: int,
-        offset: int,
-    ) -> VideoListResult:
-        conditions = [VideoFavoriteModel.user_id == str(user_id)]
-        if access is not None:
-            conditions.append(access_condition(access))
+    def favorite_ids(self, user_id: UUID) -> list[UUID]:
         statement = (
-            select(VideoModel, comment_count_column())
-            .join(VideoFavoriteModel, VideoFavoriteModel.video_id == VideoModel.id)
-            .where(*conditions)
-            .options(
-                selectinload(VideoModel.category_assignments).selectinload(
-                    VideoCategoryAssignmentModel.category,
-                ),
-                selectinload(VideoModel.tag_assignments).selectinload(
-                    VideoTagAssignmentModel.tag,
-                ),
-                selectinload(VideoModel.variants),
-                selectinload(VideoModel.processing_errors),
-                selectinload(VideoModel.owner),
-            )
-            .order_by(VideoFavoriteModel.created_at.desc())
-            .limit(limit)
-            .offset(offset)
+            select(VideoFavoriteModel.video_id)
+            .where(VideoFavoriteModel.user_id == str(user_id))
+            .order_by(VideoFavoriteModel.created_at.desc(), VideoFavoriteModel.id)
         )
-        count_statement = (
-            select(func.count(VideoFavoriteModel.id))
-            .join(VideoModel, VideoFavoriteModel.video_id == VideoModel.id)
-            .where(*conditions)
-        )
-        rows = self.session.execute(statement).all()
-        total = self.session.scalar(count_statement) or 0
-
-        return VideoListResult(
-            items=[video_model_to_domain(model, comment_count) for model, comment_count in rows],
-            total=total,
-        )
+        return [UUID(video_id) for video_id in self.session.scalars(statement)]
 
     def is_favorite(self, video_id: UUID, user_id: UUID) -> bool:
         statement = select(VideoFavoriteModel.id).where(
@@ -128,34 +67,26 @@ class SqlAlchemyInteractionRepository(InteractionRepository):
         user_id: UUID,
         reaction_type: str,
     ) -> VideoReaction:
-        model = self.session.scalar(
-            select(VideoReactionModel).where(
-                VideoReactionModel.video_id == str(video_id),
-                VideoReactionModel.user_id == str(user_id),
-                VideoReactionModel.reaction_type == reaction_type,
-            )
+        mine = select(VideoReactionModel).where(
+            VideoReactionModel.video_id == str(video_id),
+            VideoReactionModel.user_id == str(user_id),
+            VideoReactionModel.reaction_type == reaction_type,
         )
+        model = self.session.scalar(mine)
         if model is None:
-            model = VideoReactionModel(
-                video_id=str(video_id),
-                user_id=str(user_id),
-                reaction_type=reaction_type,
-            )
-            self.session.add(model)
-
-        try:
-            flush_changes(self.session)
-        except IntegrityError:
-            self.session.rollback()
-            model = self.session.scalar(
-                select(VideoReactionModel).where(
-                    VideoReactionModel.video_id == str(video_id),
-                    VideoReactionModel.user_id == str(user_id),
-                    VideoReactionModel.reaction_type == reaction_type,
-                )
-            )
-            if model is None:
-                raise
+            try:
+                with self.session.begin_nested():  # only the repeated row is undone (B-105)
+                    model = VideoReactionModel(video_id=str(video_id), user_id=str(user_id), reaction_type=reaction_type)
+                    self.session.add(model)
+                    self.session.flush()
+            except IntegrityError:
+                # Saved by another request meanwhile. In MySQL a plain read still sees the data as it was when this
+                # transaction began, also when it refreshes the row; a locking one sees it.
+                model = self.session.scalar(mine.with_for_update(read=True))
+                if model is None:
+                    raise
+                return video_reaction_model_to_domain(model)
+        flush_changes(self.session)
         self.session.refresh(model)
 
         return video_reaction_model_to_domain(model)
@@ -204,6 +135,28 @@ class SqlAlchemyInteractionRepository(InteractionRepository):
         )
 
         return {reaction_type: count for reaction_type, count in self.session.execute(statement)}
+
+    def favorites_among(self, user_id: UUID, video_ids: list[UUID]) -> set[UUID]:
+        if not video_ids:
+            return set()
+        statement = select(VideoFavoriteModel.video_id).where(
+            VideoFavoriteModel.user_id == str(user_id),
+            VideoFavoriteModel.video_id.in_([str(video_id) for video_id in video_ids]),
+        )
+        return {UUID(video_id) for video_id in self.session.scalars(statement)}
+
+    def reaction_counts_by_video(self, video_ids: list[UUID]) -> dict[UUID, dict[str, int]]:
+        if not video_ids:
+            return {}
+        rows = self.session.execute(
+            select(VideoReactionModel.video_id, VideoReactionModel.reaction_type, func.count(VideoReactionModel.id))
+            .where(VideoReactionModel.video_id.in_([str(video_id) for video_id in video_ids]))
+            .group_by(VideoReactionModel.video_id, VideoReactionModel.reaction_type)
+        )
+        counts: dict[UUID, dict[str, int]] = {}
+        for video_id, reaction_type, count in rows:
+            counts.setdefault(UUID(video_id), {})[reaction_type] = count
+        return counts
 
 
 _UPSERT_BATCH = 500
@@ -323,11 +276,11 @@ class SqlAlchemyViewRepository(ViewRepository):
         )
         return {UUID(video_id): seen_at for video_id, seen_at in rows}
 
-    def visible_clip_ids(self, access: ViewFilter, video_ids: list[UUID] | None) -> list[UUID]:
-        statement = select(VideoModel.id).where(access_condition(access))
-        if video_ids is not None:
-            statement = statement.where(VideoModel.id.in_([str(video_id) for video_id in video_ids]))
-        return [UUID(video_id) for video_id in self.session.scalars(statement)]
+    def seen_ids(self, user_id: UUID) -> set[UUID]:
+        statement = select(VideoViewModel.video_id).where(
+            VideoViewModel.user_id == str(user_id), VideoViewModel.seen.is_(True)
+        )
+        return {UUID(video_id) for video_id in self.session.scalars(statement)}
 
 
 def _comment_to_domain(model: VideoCommentModel) -> VideoComment:
@@ -341,16 +294,6 @@ def _comment_to_domain(model: VideoCommentModel) -> VideoComment:
         edited_at=model.edited_at,
         deleted_at=model.deleted_at,
         deleted_by=UUID(model.deleted_by) if model.deleted_by else None,
-    )
-
-
-def comment_count_column():
-    """Comments not deleted of the ``VideoModel`` in the outer query, for a listing's own SELECT (B-071)."""
-    return (
-        select(func.count(VideoCommentModel.id))
-        .where(VideoCommentModel.video_id == VideoModel.id, VideoCommentModel.deleted_at.is_(None))
-        .correlate(VideoModel)
-        .scalar_subquery()
     )
 
 
@@ -411,21 +354,15 @@ class SqlAlchemyCommentRepository(CommentRepository):
         )
         return {UUID(video_id): count for video_id, count in rows}
 
-    def all_with_titles(self) -> list[tuple[VideoComment, str]]:
-        rows = self.session.execute(
-            select(VideoCommentModel, VideoModel.title)
-            .join(VideoModel, VideoModel.id == VideoCommentModel.video_id)
-            .order_by(VideoCommentModel.created_at.desc(), VideoCommentModel.id)
+    def newest_first(self) -> list[VideoComment]:
+        models = self.session.scalars(
+            select(VideoCommentModel).order_by(VideoCommentModel.created_at.desc(), VideoCommentModel.id)
         )
-        return [(_comment_to_domain(model), title) for model, title in rows]
+        return [_comment_to_domain(model) for model in models]
 
 
 class SqlAlchemyInteractionMergeStore(InteractionMergeStore):
-    """The rows of one user for an account merge (B-082).
-
-    Like ``add_favorite``, it keeps ``videos.favorite_count`` in step with the
-    favourites (B-098, the counter lives in ``videos``).
-    """
+    """The rows of one user for an account merge (B-082)."""
 
     def __init__(self, session: Session) -> None:
         self.session = session
@@ -453,17 +390,11 @@ class SqlAlchemyInteractionMergeStore(InteractionMergeStore):
         return {UUID(model.video_id): _view_to_domain(model) for model in models}
 
     def drop_user_rows(self, user_id: UUID) -> None:
-        favorite_clips = select(VideoFavoriteModel.video_id).where(VideoFavoriteModel.user_id == str(user_id))
-        self.session.execute(
-            update(VideoModel)
-            .where(VideoModel.id.in_(favorite_clips))
-            .values(favorite_count=case((VideoModel.favorite_count > 0, VideoModel.favorite_count - 1), else_=0))
-        )
         for model in (VideoFavoriteModel, VideoReactionModel, VideoViewModel):
             self.session.execute(delete(model).where(model.user_id == str(user_id)))
         flush_changes(self.session)
 
-    def put_favorite(self, user_id: UUID, video_id: UUID, created_at: datetime) -> None:
+    def put_favorite(self, user_id: UUID, video_id: UUID, created_at: datetime) -> bool:
         model = self.session.scalar(
             select(VideoFavoriteModel).where(
                 VideoFavoriteModel.video_id == str(video_id), VideoFavoriteModel.user_id == str(user_id)
@@ -473,12 +404,9 @@ class SqlAlchemyInteractionMergeStore(InteractionMergeStore):
             model.created_at = created_at
         else:
             self.session.add(VideoFavoriteModel(video_id=str(video_id), user_id=str(user_id), created_at=created_at))
-            self.session.execute(
-                update(VideoModel)
-                .where(VideoModel.id == str(video_id))
-                .values(favorite_count=VideoModel.favorite_count + 1)
-            )
+        added = model is None
         flush_changes(self.session)
+        return added
 
     def put_reactions(self, user_id: UUID, video_id: UUID, rows: list[ReactionRow]) -> None:
         self.session.execute(

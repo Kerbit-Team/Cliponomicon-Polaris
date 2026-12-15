@@ -108,8 +108,7 @@ Desviaciones a tener en cuenta:
 - Fuera de `accounts`, la identidad llega como `Actor` (id, rol) desde `app/shared/wiring.py`; ver
   [accounts/AGENTS.md](../../app/modules/accounts/AGENTS.md).
 - Cruces entre módulos que siguen ahí (hallazgos de la fase 0, todos en el backlog):
-  - `media` escribe las columnas de procesado de `videos` (B-101) y `interactions`, su `favorite_count` (B-098);
-  - «Mis favoritos» cruza tablas de `interactions` y `videos` (B-099);
+  - `media` escribe las columnas de procesado de `videos` (B-101);
   - `videos` lee el nombre del dueño de la tabla `users` (B-104).
 - `steam` es usado desde `catalog/entrypoints/catalog_routes.py` (SteamGridDB) vía `steam/wiring.py`.
 
@@ -255,11 +254,11 @@ flowchart TB
     ADMIN -->|domain, infrastructure, wiring| MEDIA
     ADMIN -->|application, domain, infrastructure, wiring| VIDEOS
     CATALOG -->|wiring| STEAM
-    INTERACTIONS -->|application, domain, entrypoints, infrastructure, wiring| VIDEOS
+    INTERACTIONS -->|public, wiring| VIDEOS
     MEDIA -->|application, domain, entrypoints, infrastructure, wiring| VIDEOS
     VIDEOS -->|infrastructure| ACCOUNTS
     VIDEOS -->|domain, entrypoints, infrastructure| CATALOG
-    VIDEOS -->|application, domain, entrypoints, wiring| INTERACTIONS
+    VIDEOS -->|public, infrastructure desde wiring| INTERACTIONS
     VIDEOS -->|application, domain, infrastructure, wiring| MEDIA
     WORKERS -->|infrastructure| ACCOUNTS
     WORKERS -->|infrastructure| ADMIN
@@ -276,8 +275,9 @@ flowchart TB
 
 A tener en cuenta para B-086:
 - `shared` ya no depende de ningún módulo (paso 0.5) y el ciclo `auth ↔ users` desapareció con `accounts` (paso 0.3).
-- Quedan ciclos `videos ↔ media` y `videos ↔ interactions`: `videos` les pide favoritos, reacciones, ficheros y estado
-  de procesado, y ellos usan la entidad `Video`. Se rompen con los `public.py` y los eventos de la fase 1.
+- Queda el ciclo `videos ↔ media`: `videos` le pide ficheros y estado de procesado, y `media` usa la entidad `Video`.
+- `interactions` depende de `videos`, por su `public.py` (`Clips`). Lo que `videos` enseña de `interactions` le llega por
+  su puerto `InteractionsOfClips`, montado en `wiring.py`; solo importa de allí el esquema `VideoReactionCountResponse`.
 - `app/workers` usa la `infrastructure` de otros módulos.
 
 ### 3. Ciclo de vida de una petición HTTP

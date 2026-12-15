@@ -4,33 +4,24 @@ from abc import ABC, abstractmethod
 from datetime import datetime
 from uuid import UUID
 
-from app.modules.access.public import ClipFacts, ViewFilter
 from app.modules.interactions.domain.interaction import VideoReaction
 from app.modules.interactions.domain.comments import CommentPage, VideoComment
 from app.modules.interactions.domain.merge import ReactionRow
 from app.modules.interactions.domain.views import VideoView, ViewOrigin
-from app.modules.videos.domain.ports import VideoListResult
 
 
 class InteractionRepository(ABC):
     @abstractmethod
-    def add_favorite(self, video_id: UUID, user_id: UUID) -> None:
-        pass
+    def add_favorite(self, video_id: UUID, user_id: UUID) -> bool:
+        """Whether it was added: ``False`` if it already was a favorite, or the clip is gone."""
 
     @abstractmethod
-    def remove_favorite(self, video_id: UUID, user_id: UUID) -> None:
-        pass
+    def remove_favorite(self, video_id: UUID, user_id: UUID) -> bool:
+        """Whether it was removed: ``False`` if it was not a favorite."""
 
     @abstractmethod
-    def list_favorites(
-        self,
-        *,
-        user_id: UUID,
-        access: ViewFilter | None,
-        limit: int,
-        offset: int,
-    ) -> VideoListResult:
-        """The user's favorites that ``access`` lets through (the ACL, B-068), newest first."""
+    def favorite_ids(self, user_id: UUID) -> list[UUID]:
+        """The clips of the user's favorites, the last one marked first."""
 
     @abstractmethod
     def is_favorite(self, video_id: UUID, user_id: UUID) -> bool:
@@ -66,6 +57,14 @@ class InteractionRepository(ABC):
     def get_reaction_counts(self, video_id: UUID) -> dict[str, int]:
         pass
 
+    @abstractmethod
+    def favorites_among(self, user_id: UUID, video_ids: list[UUID]) -> set[UUID]:
+        """Which of these clips are favorites of the user."""
+
+    @abstractmethod
+    def reaction_counts_by_video(self, video_ids: list[UUID]) -> dict[UUID, dict[str, int]]:
+        """Reactions of each clip by type; a clip without any is left out."""
+
 
 class ViewRepository(ABC):
     """Seen and not seen (B-070). Writes are upserts, so two requests at once both count. It never commits."""
@@ -91,16 +90,8 @@ class ViewRepository(ABC):
         """The clips of ``video_ids`` the user has as seen, with their ``seen_at``."""
 
     @abstractmethod
-    def visible_clip_ids(self, access: ViewFilter, video_ids: list[UUID] | None) -> list[UUID]:
-        """The clips ``access`` lets through: all of them, or those of ``video_ids``."""
-
-
-class ClipLookup(ABC):
-    """The ACL facts of a clip, from ``videos`` (wired in ``wiring.py``), so views need no import of it."""
-
-    @abstractmethod
-    def facts(self, video_id: UUID) -> ClipFacts | None:
-        pass
+    def seen_ids(self, user_id: UUID) -> set[UUID]:
+        """Every clip the user has as seen."""
 
 
 class CommentRepository(ABC):
@@ -127,8 +118,8 @@ class CommentRepository(ABC):
         """Comments not deleted, per clip; a clip without any is left out."""
 
     @abstractmethod
-    def all_with_titles(self) -> list[tuple[VideoComment, str]]:
-        """Every comment with its clip's title, newest first, for the backoffice."""
+    def newest_first(self) -> list[VideoComment]:
+        """Every comment, for the backoffice."""
 
 
 class AuthorNames(ABC):
@@ -159,11 +150,11 @@ class InteractionMergeStore(ABC):
 
     @abstractmethod
     def drop_user_rows(self, user_id: UUID) -> None:
-        """Delete the user's favorites (lowering each clip's favourite count), reactions and views."""
+        """Delete the user's favorites, reactions and views."""
 
     @abstractmethod
-    def put_favorite(self, user_id: UUID, video_id: UUID, created_at: datetime) -> None:
-        """Add the favorite, raising the clip's count, or change the date of the one there is."""
+    def put_favorite(self, user_id: UUID, video_id: UUID, created_at: datetime) -> bool:
+        """Add the favorite, or change the date of the one there is; whether it was added."""
 
     @abstractmethod
     def put_reactions(self, user_id: UUID, video_id: UUID, rows: list[ReactionRow]) -> None:

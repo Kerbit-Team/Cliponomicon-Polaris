@@ -7,8 +7,9 @@ from uuid import UUID
 
 from app.modules.access.public import Action, CheckAccess, ClipFacts
 from app.modules.interactions.application.errors import ClipNotFoundError, ClipNotVisibleError
-from app.modules.interactions.domain.ports import ClipLookup, ViewRepository
+from app.modules.interactions.domain.ports import ViewRepository
 from app.modules.interactions.domain.views import ViewOrigin
+from app.modules.videos.public import Clips
 from app.shared.domain.actor import Actor
 from app.shared.domain.unit_of_work import UnitOfWork
 
@@ -38,7 +39,7 @@ class TrackViews:
 
     def __init__(
         self,
-        clips: ClipLookup,
+        clips: Clips,
         views: ViewRepository,
         unit_of_work: UnitOfWork,
         check_access: CheckAccess,
@@ -72,7 +73,7 @@ class TrackViews:
     def mark_many(self, actor: Actor, video_ids: list[UUID] | None) -> MarkedMany:
         """Mark ``video_ids``, or every clip the actor may see now when ``None`` (plan answer)."""
         wanted = list(dict.fromkeys(video_ids)) if video_ids is not None else None
-        visible = self.views.visible_clip_ids(self.check_access.view_filter(actor), wanted)
+        visible = self.clips.visible_ids(self.check_access.view_filter(actor), wanted)
         self.views.mark_seen(visible, actor.id, self.now())
         self.unit_of_work.commit()
         return MarkedMany(marked=len(visible), skipped=len(wanted) - len(visible) if wanted is not None else 0)

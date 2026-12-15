@@ -122,16 +122,6 @@ allowed_importers =
     app.modules.interactions
     app.modules.*.wiring
     app.bootstrap
-# Excepciones actuales (B-086). Esta lista solo puede reducirse.
-ignore_imports =
-    # B-086 0.4: dependencias que ya existían dentro de videos y salen a la luz al separar catalog e interactions.
-    app.modules.videos.entrypoints.routes -> app.modules.interactions.application.errors
-    app.modules.videos.entrypoints.routes -> app.modules.interactions.application.react_to_video
-    app.modules.videos.entrypoints.routes -> app.modules.interactions.domain.ports
-    app.modules.videos.entrypoints.routes -> app.modules.interactions.wiring
-    app.modules.videos.entrypoints.schemas -> app.modules.interactions.entrypoints.schemas
-    # B-099: el filtro ?seen= y comment_count de /videos usan video_views y video_comments en el SQL del listado (acordado 2026-11-29, plan de vistos).
-    app.modules.videos.infrastructure.repository -> app.modules.interactions.infrastructure.models
 
 [importlinter:contract:boundary-media]
 name = media: desde fuera solo se usa su public.py
@@ -189,19 +179,6 @@ allowed_importers =
     app.bootstrap
 # Excepciones actuales (B-086). Esta lista solo puede reducirse.
 ignore_imports =
-    # B-086 0.4: dependencias que ya existían dentro de videos y salen a la luz al separar catalog e interactions.
-    app.modules.interactions.application.favorite_video -> app.modules.videos.application.errors
-    app.modules.interactions.application.favorite_video -> app.modules.videos.domain.ports
-    app.modules.interactions.application.react_to_video -> app.modules.videos.application.errors
-    app.modules.interactions.application.react_to_video -> app.modules.videos.domain.ports
-    app.modules.interactions.domain.ports -> app.modules.videos.domain.ports
-    app.modules.interactions.entrypoints.interactions_routes -> app.modules.videos.application.errors
-    app.modules.interactions.entrypoints.interactions_routes -> app.modules.videos.entrypoints.schemas
-    app.modules.interactions.infrastructure.repository -> app.modules.videos.domain.ports
-    app.modules.interactions.infrastructure.repository -> app.modules.videos.infrastructure.mappers
-    app.modules.interactions.infrastructure.repository -> app.modules.videos.infrastructure.models
-    # B-099: «Mis favoritos» aplica el filtro de la ACL de los listados (acordado 2026-11-28, plan de la ACL).
-    app.modules.interactions.infrastructure.repository -> app.modules.videos.infrastructure.access_filter
     # B-086 0.5: dependencias que ya existían y salen a la luz al crear media.
     app.modules.media.application.process_video -> app.modules.videos.domain.video
     app.modules.media.domain.ports -> app.modules.videos.domain.video

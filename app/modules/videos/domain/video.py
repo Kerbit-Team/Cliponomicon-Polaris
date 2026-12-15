@@ -58,8 +58,6 @@ class Video(RecordsEvents):
     tags: list[VideoTag]
     created_at: datetime
     updated_at: datetime
-    # Comments not deleted (B-071); computed by the query, not stored on the clip.
-    comment_count: int = 0
     # A thumbnail change (B-074); the value of media's ThumbnailStatus, a plain string like processing filters.
     thumbnail_status: str = "ready"
     thumbnail_error: str | None = None

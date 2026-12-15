@@ -24,6 +24,7 @@ Si la API se sirve con `APP_ROOT_PATH` (p. ej. `/api` detrás de Nginx), todas l
 | `/category/*` | `catalog` | `catalog/entrypoints/catalog_routes.py` |
 | `/tags/*` | `catalog` | `catalog/entrypoints/tag_routes.py` |
 | `/interactions/*` | `interactions` | `interactions/entrypoints/interactions_routes.py` |
+| `/interactions/me/video-favorites` | `videos` | `videos/entrypoints/routes.py` (`favorites_router`) |
 | `/videos/{id}/links`, `/me/links` | `videos` | `videos/entrypoints/link_routes.py` |
 | `/links/{code}` | `videos` | `videos/entrypoints/routes.py` |
 | `/links/{code}/stream`, `/thumbnail`, `/download`, `/clip` | `media` | `media/entrypoints/routes.py` |

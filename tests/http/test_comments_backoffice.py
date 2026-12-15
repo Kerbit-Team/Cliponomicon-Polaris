@@ -11,23 +11,14 @@ from mateu_ui.core.action_guard import MateuForbiddenException
 from mateu_ui.testing import MateuTest
 from mateu_ui.uidl import Identity
 
-from app.modules.access.public import ClipFacts
 from app.modules.interactions.application.comments import Comments, CommentsConsole
 from app.modules.interactions.domain.comments import VideoComment
 from app.modules.interactions.entrypoints import backoffice as interactions_backoffice
+from app.modules.videos.public import Clips
 from tests.factories import make_video
 from tests.fakes import FakeAuditLog, FakeAuthorNames, FakeClock, FakeCommentRepository, FakeUnitOfWork, FakeVideoRepository
 
 NOW = FakeClock().now
-
-
-class Lookup:
-    def __init__(self, videos) -> None:
-        self.videos = videos
-
-    def facts(self, video_id):
-        video = self.videos.get_by_id(video_id)
-        return ClipFacts(id=video.id, owner_id=video.owner_id) if video else None
 
 
 class AllowAll:
@@ -55,8 +46,8 @@ def screens(monkeypatch):
 
     @contextmanager
     def console():
-        manage = Comments(Lookup(videos), comments, names, FakeUnitOfWork(), AllowAll(), audit, FakeClock(), lambda: 2000)
-        yield CommentsConsole(comments, names, manage)
+        manage = Comments(Clips(videos), comments, names, FakeUnitOfWork(), AllowAll(), audit, FakeClock(), lambda: 2000)
+        yield CommentsConsole(Clips(videos), comments, names, manage)
 
     monkeypatch.setattr(interactions_backoffice, "_open_comments_console", console)
     mateu = MateuTest(interactions_backoffice)

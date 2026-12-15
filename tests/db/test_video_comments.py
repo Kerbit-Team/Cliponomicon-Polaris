@@ -1,4 +1,4 @@
-"""Comments in SQL (B-071): order, paging, deletion and ``comment_count`` in the listing's own query."""
+"""Comments in SQL (B-071): order, paging, counts and deletion."""
 
 from dataclasses import replace
 from datetime import datetime, timedelta
@@ -10,10 +10,9 @@ from sqlalchemy import select
 
 from app.modules.accounts.infrastructure.models import UserModel
 from app.modules.interactions.domain.comments import VideoComment
-from app.modules.interactions.infrastructure.repository import SqlAlchemyCommentRepository, SqlAlchemyInteractionRepository
+from app.modules.interactions.infrastructure.repository import SqlAlchemyCommentRepository
 from app.modules.interactions.wiring import _AccountsAuthorNames
 from app.modules.videos.application.upload_video import UploadVideoCommand
-from app.modules.videos.domain.ports import VideoListFilters
 from app.modules.videos.infrastructure.repository import SqlAlchemyVideoRepository
 from app.shared.domain.actor import Actor, Role
 from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
@@ -54,29 +53,8 @@ def test_comments_page_oldest_first_and_a_deleted_one_keeps_its_place(session, o
     stored = repository.get(middle.id)
     assert (stored.text, stored.edited_at, stored.deleted_at, stored.deleted_by) == ("editado", T0, T0, author)
     assert repository.counts([clip.id, uuid4()]) == {clip.id: 2}
-    assert [c.id for c, title in repository.all_with_titles()] == [later.id, middle.id, earlier.id]
+    assert [c.id for c in repository.newest_first()] == [later.id, middle.id, earlier.id]
     assert _AccountsAuthorNames(session).usernames([author, uuid4()]) == {author: "owner"}
-
-
-@pytest.mark.db
-def test_comment_count_comes_with_the_listing_the_detail_and_my_favorites(session, owner) -> None:
-    busy, quiet = _clips(session, owner, 2)
-    comments, author = SqlAlchemyCommentRepository(session), UUID(owner.id)
-    kept = comments.add(_comment(busy, author, 0))
-    gone = comments.add(_comment(busy, author, 1))
-    comments.save(replace(gone, deleted_at=T0, deleted_by=author))
-    comments.add(_comment(busy, author, 2))
-    SqlAlchemyInteractionRepository(session).add_favorite(busy.id, author)
-    SqlAlchemyUnitOfWork(session).commit()
-    videos = SqlAlchemyVideoRepository(session)
-
-    listed = {v.id: v.comment_count for v in videos.list_visible(filters=VideoListFilters(), limit=10, offset=0).items}
-    assert listed == {busy.id: 2, quiet.id: 0}
-    assert videos.get_by_id(busy.id).comment_count == 2
-    assert videos.update_metadata(busy.id, title="otro").comment_count == 2
-    favorites = SqlAlchemyInteractionRepository(session).list_favorites(user_id=author, access=None, limit=10, offset=0)
-    assert [v.comment_count for v in favorites.items] == [2]
-    assert kept.id in {c.id for c in comments.of_clip(busy.id, 10, 0).items}
 
 
 @pytest.mark.db

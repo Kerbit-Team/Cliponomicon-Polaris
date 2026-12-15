@@ -17,8 +17,7 @@ from app.modules.access.public import (
 )
 from app.shared.domain.actor import Actor
 from app.modules.catalog.entrypoints.schemas import VideoCategoryResponse, VideoTagResponse
-from app.modules.interactions.entrypoints.schemas import VideoReactionCountResponse
-from app.modules.videos.domain.ports import VideoListResult
+from app.modules.interactions.public import VideoReactionCountResponse
 from app.modules.videos.domain.video import (
     Video,
     VideoOwner,
@@ -119,7 +118,7 @@ class VideoSummaryResponse(BaseModel):
     updated_at: datetime
 
     @classmethod
-    def from_domain(cls, video: Video) -> "VideoSummaryResponse":
+    def from_domain(cls, video: Video, comment_count: int = 0) -> "VideoSummaryResponse":
         return cls(
             id=video.id,
             title=video.title,
@@ -141,7 +140,7 @@ class VideoSummaryResponse(BaseModel):
                 else None
             ),
             favorite_count=video.favorite_count,
-            comment_count=video.comment_count,
+            comment_count=comment_count,
             popularity_score=video_popularity_score(video),
             categories=[
                 VideoCategoryResponse.from_domain(category)
@@ -187,11 +186,12 @@ class VideoDetailResponse(VideoSummaryResponse):
         current_user: Actor | None,
         is_favorite: bool,
         reaction_counts: dict[str, int],
+        comment_count: int = 0,
         seen_at_by_video: dict[UUID, datetime | None] | None = None,
     ) -> "VideoDetailResponse":
         """``seen_at_by_video``: the clips the user has as seen; ``None`` leaves ``seen`` empty (anonymous)."""
         return cls(
-            **VideoSummaryResponse.from_domain(video).model_dump(),
+            **VideoSummaryResponse.from_domain(video, comment_count).model_dump(),
             original_filename=video.original_filename,
             playback_url=(
                 f"/videos/{video.id}/stream"
@@ -243,37 +243,6 @@ class VideoListResponse(BaseModel):
     total: int
     limit: int
     offset: int
-
-    @classmethod
-    def from_result(
-        cls,
-        result: VideoListResult,
-        *,
-        limit: int,
-        offset: int,
-        current_user: Actor | None,
-        favorites_by_video_id: dict[UUID, bool] | None = None,
-        reaction_counts_by_video_id: dict[UUID, dict[str, int]] | None = None,
-        seen_at_by_video: dict[UUID, datetime | None] | None = None,
-    ) -> "VideoListResponse":
-        favorites_by_video_id = favorites_by_video_id or {}
-        reaction_counts_by_video_id = reaction_counts_by_video_id or {}
-
-        return cls(
-            items=[
-                VideoDetailResponse.from_domain(
-                    video,
-                    current_user=current_user,
-                    is_favorite=favorites_by_video_id.get(video.id, False),
-                    reaction_counts=reaction_counts_by_video_id.get(video.id, {}),
-                    seen_at_by_video=seen_at_by_video,
-                )
-                for video in result.items
-            ],
-            total=result.total,
-            limit=limit,
-            offset=offset,
-        )
 
 
 class BulkVideoUploadItemRequest(BaseModel):

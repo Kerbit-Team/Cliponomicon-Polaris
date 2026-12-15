@@ -20,6 +20,8 @@ from app.modules.videos.application.linked_video import GetLinkedVideo
 from app.modules.videos.application.clip_access_rules import ClipAccessRules
 from app.modules.videos.application.delete_video import DeleteVideo
 from app.modules.videos.application.get_video import GetVideo
+from app.modules.videos.application.clips import Clips
+from app.modules.videos.application.list_favorites import ListFavorites
 from app.modules.videos.application.list_videos import ListVideos
 from app.modules.videos.application.upload_video import UploadVideo
 from app.modules.videos.application.update_video import UpdateVideo
@@ -28,7 +30,13 @@ from app.modules.videos.domain.jobs import ReassignClips
 from app.modules.media.domain.ports import VideoStorage
 from app.modules.catalog.domain.ports import VideoCategoryRepository, VideoTagRepository
 from app.modules.catalog.wiring import get_video_category_repository, get_video_tag_repository
-from app.modules.videos.domain.ports import CatalogReferences, VideoRepository
+from app.modules.interactions.domain.ports import CommentRepository, InteractionRepository, ViewRepository
+from app.modules.interactions.infrastructure.repository import (
+    SqlAlchemyCommentRepository,
+    SqlAlchemyInteractionRepository,
+    SqlAlchemyViewRepository,
+)
+from app.modules.videos.domain.ports import CatalogReferences, ClipInteractions, InteractionsOfClips, VideoRepository
 from app.modules.videos.infrastructure.repository import SqlAlchemyVideoRepository
 from app.modules.media.public import RetryVideoProcessing
 from app.modules.discovery.public import DailyCarousel
@@ -48,11 +56,55 @@ def get_video_repository(db: Session = Depends(get_db)) -> VideoRepository:
     return SqlAlchemyVideoRepository(db)
 
 
+def get_clips(video_repository: VideoRepository = Depends(get_video_repository)) -> Clips:
+    return Clips(video_repository)
+
+
+class _InteractionsOfClips(InteractionsOfClips):
+    """``InteractionsOfClips`` over the repositories of interactions (wiring may use any module)."""
+
+    def __init__(self, interactions: InteractionRepository, views: ViewRepository, comments: CommentRepository) -> None:
+        self.interactions = interactions
+        self.views = views
+        self.comments = comments
+
+    def read(self, video_ids, viewer_id):
+        anonymous = viewer_id is None
+        return ClipInteractions(
+            favorite_ids=set() if anonymous else self.interactions.favorites_among(viewer_id, video_ids),
+            reaction_counts=self.interactions.reaction_counts_by_video(video_ids),
+            comment_counts=self.comments.counts(video_ids),
+            seen_at=None if anonymous else self.views.seen_at_by_video(viewer_id, video_ids),
+        )
+
+    def seen_ids(self, viewer_id):
+        return self.views.seen_ids(viewer_id)
+
+    def favorite_ids(self, viewer_id):
+        return self.interactions.favorite_ids(viewer_id)
+
+
+def get_interactions_of_clips(db: Session = Depends(get_db)) -> InteractionsOfClips:
+    # Built here and not with the dependencies of interactions.wiring, which imports this module.
+    return _InteractionsOfClips(
+        SqlAlchemyInteractionRepository(db), SqlAlchemyViewRepository(db), SqlAlchemyCommentRepository(db)
+    )
+
+
 def get_list_videos(
     video_repository: VideoRepository = Depends(get_video_repository),
     check_access: CheckAccess = Depends(get_check_access),
+    interactions: InteractionsOfClips = Depends(get_interactions_of_clips),
 ) -> ListVideos:
-    return ListVideos(video_repository, check_access)
+    return ListVideos(video_repository, check_access, interactions)
+
+
+def get_list_favorites(
+    video_repository: VideoRepository = Depends(get_video_repository),
+    check_access: CheckAccess = Depends(get_check_access),
+    interactions: InteractionsOfClips = Depends(get_interactions_of_clips),
+) -> ListFavorites:
+    return ListFavorites(video_repository, check_access, interactions)
 
 
 def get_get_video(

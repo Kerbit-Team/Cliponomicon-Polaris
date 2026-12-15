@@ -1,7 +1,15 @@
 """What other modules (and app.bootstrap) may use from interactions."""
 
+from pydantic import BaseModel
+
 from app.modules.interactions.domain.jobs import MergeUserInteractions  # noqa: F401 (public: orders interactions runs)
 from app.modules.settings.public import Field, SettingsSection
+
+
+# Also part of the clip that ``videos`` returns: one class, so the OpenAPI has one schema. A docstring would show there.
+class VideoReactionCountResponse(BaseModel):
+    type: str
+    count: int
 
 
 class InteractionsSettings(SettingsSection):

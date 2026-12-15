@@ -155,6 +155,7 @@ def test_the_merge_flow_moves_everything_and_leaves_no_repeats(session_factory, 
     )
     from app.modules.orchestration.flows.user_merge import USER_MERGE
     from app.modules.videos.infrastructure.models import VideoModel
+    from app.modules.videos.infrastructure.repository import SqlAlchemyVideoRepository
     from app.shared.infrastructure.db.types import utc_now
 
     root, ana, sso = accounts
@@ -167,6 +168,8 @@ def test_the_merge_flow_moves_everything_and_leaves_no_repeats(session_factory, 
             likes.set_reaction(own_clip, user, "👍")
             views.record_view(own_clip, user, now, ViewOrigin.DIRECT, None)
         likes.add_favorite(their_clip, sso)
+        SqlAlchemyVideoRepository(db).change_favorite_counts([own_clip], 2)
+        SqlAlchemyVideoRepository(db).change_favorite_counts([their_clip], 1)
         likes.set_reaction(own_clip, sso, "🔥")
         db.add(VideoCommentModel(video_id=str(own_clip), author_id=str(sso), text="hola", created_at=now))
         rules = SqlAlchemyAccessRuleRepository(db)

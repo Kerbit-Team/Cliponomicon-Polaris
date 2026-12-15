@@ -53,6 +53,8 @@ def test_comment_edit_and_read_them_in_order(app, client, clip, user_factory, co
     assert (page["total"], page["limit"], [item["text"] for item in page["items"]]) == (2, 1, ["editado"])
     assert client.get(f"/videos/{clip.id}").json()["comment_count"] == 2
     assert client.get("/videos").json()["items"][0]["comment_count"] == 2
+    client.post(f"/interactions/videos/{clip.id}/favorite")
+    assert client.get("/interactions/me/video-favorites").json()["items"][0]["comment_count"] == 2
 
 
 @pytest.mark.http
