@@ -18,6 +18,12 @@ def engine(tmp_path):
         # SQLite ignores foreign keys unless asked; MySQL always enforces them.
         dbapi_connection.execute("PRAGMA foreign_keys=ON")
 
+    @event.listens_for(engine, "savepoint")
+    def _begin_before_savepoint(conn, _name):
+        # Without a transaction open, releasing a savepoint commits in SQLite; MySQL always has one.
+        if not conn.connection.dbapi_connection.in_transaction:
+            conn.exec_driver_sql("BEGIN")
+
     configure_mappers()
     Base.metadata.create_all(engine)
     try:

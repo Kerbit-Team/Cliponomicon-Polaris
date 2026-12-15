@@ -22,8 +22,15 @@ clip↔categoría y clip↔tag. Emite `videos.clip.created`, `videos.clip.update
 - `clip_facts(video)` (en `public.py`) da a la ACL lo que necesita del clip: id, dueño, categorías y tags.
 - Las reglas de un clip (`ClipAccessRules`) y sus enlaces temporales (`ClipLinks`, rutas en
   `entrypoints/link_routes.py`, B-069) cargan el clip y pasan su `ClipFacts` a `access`, que decide quién puede.
-- `seen` y `seen_at` (B-070) salen en el listado, el detalle y el enlace, solo con sesión. El filtro `?seen=` vive en
-  `VideoListFilters` (`seen_by`, `seen`) y une `video_views` de `interactions` (excepción B-099).
+- `seen` y `seen_at` (B-070) salen en el listado, el detalle y el enlace, solo con sesión. `ListVideos` resuelve el
+  filtro `?seen=` pidiendo los ids vistos y pasándolos en `VideoListFilters` (`only_ids`, `except_ids`).
+- **Lo de `interactions` llega por el puerto `InteractionsOfClips`** (favorito, reacciones, comentarios y visto), que
+  monta `wiring.py`: `interactions` depende de `videos` y no al revés. Las rutas lo leen una vez por respuesta
+  (`_details`), no por clip (B-100). No mira la ACL: recibe clips que el caso de uso ya ha dejado ver.
+- **`GET /interactions/me/video-favorites` vive aquí** (`ListFavorites`, B-099): `interactions` da los ids en orden y
+  `videos` aplica la ACL, pagina y carga los clips. Un clip que la persona ya no puede ver no sale ni cuenta en el total.
+- **Lo que otros módulos piden de un clip está en `Clips`** (`public.py`): sus datos para la ACL, cuáles se pueden ver,
+  títulos, bloqueo y `favorite_count`. No hace `commit`: guarda quien lo llama, en su transacción (B-098).
 - Editar metadata: propietario, admin o super_admin. Borrar: propietario o super_admin
   (`videos/domain/video.py`; no son de la ACL).
 
@@ -100,7 +107,6 @@ stateDiagram-v2
 
 ## Pendiente
 
-- Cruces que quedan de la fase 0: `media` escribe las columnas de procesado de `videos` (B-101),
-  `interactions` su `favorite_count` (B-098), «Mis favoritos» cruza tablas (B-099) y `videos`
-  lee el nombre del dueño de `users` (B-104).
+- Cruces que quedan de la fase 0: `media` escribe las columnas de procesado de `videos` (B-101) y `videos` lee el nombre
+  del dueño de `users` (B-104).
 - ACL de V2 (B-068, decisión 27) y enlaces temporales (decisión 28).

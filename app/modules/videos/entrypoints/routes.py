@@ -38,7 +38,6 @@ from app.shared.wiring import (
     get_optional_current_actor,
 )
 from app.shared.domain.actor import Actor
-from app.modules.interactions.domain.ports import InteractionRepository, ViewRepository
 from app.modules.videos.application.delete_video import DeleteVideo
 from app.modules.media.application.errors import (
     VideoDurationTooLongError,
@@ -54,10 +53,9 @@ from app.modules.videos.application.errors import (
     VideoNotFoundError,
     VideoPermissionError,
 )
-from app.modules.interactions.application.errors import VideoReactionLimitError
 from app.modules.videos.application.get_video import GetVideo
+from app.modules.videos.application.list_favorites import ListFavorites
 from app.modules.videos.application.list_videos import ListVideos, ListVideosQuery
-from app.modules.interactions.application.react_to_video import ReactToVideo
 from app.modules.videos.application.upload_video import UploadVideo, UploadVideoCommand
 from app.modules.videos.application.update_video import UpdateVideo, UpdateVideoCommand
 from app.modules.videos.domain.ports import (
@@ -65,7 +63,9 @@ from app.modules.videos.domain.ports import (
     VIDEO_LIST_DEFAULT_SORT_DIRECTION,
     VIDEO_LIST_SORT_DIRECTIONS,
     VIDEO_LIST_SORT_FIELDS,
+    InteractionsOfClips,
 )
+from app.modules.videos.domain.video import Video
 from app.modules.discovery.public import DailyCarousel
 from app.modules.videos.entrypoints.schemas import (
     AccessRuleRequest,
@@ -84,15 +84,11 @@ from app.modules.videos.wiring import (
     get_link_opener,
     get_linked_video,
     get_get_video,
+    get_interactions_of_clips,
+    get_list_favorites,
     get_list_videos,
     get_upload_video,
     get_update_video,
-)
-from app.modules.interactions.wiring import (
-    get_interaction_repository,
-    get_react_to_video,
-    get_react_to_video_by_link,
-    get_view_repository,
 )
 from app.shared.infrastructure.idempotency import IdempotencyRepository
 from app.shared.infrastructure.logging import get_logger
@@ -101,14 +97,29 @@ from app.modules.videos.public import VideosSettings
 
 
 router = APIRouter(tags=["videos"])
+# «Mis favoritos» answers with clips, so it lives here, but keeps the path of interactions (B-099).
+favorites_router = APIRouter(prefix="/interactions", tags=["interactions"])
 logger = get_logger(__name__)
 VIDEO_UPLOAD_IDEMPOTENCY_SCOPE = "videos.upload"
 VIDEO_FILTER_DATE_FORMAT = "%d/%m/%Y"
 
 
-def _seen_states(views: ViewRepository, current_user: Actor | None, video_ids: list[UUID]):
-    """What the user has seen among ``video_ids`` (B-070); ``None`` for anonymous visitors."""
-    return views.seen_at_by_video(current_user.id, video_ids) if current_user is not None else None
+def _details(
+    videos: list[Video], current_user: Actor | None, interactions: InteractionsOfClips
+) -> list[VideoDetailResponse]:
+    """The clips as the API returns them, with their interactions read all at once (B-100)."""
+    read = interactions.read([video.id for video in videos], current_user.id if current_user is not None else None)
+    return [
+        VideoDetailResponse.from_domain(
+            video,
+            current_user=current_user,
+            is_favorite=video.id in read.favorite_ids,
+            reaction_counts=read.reaction_counts.get(video.id, {}),
+            comment_count=read.comment_counts.get(video.id, 0),
+            seen_at_by_video=read.seen_at,
+        )
+        for video in videos
+    ]
 
 
 def _fields_set(request: VideoUpdateRequest) -> set[str]:
@@ -129,11 +140,6 @@ def _map_video_error(error: Exception) -> HTTPException:
         return HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Not allowed to access that video",
-        )
-    if isinstance(error, VideoReactionLimitError):
-        return HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=str(error),
         )
 
     raise error
@@ -578,9 +584,7 @@ def list_videos(
     offset: int = Query(default=0, ge=0),
     current_user: Actor | None = Depends(get_optional_current_actor),
     list_videos_use_case: ListVideos = Depends(get_list_videos),
-    react_to_video: ReactToVideo = Depends(get_react_to_video),
-    interaction_repository: InteractionRepository = Depends(get_interaction_repository),
-    views: ViewRepository = Depends(get_view_repository),
+    interactions: InteractionsOfClips = Depends(get_interactions_of_clips),
 ) -> VideoListResponse:
     if seen is not None and current_user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="seen needs a session")
@@ -611,26 +615,22 @@ def list_videos(
         current_user,
     )
 
-    favorites_by_video_id = {
-        video.id: (
-            current_user is not None
-            and interaction_repository.is_favorite(video.id, current_user.id)
-        )
-        for video in result.items
-    }
-    reaction_counts_by_video_id = {
-        video.id: react_to_video.get_counts(video.id, current_user)
-        for video in result.items
-    }
+    return VideoListResponse(
+        items=_details(result.items, current_user, interactions), total=result.total, limit=limit, offset=offset
+    )
 
-    return VideoListResponse.from_result(
-        result,
-        limit=limit,
-        offset=offset,
-        current_user=current_user,
-        favorites_by_video_id=favorites_by_video_id,
-        reaction_counts_by_video_id=reaction_counts_by_video_id,
-        seen_at_by_video=_seen_states(views, current_user, [video.id for video in result.items]),
+
+@favorites_router.get("/me/video-favorites", response_model=VideoListResponse)
+def list_my_video_favorites(
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    current_user: Actor = Depends(get_current_actor),
+    list_favorites: ListFavorites = Depends(get_list_favorites),
+    interactions: InteractionsOfClips = Depends(get_interactions_of_clips),
+) -> VideoListResponse:
+    result = list_favorites.execute(current_user, limit=limit, offset=offset)
+    return VideoListResponse(
+        items=_details(result.items, current_user, interactions), total=result.total, limit=limit, offset=offset
     )
 
 
@@ -639,9 +639,7 @@ def get_carousel(
     current_user: Actor | None = Depends(get_optional_current_actor),
     carousel: DailyCarousel = Depends(get_daily_carousel),
     get_video_use_case: GetVideo = Depends(get_get_video),
-    react_to_video: ReactToVideo = Depends(get_react_to_video),
-    interaction_repository: InteractionRepository = Depends(get_interaction_repository),
-    views: ViewRepository = Depends(get_view_repository),
+    interactions: InteractionsOfClips = Depends(get_interactions_of_clips),
 ) -> CarouselResponse:
     """Today's carousel (B-078, decision 37), without a session; each clip as in ``/videos``."""
     today = carousel.read()
@@ -651,20 +649,7 @@ def get_carousel(
             videos.append(get_video_use_case.execute(video_id, current_user))
         except (VideoNotFoundError, VideoPermissionError):
             continue  # public a moment ago; a rule naming this user, or a deletion since
-    seen = _seen_states(views, current_user, [video.id for video in videos])
-    return CarouselResponse(
-        date=today.day,
-        items=[
-            VideoDetailResponse.from_domain(
-                video,
-                current_user=current_user,
-                is_favorite=current_user is not None and interaction_repository.is_favorite(video.id, current_user.id),
-                reaction_counts=react_to_video.get_counts(video.id, current_user),
-                seen_at_by_video=seen,
-            )
-            for video in videos
-        ],
-    )
+    return CarouselResponse(date=today.day, items=_details(videos, current_user, interactions))
 
 
 @router.get("/videos/{video_id}", response_model=VideoDetailResponse)
@@ -672,28 +657,14 @@ def get_video(
     video_id: UUID,
     current_user: Actor | None = Depends(get_optional_current_actor),
     get_video_use_case: GetVideo = Depends(get_get_video),
-    react_to_video: ReactToVideo = Depends(get_react_to_video),
-    interaction_repository: InteractionRepository = Depends(get_interaction_repository),
-    views: ViewRepository = Depends(get_view_repository),
+    interactions: InteractionsOfClips = Depends(get_interactions_of_clips),
 ) -> VideoDetailResponse:
     try:
         video = get_video_use_case.execute(video_id, current_user)
-        reaction_counts = react_to_video.get_counts(video_id, current_user)
-    except (VideoNotFoundError, VideoPermissionError, VideoReactionLimitError) as error:
+    except (VideoNotFoundError, VideoPermissionError) as error:
         raise _map_video_error(error)
 
-    is_favorite = (
-        current_user is not None
-        and interaction_repository.is_favorite(video_id, current_user.id)
-    )
-
-    return VideoDetailResponse.from_domain(
-        video,
-        current_user=current_user,
-        is_favorite=is_favorite,
-        reaction_counts=reaction_counts,
-        seen_at_by_video=_seen_states(views, current_user, [video.id]),
-    )
+    return _details([video], current_user, interactions)[0]
 
 
 @router.patch("/videos/{video_id}", response_model=VideoDetailResponse)
@@ -702,9 +673,7 @@ def update_video(
     request: VideoUpdateRequest,
     current_user: Actor = Depends(get_current_actor),
     update_video_use_case: UpdateVideo = Depends(get_update_video),
-    react_to_video: ReactToVideo = Depends(get_react_to_video),
-    interaction_repository: InteractionRepository = Depends(get_interaction_repository),
-    views: ViewRepository = Depends(get_view_repository),
+    interactions: InteractionsOfClips = Depends(get_interactions_of_clips),
 ) -> VideoDetailResponse | JSONResponse:
     fields_set = _fields_set(request)
 
@@ -730,19 +699,12 @@ def update_video(
             ),
             current_user,
         )
-        reaction_counts = react_to_video.get_counts(video_id, current_user)
     except UnknownCatalogReferencesError as error:
         return _unknown_catalog_references(error)
-    except (VideoNotFoundError, VideoPermissionError, VideoReactionLimitError) as error:
+    except (VideoNotFoundError, VideoPermissionError) as error:
         raise _map_video_error(error)
 
-    return VideoDetailResponse.from_domain(
-        video,
-        current_user=current_user,
-        is_favorite=interaction_repository.is_favorite(video_id, current_user.id),
-        reaction_counts=reaction_counts,
-        seen_at_by_video=_seen_states(views, current_user, [video.id]),
-    )
+    return _details([video], current_user, interactions)[0]
 
 
 @router.delete("/videos/{video_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -829,24 +791,15 @@ def open_link(
     linked_video: GetLinkedVideo = Depends(get_linked_video),
     grant: LinkGrant = Depends(get_grant_of_link),
     open_links: OpenLinks = Depends(get_link_opener),
-    react_to_video: ReactToVideo = Depends(get_react_to_video_by_link),
-    interaction_repository: InteractionRepository = Depends(get_interaction_repository),
-    views: ViewRepository = Depends(get_view_repository),
+    interactions: InteractionsOfClips = Depends(get_interactions_of_clips),
 ) -> LinkedVideoResponse:
     """The clip of a link. Each successful opening counts as one use."""
     try:
         video = linked_video.execute(current_user, Action.VIEW)
     except LinkUnavailableError:
         raise link_unavailable() from None
-    reaction_counts = react_to_video.get_counts(video.id, current_user)
     open_links.record_use(grant)
-    detail = VideoDetailResponse.from_domain(
-        video,
-        current_user=current_user,
-        is_favorite=current_user is not None and interaction_repository.is_favorite(video.id, current_user.id),
-        reaction_counts=reaction_counts,
-        seen_at_by_video=_seen_states(views, current_user, [video.id]),
-    )
+    detail = _details([video], current_user, interactions)[0]
     return LinkedVideoResponse(
         **detail.model_dump(),
         link_actions=sorted(grant.link.actions, key=list(Action).index),

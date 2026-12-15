@@ -8,7 +8,8 @@ from uuid import UUID, uuid4
 from app.modules.access.public import Action, CheckAccess, ClipFacts
 from app.modules.interactions.application.errors import ClipNotFoundError, ClipNotVisibleError
 from app.modules.interactions.domain.comments import CommentPage, VideoComment, comment_text
-from app.modules.interactions.domain.ports import AuthorNames, ClipLookup, CommentRepository
+from app.modules.interactions.domain.ports import AuthorNames, CommentRepository
+from app.modules.videos.public import Clips
 from app.shared.domain.actor import Actor, Role, has_role_at_least
 from app.shared.domain.audit import AuditEntry, AuditLog
 from app.shared.domain.unit_of_work import UnitOfWork
@@ -50,7 +51,7 @@ class Comments:
 
     def __init__(
         self,
-        clips: ClipLookup,
+        clips: Clips,
         comments: CommentRepository,
         authors: AuthorNames,
         unit_of_work: UnitOfWork,
@@ -159,19 +160,23 @@ class CommentsConsole:
         CommentPermissionError: the actor is not an admin.
     """
 
-    def __init__(self, comments: CommentRepository, authors: AuthorNames, manage: Comments) -> None:
+    def __init__(self, clips: Clips, comments: CommentRepository, authors: AuthorNames, manage: Comments) -> None:
+        self.clips = clips
         self.comments = comments
         self.authors = authors
         self.manage = manage
 
     def list(self, actor: Actor) -> list[CommentView]:
         self._require_admin(actor)
-        rows = self.comments.all_with_titles()
-        ids = {comment.author_id for comment, _ in rows} | {c.deleted_by for c, _ in rows if c.deleted_by}
+        comments = self.comments.newest_first()
+        titles = self.clips.titles({comment.video_id for comment in comments})
+        ids = {comment.author_id for comment in comments} | {c.deleted_by for c in comments if c.deleted_by}
         names = self.authors.usernames(list(ids))
         return [
-            CommentView(comment, title, names.get(comment.author_id), names.get(comment.deleted_by))
-            for comment, title in rows
+            CommentView(
+                comment, titles.get(comment.video_id, ""), names.get(comment.author_id), names.get(comment.deleted_by)
+            )
+            for comment in comments
         ]
 
     def delete(self, actor: Actor, comment_id: UUID) -> None:

@@ -8,7 +8,9 @@ import pytest
 from app.modules.interactions.application.merge_user import MergeInteractionsOfUser
 from app.modules.interactions.domain.merge import ReactionRow, merge_reactions, merge_views
 from app.modules.interactions.domain.views import VideoView, ViewOrigin
-from tests.fakes import FakeInteractionMergeStore, FakeUnitOfWork
+from app.modules.videos.public import Clips
+from tests.factories import make_video
+from tests.fakes import FakeInteractionMergeStore, FakeUnitOfWork, FakeVideoRepository
 
 T0 = datetime(2026, 11, 1, 12, 0, 0)
 SURVIVOR, REMOVED, CLIP, OTHER_CLIP = uuid4(), uuid4(), uuid4(), uuid4()
@@ -87,7 +89,6 @@ def store():
     store = FakeInteractionMergeStore()
     # Both marked CLIP as favourite; only the removed one OTHER_CLIP.
     store.favorite_rows = {(SURVIVOR, CLIP): T0 + timedelta(days=3), (REMOVED, CLIP): T0, (REMOVED, OTHER_CLIP): T0}
-    store.favorite_counts = {CLIP: 2, OTHER_CLIP: 1}
     store.view_rows = {
         (SURVIVOR, CLIP): view(SURVIVOR, view_count=2),
         (REMOVED, CLIP): view(REMOVED, view_count=1),
@@ -98,16 +99,25 @@ def store():
     return store
 
 
+@pytest.fixture
+def videos():
+    return FakeVideoRepository([make_video(id=CLIP, favorite_count=2), make_video(id=OTHER_CLIP, favorite_count=1)])
+
+
+def counts(videos) -> dict:
+    return {video.id: video.favorite_count for video in videos.videos.values()}
+
+
 @pytest.mark.unit
-def test_everything_of_the_removed_account_passes_to_the_survivor_without_repeats(store) -> None:
+def test_everything_of_the_removed_account_passes_to_the_survivor_without_repeats(store, videos) -> None:
     uow = FakeUnitOfWork()
 
-    MergeInteractionsOfUser(store, uow).execute(SURVIVOR, REMOVED, max_reactions=2)
+    MergeInteractionsOfUser(store, Clips(videos), uow).execute(SURVIVOR, REMOVED, max_reactions=2)
 
     assert {key[0] for key in [*store.favorite_rows, *store.view_rows, *store.reaction_rows]} == {SURVIVOR}
     # One favourite per clip, with the earliest date, and the counts follow.
     assert store.favorite_rows == {(SURVIVOR, CLIP): T0, (SURVIVOR, OTHER_CLIP): T0}
-    assert store.favorite_counts == {CLIP: 1, OTHER_CLIP: 1}
+    assert counts(videos) == {CLIP: 1, OTHER_CLIP: 1} and videos.locked == [{CLIP, OTHER_CLIP}]
     assert store.view_rows[(SURVIVOR, CLIP)].view_count == 3
     assert store.view_rows[(SURVIVOR, OTHER_CLIP)].user_id == SURVIVOR
     assert [r.reaction_type for r in store.reaction_rows[(SURVIVOR, CLIP)]] == ["🔥", "😂"]
@@ -116,11 +126,11 @@ def test_everything_of_the_removed_account_passes_to_the_survivor_without_repeat
 
 
 @pytest.mark.unit
-def test_repeating_the_order_changes_nothing_more(store) -> None:
-    merge = MergeInteractionsOfUser(store, FakeUnitOfWork())
+def test_repeating_the_order_changes_nothing_more(store, videos) -> None:
+    merge = MergeInteractionsOfUser(store, Clips(videos), FakeUnitOfWork())
     merge.execute(SURVIVOR, REMOVED, max_reactions=2)
-    after = (dict(store.favorite_rows), dict(store.favorite_counts), dict(store.view_rows), dict(store.reaction_rows))
+    after = (dict(store.favorite_rows), counts(videos), dict(store.view_rows), dict(store.reaction_rows))
 
     merge.execute(SURVIVOR, REMOVED, max_reactions=2)
 
-    assert (store.favorite_rows, store.favorite_counts, store.view_rows, store.reaction_rows) == after
+    assert (store.favorite_rows, counts(videos), store.view_rows, store.reaction_rows) == after

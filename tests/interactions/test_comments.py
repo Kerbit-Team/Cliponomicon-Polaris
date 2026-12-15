@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.modules.access.public import Action, ClipFacts
+from app.modules.access.public import Action
 from app.modules.interactions.application.comments import (
     CommentNotFoundError,
     CommentPermissionError,
@@ -14,6 +14,7 @@ from app.modules.interactions.application.comments import (
 )
 from app.modules.interactions.application.errors import ClipNotFoundError, ClipNotVisibleError
 from app.modules.interactions.domain.comments import CommentLengthError
+from app.modules.videos.public import Clips
 from app.shared.domain.actor import Actor, Role
 from tests.factories import make_video
 from tests.fakes import FakeAuditLog, FakeAuthorNames, FakeClock, FakeCommentRepository, FakeUnitOfWork, FakeVideoRepository
@@ -23,15 +24,6 @@ owner = Actor(id=uuid4(), role=Role.USER, name="owner")
 author = Actor(id=uuid4(), role=Role.USER, name="author")
 other = Actor(id=uuid4(), role=Role.USER, name="other")
 admin = Actor(id=uuid4(), role=Role.ADMIN, name="admin")
-
-
-class Lookup:
-    def __init__(self, videos) -> None:
-        self.videos = videos
-
-    def facts(self, video_id):
-        video = self.videos.get_by_id(video_id)
-        return ClipFacts(id=video.id, owner_id=video.owner_id) if video else None
 
 
 class Acl:
@@ -50,7 +42,7 @@ def world():
     clip = videos.add(make_video(owner_id=owner.id))
     repository = FakeCommentRepository(videos)
     names = FakeAuthorNames({author.id: "author", admin.id: "admin"})
-    comments = Comments(Lookup(videos), repository, names, uow, acl, audit, clock, lambda: 10)
+    comments = Comments(Clips(videos), repository, names, uow, acl, audit, clock, lambda: 10)
     return clip, repository, uow, audit, clock, acl, comments
 
 
@@ -142,7 +134,7 @@ def test_the_console_is_for_admins_and_lists_newest_first(world) -> None:
     first = comments.post(clip.id, author, "primero")
     clock.advance(minutes=1)
     second = comments.post(clip.id, admin, "segundo")
-    console = CommentsConsole(repository, comments.authors, comments)
+    console = CommentsConsole(comments.clips, repository, comments.authors, comments)
 
     with pytest.raises(CommentPermissionError):
         console.list(author)

@@ -28,7 +28,7 @@ from app.modules.interactions.entrypoints.interactions_routes import router as i
 from app.modules.clippers.entrypoints.routes import router as clippers_router
 from app.modules.notifications.entrypoints.share_routes import router as share_router
 from app.modules.media.entrypoints.routes import router as media_router
-from app.modules.videos.entrypoints.routes import router as videos_router
+from app.modules.videos.entrypoints.routes import favorites_router, router as videos_router
 from app.modules.videos.entrypoints.link_routes import router as video_links_router
 from app.modules.catalog.entrypoints.tag_routes import router as tags_router
 from app.shared.infrastructure.logging import (
@@ -218,6 +218,7 @@ def create_app() -> FastAPI:
     app.include_router(catalog_router)
     app.include_router(tags_router)
     app.include_router(interactions_router)
+    app.include_router(favorites_router)
     app.include_router(interaction_unprefixed_router)
     app.include_router(clippers_router)
     app.include_router(share_router)

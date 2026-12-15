@@ -25,6 +25,7 @@ from app.modules.videos.application.upload_video import UploadVideoCommand
 from app.modules.videos.domain.ports import VideoListFilters
 from app.modules.videos.infrastructure.models import VideoModel
 from app.modules.videos.infrastructure.repository import SqlAlchemyVideoRepository
+from app.modules.videos.public import Clips
 from app.shared.domain.actor import Actor, Role
 from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
 from tests.db.builders import sql_check_access, sql_upload_video
@@ -136,7 +137,7 @@ def test_favorite_saves_favorite_and_counter_together(session, read, owner) -> N
     actor = Actor(id=UUID(owner.id), role=Role.USER)
 
     FavoriteVideo(
-        SqlAlchemyVideoRepository(session),
+        Clips(SqlAlchemyVideoRepository(session)),
         SqlAlchemyInteractionRepository(session),
         SqlAlchemyUnitOfWork(session),
         sql_check_access(session),

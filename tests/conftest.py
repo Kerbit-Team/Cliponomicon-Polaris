@@ -16,7 +16,7 @@ from app.modules.settings.domain.model import StoredValue
 from app.modules.settings.domain.section import is_secret_field, plain_value
 from app.modules.settings.infrastructure.cipher import FernetSecretCipher
 from app.modules.settings.wiring import settings_store
-from app.modules.videos.wiring import get_video_repository
+from app.modules.videos.wiring import _InteractionsOfClips, get_interactions_of_clips, get_video_repository
 from app.shared.infrastructure.messaging.outbox import set_outbox_notifier
 from app.shared.wiring import get_audit_log, get_idempotency_repository, get_outbox, get_unit_of_work
 from app.modules.accounts.wiring import get_session_repository
@@ -258,6 +258,11 @@ def app(
     )
     app.dependency_overrides[get_view_repository] = lambda: FakeViewRepository(current_video_fake())
     app.dependency_overrides[get_comment_repository] = lambda: FakeCommentRepository(current_video_fake())
+    app.dependency_overrides[get_interactions_of_clips] = lambda: _InteractionsOfClips(
+        FakeInteractionRepository(current_video_fake()),
+        FakeViewRepository(current_video_fake()),
+        FakeCommentRepository(current_video_fake()),
+    )
     app.dependency_overrides[get_author_names] = lambda: comment_authors
     app.dependency_overrides[get_media_processing_repository] = lambda: FakeMediaProcessingRepository(
         current_video_fake()

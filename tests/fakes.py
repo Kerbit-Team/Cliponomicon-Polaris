@@ -218,8 +218,9 @@ class FakeVideoRepository:
         self.updated: list[tuple[UUID, dict]] = []
         self.deleted: list[UUID] = []
         self.reset: list[UUID] = []
+        self.locked: list[set[UUID]] = []
         self.processing_errors: dict[UUID, list[VideoProcessingError]] = {}
-        self.favorites: set[tuple[UUID, UUID]] = set()
+        self.favorites: dict[tuple[UUID, UUID], None] = {}  # (video_id, user_id), in the order they were marked
         self.reactions: dict[tuple[UUID, UUID, str], VideoReaction] = {}
         self.views: dict[tuple[UUID, UUID], VideoView] = {}  # (video_id, user_id), B-070
         self.comments: dict[UUID, VideoComment] = {}  # B-071
@@ -241,13 +242,7 @@ class FakeVideoRepository:
         return tag
 
     def get_by_id(self, video_id: UUID) -> Video | None:
-        video = self.videos.get(video_id)
-        return self._counted(video) if video is not None else None
-
-    def _counted(self, video: Video) -> Video:
-        """The video with its comments counted, as the real query does (B-071)."""
-        count = sum(1 for c in self.comments.values() if c.video_id == video.id and not c.deleted)
-        return replace(video, comment_count=count)
+        return self.videos.get(video_id)
 
     def ready_clips(self, access, owner_id=None):
         from app.modules.videos.domain.ports import ReadyClip
@@ -260,6 +255,21 @@ class FakeVideoRepository:
 
     def existing_ids(self, video_ids):
         return {video_id for video_id in video_ids if video_id in self.videos}
+
+    def visible_ids(self, access, video_ids=None):
+        wanted = set(video_ids) if video_ids is not None else None
+        return [v.id for v in _admitted(self.videos.values(), access) if wanted is None or v.id in wanted]
+
+    def titles(self, video_ids):
+        return {video_id: self.videos[video_id].title for video_id in video_ids if video_id in self.videos}
+
+    def lock(self, video_ids) -> None:
+        self.locked.append(set(video_ids))
+
+    def change_favorite_counts(self, video_ids, by: int) -> None:
+        for video_id in video_ids:
+            if (video := self.videos.get(video_id)) is not None:
+                self.videos[video_id] = replace(video, favorite_count=max(video.favorite_count + by, 0))
 
     def list_visible(
         self,
@@ -307,16 +317,14 @@ class FakeVideoRepository:
                 for video in videos
                 if tag_ids & {tag.id for tag in video.tags}
             ]
-        if filters.seen is not None and filters.seen_by is not None:
-            def is_seen(video) -> bool:
-                view = self.views.get((video.id, filters.seen_by))
-                return view is not None and view.seen
-
-            videos = [video for video in videos if is_seen(video) is filters.seen]
+        if filters.only_ids is not None:
+            videos = [video for video in videos if video.id in filters.only_ids]
+        if filters.except_ids is not None:
+            videos = [video for video in videos if video.id not in filters.except_ids]
 
         videos = self._sort_videos(videos, filters)
 
-        return VideoListResult(items=[self._counted(video) for video in videos[offset : offset + limit]], total=len(videos))
+        return VideoListResult(items=videos[offset : offset + limit], total=len(videos))
 
     def create(self, video: VideoCreate) -> Video:
         self.created.append(video)
@@ -600,9 +608,8 @@ class FakeMediaProcessingRepository:
 class FakeInteractionRepository:
     """In-memory interactions double that shares state with a FakeVideoRepository.
 
-    Why it exists: favorites update the favorite counter stored on the video, so
-    the fake keeps favorites and reactions on the video fake, like the real tables
-    live next to the videos table today (B-086, step 0.4).
+    Why it exists: the HTTP tests install one video fake and read favorites and
+    reactions back from any double built on it.
     """
 
     def __init__(self, video_repository: FakeVideoRepository) -> None:
@@ -613,60 +620,27 @@ class FakeInteractionRepository:
         return self.video_repository.videos
 
     @property
-    def favorites(self) -> set[tuple[UUID, UUID]]:
+    def favorites(self) -> dict[tuple[UUID, UUID], None]:
         return self.video_repository.favorites
 
     @property
     def reactions(self) -> dict[tuple[UUID, UUID, str], VideoReaction]:
         return self.video_repository.reactions
 
-    def add_favorite(self, video_id: UUID, user_id: UUID) -> None:
-        key = (video_id, user_id)
-        if key in self.favorites:
-            return
+    def add_favorite(self, video_id: UUID, user_id: UUID) -> bool:
+        if (video_id, user_id) in self.favorites or video_id not in self.videos:
+            return False
+        self.favorites[(video_id, user_id)] = None
+        return True
 
-        self.favorites.add(key)
-        video = self.videos.get(video_id)
-        if video is not None:
-            self.videos[video_id] = replace(
-                video,
-                favorite_count=video.favorite_count + 1,
-            )
+    def remove_favorite(self, video_id: UUID, user_id: UUID) -> bool:
+        if (video_id, user_id) not in self.favorites:
+            return False
+        del self.favorites[(video_id, user_id)]
+        return True
 
-    def remove_favorite(self, video_id: UUID, user_id: UUID) -> None:
-        key = (video_id, user_id)
-        if key not in self.favorites:
-            return
-
-        self.favorites.remove(key)
-        video = self.videos.get(video_id)
-        if video is not None:
-            self.videos[video_id] = replace(
-                video,
-                favorite_count=max(video.favorite_count - 1, 0),
-            )
-
-    def list_favorites(
-        self,
-        *,
-        user_id: UUID,
-        access: ViewFilter | None,
-        limit: int,
-        offset: int,
-    ) -> VideoListResult:
-        videos = _admitted(
-            [
-                self.videos[video_id]
-                for video_id, favorite_user_id in self.favorites
-                if favorite_user_id == user_id and video_id in self.videos
-            ],
-            access,
-        )
-        videos = sorted(videos, key=lambda video: video.created_at, reverse=True)
-
-        return VideoListResult(
-            items=[self.video_repository._counted(video) for video in videos[offset : offset + limit]], total=len(videos)
-        )
+    def favorite_ids(self, user_id: UUID) -> list[UUID]:
+        return [video_id for video_id, marked_by in reversed(self.favorites) if marked_by == user_id]
 
     def is_favorite(self, video_id: UUID, user_id: UUID) -> bool:
         return (video_id, user_id) in self.favorites
@@ -720,6 +694,13 @@ class FakeInteractionRepository:
             counts[reaction.reaction_type] = counts.get(reaction.reaction_type, 0) + 1
 
         return counts
+
+    def favorites_among(self, user_id: UUID, video_ids: list[UUID]) -> set[UUID]:
+        return {video_id for video_id in video_ids if (video_id, user_id) in self.favorites}
+
+    def reaction_counts_by_video(self, video_ids: list[UUID]) -> dict[UUID, dict[str, int]]:
+        counts = {video_id: self.get_reaction_counts(video_id) for video_id in video_ids}
+        return {video_id: by_type for video_id, by_type in counts.items() if by_type}
 
 
 class FakeVideoCategoryRepository:
@@ -1905,12 +1886,8 @@ class FakeViewRepository:
             if (view := self.views.get((video_id, user_id))) is not None and view.seen
         }
 
-    def visible_clip_ids(self, access, video_ids):
-        videos = self.video_repository.videos.values()
-        if video_ids is not None:
-            wanted = set(video_ids)
-            videos = [video for video in videos if video.id in wanted]
-        return [video.id for video in _admitted(videos, access)]
+    def seen_ids(self, user_id):
+        return {video_id for (video_id, viewer), view in self.views.items() if viewer == user_id and view.seen}
 
 
 class FakeCommentRepository:
@@ -1945,10 +1922,8 @@ class FakeCommentRepository:
                 counts[comment.video_id] = counts.get(comment.video_id, 0) + 1
         return counts
 
-    def all_with_titles(self) -> list[tuple[VideoComment, str]]:
-        videos = self.video_repository.videos
-        items = sorted(self.comments.values(), key=lambda c: c.created_at, reverse=True)
-        return [(c, videos[c.video_id].title) for c in items if c.video_id in videos]
+    def newest_first(self) -> list[VideoComment]:
+        return sorted(self.comments.values(), key=lambda c: c.created_at, reverse=True)
 
 
 class FakeAuthorNames:
@@ -2090,13 +2065,12 @@ class FakeCatalogReferences:
 
 
 class FakeInteractionMergeStore:
-    """In-memory ``InteractionMergeStore`` (B-082): rows by (user, clip), and each clip's favourite count."""
+    """In-memory ``InteractionMergeStore`` (B-082): rows by (user, clip)."""
 
     def __init__(self) -> None:
         self.favorite_rows: dict = {}  # (user_id, video_id) -> created_at
         self.reaction_rows: dict = {}  # (user_id, video_id) -> list[ReactionRow]
         self.view_rows: dict = {}  # (user_id, video_id) -> VideoView
-        self.favorite_counts: dict = {}  # video_id -> int
         self.comment_authors: dict = {}  # comment_id -> [author_id, deleted_by]
 
     def favorites(self, user_id):
@@ -2109,17 +2083,14 @@ class FakeInteractionMergeStore:
         return {video: view for (user, video), view in self.view_rows.items() if user == user_id}
 
     def drop_user_rows(self, user_id) -> None:
-        for user, video in [key for key in self.favorite_rows if key[0] == user_id]:
-            del self.favorite_rows[(user, video)]
-            self.favorite_counts[video] = max(self.favorite_counts.get(video, 0) - 1, 0)
-        for rows in (self.reaction_rows, self.view_rows):
+        for rows in (self.favorite_rows, self.reaction_rows, self.view_rows):
             for key in [key for key in rows if key[0] == user_id]:
                 del rows[key]
 
-    def put_favorite(self, user_id, video_id, created_at) -> None:
-        if (user_id, video_id) not in self.favorite_rows:
-            self.favorite_counts[video_id] = self.favorite_counts.get(video_id, 0) + 1
+    def put_favorite(self, user_id, video_id, created_at) -> bool:
+        added = (user_id, video_id) not in self.favorite_rows
         self.favorite_rows[(user_id, video_id)] = created_at
+        return added
 
     def put_reactions(self, user_id, video_id, rows) -> None:
         self.reaction_rows[(user_id, video_id)] = list(rows)

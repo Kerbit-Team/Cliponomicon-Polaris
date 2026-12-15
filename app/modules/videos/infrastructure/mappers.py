@@ -16,7 +16,7 @@ from app.modules.media.domain.media import (
 from app.modules.videos.infrastructure.models import VideoModel
 
 
-def video_model_to_domain(model: VideoModel, comment_count: int = 0) -> Video:
+def video_model_to_domain(model: VideoModel) -> Video:
     categories = [
         video_category_model_to_domain(assignment.category)
         for assignment in model.category_assignments
@@ -64,7 +64,6 @@ def video_model_to_domain(model: VideoModel, comment_count: int = 0) -> Video:
         tags=tags,
         created_at=model.created_at,
         updated_at=model.updated_at,
-        comment_count=comment_count,
         thumbnail_status=model.thumbnail_status,
         thumbnail_error=model.thumbnail_error,
         thumbnail_request_id=UUID(model.thumbnail_request_id) if model.thumbnail_request_id else None,

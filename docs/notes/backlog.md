@@ -138,6 +138,8 @@ el proyecto también sirve para aprender y enseñar arquitectura):
     - ✅ 0.7 (2026-11-24): unidad de trabajo; no cambia los límites entre módulos (siguen 78 excepciones).
     - Siguiente reducción: fase 1, con los `public.py` y los eventos.
     - Repaso del 2026-12-09: quedan 42 excepciones en `.importlinter` (eran 78 tras el 0.7).
+    - `videos` ↔ `interactions`: plan [2026-12-15-limites-videos-interactions.md](../plans/archive/2026-12-15-limites-videos-interactions.md).
+      Hecho el 2026-12-15: cada uno usa solo el `public.py` del otro; quedan 25 excepciones.
   - Pasos para activar el linter (aprobados para hacerse de los primeros):
     1. Añadir `import-linter` a `requirements/dev.txt`.
     2. Crear `.importlinter` con estas reglas:
@@ -236,14 +238,14 @@ Anteriores a V2:
 
 V2, interacciones y funcionalidades con pocas dependencias:
 
-- [ ] B-098 [ARQ] Hallazgo de 0.4: el contador `favorite_count` vive en la tabla `videos`, pero lo escribe `interactions` al añadir o quitar un favorito (`SqlAlchemyInteractionRepository`). Corregir cuando exista el bus (B-087): `interactions` emite un evento de favorito y `videos` actualiza su contador.
-- [ ] B-099 [ARQ] Hallazgo de 0.4: «Mis favoritos» (`GET /interactions/me/video-favorites`) cruza `video_favorites` con `videos` en una sola consulta desde `interactions`. Corregir: `interactions` devuelve los ids y `videos` carga los clips por su `public.py`.
-- [ ] B-100 [ARQ] Hallazgo de 0.4: los listados y el detalle de `videos` consultan favoritos y reacciones de `interactions` por cada clip (N+1). Revisar al definir los `public.py`, con consultas por lote.
+- [x] B-098 [ARQ] Hallazgo de 0.4: el contador `favorite_count` vive en la tabla `videos`, pero lo escribe `interactions` al añadir o quitar un favorito (`SqlAlchemyInteractionRepository`). Corregir cuando exista el bus (B-087): `interactions` emite un evento de favorito y `videos` actualiza su contador. Acordado 2026-12-15: sin evento; `interactions` lo pide a `videos.public` en la misma transacción. Hecho 2026-12-15 (`Clips.change_favorite_counts`).
+- [x] B-099 [ARQ] Hallazgo de 0.4: «Mis favoritos» (`GET /interactions/me/video-favorites`) cruza `video_favorites` con `videos` en una sola consulta desde `interactions`. Corregir: `interactions` devuelve los ids y `videos` carga los clips por su `public.py`. Hecho 2026-12-15: la ruta vive en `videos` (`ListFavorites`), con la misma dirección.
+- [x] B-100 [ARQ] Hallazgo de 0.4: los listados y el detalle de `videos` consultan favoritos y reacciones de `interactions` por cada clip (N+1). Revisar al definir los `public.py`, con consultas por lote. Hecho 2026-12-15: una lectura por dato para toda la página (puerto `InteractionsOfClips`).
 - [ ] B-101 [ARQ] Hallazgo de 0.5: el estado de procesado (estado, ancho, alto, relación de aspecto, duración, miniatura) vive en columnas de `videos`, pero lo escribe `media` con `SqlAlchemyMediaProcessingRepository`, que reutiliza `get_video_model` de `videos`. Corregir en la fase 1: tabla propia de `media` y evento `media.processed` para que `videos` actualice su estado.
 - [x] B-102 [ARQ] Hallazgo de 0.5: el aviso a Discord vive provisionalmente en `media/infrastructure/discord_webhook.py`. Pasarlo al módulo `notifications` cuando exista, reaccionando al evento de clip listo. Hecho 2026-11-29 (plan de clipeadores, carrusel y Discord).
 - [ ] B-103 [ARQ] Hallazgo de 0.6: `UserRole` es otro nombre de `Role` (`accounts/domain/user.py`). Renombrar a `Role` en `accounts`, `admin` y tests, y quitar el alias. En el OpenAPI el enum ya se llama `Role`.
 - [ ] B-104 [ARQ] Hallazgo de 0.6: `videos` carga el nombre del dueño con una relación a `UserModel` (tabla `users` de `accounts`), y el worker importa `UserModel` solo para registrar las tablas. Corregir con la proyección del dueño en `videos` (evento `accounts.user.updated`) o pidiéndolo a `accounts.public`.
-- [ ] B-105 [ARQ] Hallazgo de 0.7: ante un error de integridad, los repositorios de `accounts` e `interactions` hacen `session.rollback()`, que descarta toda la unidad de trabajo, no solo su escritura. Hoy no importa (cada caso de uso hace una sola escritura), pero al combinar escrituras usar `session.begin_nested()` (SAVEPOINT).
+- [ ] B-105 [ARQ] Hallazgo de 0.7: ante un error de integridad, los repositorios de `accounts` e `interactions` hacen `session.rollback()`, que descarta toda la unidad de trabajo, no solo su escritura. Hoy no importa (cada caso de uso hace una sola escritura), pero al combinar escrituras usar `session.begin_nested()` (SAVEPOINT). Hecho en `interactions` (2026-12-15); queda `accounts`.
 - [x] B-106 [ERROR] Hallazgo de 0.7 (ya existía): subir o editar un clip con un id de tag o categoría que no existe devuelve 500. Validar los ids y responder 400 (o 404) con un mensaje claro. Hecho 2026-11-29 junto con B-004: 422, no 400 ni 404 (respuesta del usuario).
 - [ ] B-107 [ARQ] Hallazgo de 0.7: la idempotencia y la auditoría de `admin` hacen `commit` sobre la misma sesión de la petición, así que también guardan lo que el caso de uso tenga pendiente. Darles su propia sesión cuando se rehagan (la auditoría desaparece con `admin`, 1.10).
 - [ ] B-108 [MEJORA] Pendiente de la fase 0: en `videos`, `media`, `catalog` e `interactions` las variables siguen llamándose `current_user` aunque ahora son un `Actor`. Renombrarlas a `current_actor` (cosmético, sin cambio de contrato).

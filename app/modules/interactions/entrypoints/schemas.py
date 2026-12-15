@@ -8,11 +8,6 @@ from app.modules.interactions.domain.interaction import VideoReaction
 from app.modules.interactions.domain.views import MAX_DEVICE_LENGTH, ViewOrigin
 
 
-class VideoReactionCountResponse(BaseModel):
-    type: str
-    count: int
-
-
 class VideoReactionResponse(BaseModel):
     id: UUID
     video_id: UUID

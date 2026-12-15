@@ -5,6 +5,7 @@ from uuid import UUID
 
 from app.modules.interactions.domain.merge import merge_reactions, merge_views
 from app.modules.interactions.domain.ports import InteractionMergeStore
+from app.modules.videos.public import Clips
 from app.shared.domain.unit_of_work import UnitOfWork
 from app.shared.infrastructure.logging import get_logger
 
@@ -22,8 +23,9 @@ class MergedInteractions:
 class MergeInteractionsOfUser:
     """Runs ``interactions.user.merge``."""
 
-    def __init__(self, store: InteractionMergeStore, unit_of_work: UnitOfWork) -> None:
+    def __init__(self, store: InteractionMergeStore, clips: Clips, unit_of_work: UnitOfWork) -> None:
         self.store = store
+        self.clips = clips
         self.unit_of_work = unit_of_work
 
     def execute(self, survivor_id: UUID, removed_id: UUID, max_reactions: int) -> MergedInteractions:
@@ -44,10 +46,14 @@ class MergeInteractionsOfUser:
         own_views = self.store.views(survivor_id)
         own_reactions = self.store.reactions(survivor_id)
 
+        self.clips.lock(favorites)
         self.store.drop_user_rows(removed_id)
+        passed_on = set()  # the clips whose count stays: the favorite only changes hands
         for video_id, created_at in favorites.items():
             mine = own_favorites.get(video_id)
-            self.store.put_favorite(survivor_id, video_id, min(created_at, mine) if mine else created_at)
+            if self.store.put_favorite(survivor_id, video_id, min(created_at, mine) if mine else created_at):
+                passed_on.add(video_id)
+        self.clips.change_favorite_counts(favorites.keys() - passed_on, -1)
         for video_id, view in views.items():
             mine = own_views.get(video_id)
             ours = replace(view, user_id=survivor_id)

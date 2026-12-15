@@ -5,25 +5,17 @@ from uuid import uuid4
 
 import pytest
 
-from app.modules.access.public import Action, ClipFacts
+from app.modules.access.public import Action
 from app.modules.interactions.application.errors import ClipNotFoundError, ClipNotVisibleError
 from app.modules.interactions.application.views import TrackViews
 from app.modules.interactions.domain.views import ViewOrigin
+from app.modules.videos.public import Clips
 from app.shared.domain.actor import Actor, Role
 from tests.factories import make_video
 from tests.fakes import FakeClock, FakeUnitOfWork, FakeVideoRepository, FakeViewRepository
 
 NOW = datetime(2026, 11, 29, 12, 0, 0)
 me = Actor(id=uuid4(), role=Role.USER, name="me")
-
-
-class Lookup:
-    def __init__(self, videos: FakeVideoRepository) -> None:
-        self.videos = videos
-
-    def facts(self, video_id):
-        video = self.videos.get_by_id(video_id)
-        return ClipFacts(id=video.id, owner_id=video.owner_id) if video else None
 
 
 class Allow:
@@ -49,7 +41,7 @@ def _world(hidden=None):
     videos, uow = FakeVideoRepository(), FakeUnitOfWork()
     clip = videos.add(make_video())
     views = FakeViewRepository(videos)
-    return clip, views, uow, TrackViews(Lookup(videos), views, uow, Allow(hidden), FakeClock(NOW))
+    return clip, views, uow, TrackViews(Clips(videos), views, uow, Allow(hidden), FakeClock(NOW))
 
 
 @pytest.mark.unit

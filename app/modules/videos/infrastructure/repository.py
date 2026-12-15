@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import datetime, time, timedelta
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import case, func, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app.modules.videos.domain.ports import (
@@ -33,18 +34,6 @@ VIDEO_LIST_SORT_COLUMNS = {
 }
 
 
-def _comment_count_column():
-    """Comments not deleted of each clip, in the listing's own SELECT (B-071, plan answer)."""
-    from app.modules.interactions.infrastructure.models import VideoCommentModel  # B-099, see .importlinter
-
-    return (
-        select(func.count(VideoCommentModel.id))
-        .where(VideoCommentModel.video_id == VideoModel.id, VideoCommentModel.deleted_at.is_(None))
-        .correlate(VideoModel)
-        .scalar_subquery()
-    )
-
-
 class SqlAlchemyVideoRepository(VideoRepository):
     def __init__(self, session: Session) -> None:
         self.session = session
@@ -55,7 +44,7 @@ class SqlAlchemyVideoRepository(VideoRepository):
         if model is None:
             return None
 
-        return video_model_to_domain(model, self._comment_count(video_id))
+        return video_model_to_domain(model)
 
     def list_visible(
         self,
@@ -66,7 +55,7 @@ class SqlAlchemyVideoRepository(VideoRepository):
     ) -> VideoListResult:
         conditions = self._list_conditions(filters)
         statement = (
-            select(VideoModel, _comment_count_column())
+            select(VideoModel)
             .where(*conditions)
             .options(
                 selectinload(VideoModel.category_assignments).selectinload(
@@ -84,11 +73,10 @@ class SqlAlchemyVideoRepository(VideoRepository):
             .offset(offset)
         )
         count_statement = select(func.count(VideoModel.id)).where(*conditions)
-        rows = self.session.execute(statement).all()
         total = self.session.scalar(count_statement) or 0
 
         return VideoListResult(
-            items=[video_model_to_domain(model, comment_count) for model, comment_count in rows],
+            items=[video_model_to_domain(model) for model in self.session.scalars(statement)],
             total=total,
         )
 
@@ -139,7 +127,7 @@ class SqlAlchemyVideoRepository(VideoRepository):
         flush_changes(self.session)
         model = self._get_model(video_id)
 
-        return video_model_to_domain(model, self._comment_count(video_id))
+        return video_model_to_domain(model)
 
     def delete(self, video_id: UUID) -> bool:
         model = self._get_model(video_id)
@@ -159,15 +147,6 @@ class SqlAlchemyVideoRepository(VideoRepository):
         flush_changes(self.session)
         return result.rowcount or 0
 
-    def _comment_count(self, video_id: UUID) -> int:
-        from app.modules.interactions.infrastructure.models import VideoCommentModel  # B-099, see .importlinter
-
-        return self.session.scalar(
-            select(func.count(VideoCommentModel.id)).where(
-                VideoCommentModel.video_id == str(video_id), VideoCommentModel.deleted_at.is_(None)
-            )
-        ) or 0
-
     def _get_model(self, video_id: UUID) -> VideoModel | None:
         return get_video_model(self.session, video_id)
 
@@ -175,19 +154,10 @@ class SqlAlchemyVideoRepository(VideoRepository):
         conditions = []
         if filters.access is not None:
             conditions.append(access_condition(filters.access))
-        if filters.seen is not None and filters.seen_by is not None:
-            from app.modules.interactions.infrastructure.models import VideoViewModel  # B-099, see .importlinter
-
-            seen = (
-                select(VideoViewModel.id)
-                .where(
-                    VideoViewModel.video_id == VideoModel.id,
-                    VideoViewModel.user_id == str(filters.seen_by),
-                    VideoViewModel.seen.is_(True),
-                )
-                .exists()
-            )
-            conditions.append(seen if filters.seen else ~seen)
+        if filters.only_ids is not None:
+            conditions.append(VideoModel.id.in_([str(video_id) for video_id in filters.only_ids]))
+        if filters.except_ids:
+            conditions.append(VideoModel.id.not_in([str(video_id) for video_id in filters.except_ids]))
         if filters.title:
             conditions.append(VideoModel.title.ilike(f"%{filters.title}%"))
         if filters.owner_id is not None:
@@ -302,6 +272,35 @@ class SqlAlchemyVideoRepository(VideoRepository):
             return set()
         rows = self.session.scalars(select(VideoModel.id).where(VideoModel.id.in_([str(i) for i in video_ids])))
         return {UUID(video_id) for video_id in rows}
+
+    def visible_ids(self, access, video_ids: Iterable[UUID] | None = None) -> list[UUID]:
+        statement = select(VideoModel.id).where(access_condition(access))
+        if video_ids is not None:
+            statement = statement.where(VideoModel.id.in_(_texts(video_ids)))
+        return [UUID(video_id) for video_id in self.session.scalars(statement)]
+
+    def titles(self, video_ids: Iterable[UUID]) -> dict[UUID, str]:
+        rows = self.session.execute(select(VideoModel.id, VideoModel.title).where(VideoModel.id.in_(_texts(video_ids))))
+        return {UUID(video_id): title for video_id, title in rows}
+
+    def lock(self, video_ids: Iterable[UUID]) -> None:
+        statement = select(VideoModel.id).where(VideoModel.id.in_(_texts(video_ids))).order_by(VideoModel.id)
+        self.session.execute(statement.with_for_update()).all()
+
+    def change_favorite_counts(self, video_ids: Iterable[UUID], by: int) -> None:
+        changed = VideoModel.favorite_count + by
+        self.session.execute(
+            update(VideoModel)
+            .where(VideoModel.id.in_(_texts(video_ids)))
+            .values(favorite_count=case((changed > 0, changed), else_=0))
+            .execution_options(synchronize_session=False)  # flush_changes expires what is loaded
+        )
+        flush_changes(self.session)
+
+
+def _texts(video_ids: Iterable[UUID]) -> list[str]:
+    return [str(video_id) for video_id in video_ids]
+
 
 def get_video_model(session: Session, video_id: UUID) -> VideoModel | None:
     """Load a video row with every relationship the domain mapper needs.

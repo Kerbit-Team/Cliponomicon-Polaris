@@ -9,6 +9,7 @@ from app.modules.videos.application.delete_video import DeleteVideo
 from app.modules.videos.application.errors import VideoPermissionError
 from app.modules.interactions.application.errors import VideoReactionLimitError
 from app.modules.interactions.application.favorite_video import FavoriteVideo
+from app.modules.videos.public import Clips
 from app.modules.videos.application.list_videos import ListVideos, ListVideosQuery
 from app.modules.media.application.process_video import ProcessVideo
 from app.modules.interactions.application.react_to_video import ReactToVideo
@@ -170,12 +171,14 @@ def test_favorite_video_adds_and_removes_favorite(
 ) -> None:
     user = user_factory()
     video = video_repository.add(video_factory())
-    favorite_video = FavoriteVideo(video_repository, FakeInteractionRepository(video_repository), FakeUnitOfWork(), open_access())
+    favorite_video = FavoriteVideo(Clips(video_repository), FakeInteractionRepository(video_repository), FakeUnitOfWork(), open_access())
 
     favorite_video.add(video.id, user)
+    favorite_video.add(video.id, user)  # again: one favorite, counted once
     assert FakeInteractionRepository(video_repository).is_favorite(video.id, user.id) is True
     assert video_repository.get_by_id(video.id).favorite_count == 1
 
+    favorite_video.remove(video.id, user)
     favorite_video.remove(video.id, user)
     assert FakeInteractionRepository(video_repository).is_favorite(video.id, user.id) is False
     assert video_repository.get_by_id(video.id).favorite_count == 0
@@ -190,7 +193,7 @@ def test_react_to_video_sets_changes_counts_and_removes_reaction(
     user = user_factory()
     other_user = user_factory()
     video = video_repository.add(video_factory())
-    react_to_video = ReactToVideo(video_repository, FakeInteractionRepository(video_repository), FakeUnitOfWork(), lambda: 2, open_access())
+    react_to_video = ReactToVideo(Clips(video_repository), FakeInteractionRepository(video_repository), FakeUnitOfWork(), lambda: 2, open_access())
 
     react_to_video.set(video.id, "like", user)
     react_to_video.set(video.id, "like", other_user)
@@ -210,7 +213,7 @@ def test_react_to_video_allows_two_user_reactions_but_blocks_third(
 ) -> None:
     user = user_factory()
     video = video_repository.add(video_factory())
-    react_to_video = ReactToVideo(video_repository, FakeInteractionRepository(video_repository), FakeUnitOfWork(), lambda: 2, open_access())
+    react_to_video = ReactToVideo(Clips(video_repository), FakeInteractionRepository(video_repository), FakeUnitOfWork(), lambda: 2, open_access())
 
     react_to_video.set(video.id, "🔥", user)
     react_to_video.set(video.id, "😂", user)
