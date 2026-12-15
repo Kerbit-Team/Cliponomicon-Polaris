@@ -1,7 +1,8 @@
+from collections.abc import Callable
 from datetime import datetime
 from uuid import uuid4
 
-from sqlalchemy import DateTime, Integer, JSON, String, Text, UniqueConstraint, func, select
+from sqlalchemy import DateTime, Executable, Integer, JSON, String, Text, UniqueConstraint, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
@@ -42,8 +43,18 @@ class IdempotencyRecordModel(Base):
 
 
 class IdempotencyRepository:
-    def __init__(self, session: Session) -> None:
-        self.session = session
+    """The key of each request that may be sent twice, saved apart from the request's own changes.
+
+    Why it exists:
+        The key must be visible to other requests before the work starts, so it
+        cannot wait for the use case's commit. Each call opens and closes a
+        session of its own: on the session of the request, saving the key also
+        saved whatever the use case had pending (B-107). The records it returns
+        are detached: to change one, pass it back here.
+    """
+
+    def __init__(self, session_factory: Callable[[], Session]) -> None:
+        self.session_factory = session_factory
 
     def get(
         self,
@@ -57,7 +68,8 @@ class IdempotencyRepository:
             IdempotencyRecordModel.user_id == user_id,
             IdempotencyRecordModel.key == key,
         )
-        return self.session.scalar(statement)
+        with self.session_factory() as session:
+            return session.scalar(statement)
 
     def start(
         self,
@@ -67,6 +79,7 @@ class IdempotencyRepository:
         key: str,
         request_hash: str,
     ) -> tuple[IdempotencyRecordModel, bool]:
+        """Reserve the key; returns its record and whether this call created it."""
         record = IdempotencyRecordModel(
             scope=scope,
             user_id=user_id,
@@ -74,17 +87,17 @@ class IdempotencyRepository:
             request_hash=request_hash,
             status="processing",
         )
-        self.session.add(record)
         try:
-            self.session.commit()
+            with self.session_factory() as session:
+                session.add(record)
+                session.commit()
+                session.refresh(record)
+                return record, True
         except IntegrityError:
-            self.session.rollback()
             existing_record = self.get(scope=scope, user_id=user_id, key=key)
             if existing_record is None:
                 raise
             return existing_record, False
-        self.session.refresh(record)
-        return record, True
 
     def complete(
         self,
@@ -93,17 +106,24 @@ class IdempotencyRepository:
         response_status_code: int,
         response_body: dict,
     ) -> None:
-        record.status = "completed"
-        record.response_status_code = response_status_code
-        record.response_body = response_body
-        record.error_message = None
-        self.session.commit()
+        self._save(
+            record,
+            status="completed",
+            response_status_code=response_status_code,
+            response_body=response_body,
+            error_message=None,
+        )
 
     def fail(self, record: IdempotencyRecordModel, error_message: str) -> None:
-        record.status = "failed"
-        record.error_message = error_message
-        self.session.commit()
+        self._save(record, status="failed", error_message=error_message)
 
     def delete(self, record: IdempotencyRecordModel) -> None:
-        self.session.delete(record)
-        self.session.commit()
+        self._run(delete(IdempotencyRecordModel).where(IdempotencyRecordModel.id == record.id))
+
+    def _save(self, record: IdempotencyRecordModel, **values: object) -> None:
+        self._run(update(IdempotencyRecordModel).where(IdempotencyRecordModel.id == record.id).values(**values))
+
+    def _run(self, statement: Executable) -> None:
+        with self.session_factory() as session:
+            session.execute(statement)
+            session.commit()

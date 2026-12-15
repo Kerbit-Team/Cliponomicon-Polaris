@@ -10,7 +10,7 @@ from threading import Thread
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import create_engine, inspect, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
@@ -25,6 +25,7 @@ from app.modules.backups.wiring import _dump_tool
 from app.modules.catalog.infrastructure.models import VideoCategoryModel, VideoTagModel
 from app.modules.catalog.infrastructure.repository import SqlAlchemyVideoCategoryRepository, SqlAlchemyVideoTagRepository
 from app.shared.infrastructure.db.base import Base
+from app.shared.infrastructure.idempotency import IdempotencyRepository
 from app.shared.wiring import get_distributed_lock
 from tests.engines import empty_tables, migrate
 from tests.shared.lock_contract import check_distributed_lock_contract
@@ -182,6 +183,27 @@ def test_the_biggest_avatar_the_api_takes_fits(session) -> None:
     session.expire_all()
 
     assert user.avatar_image == image
+
+
+# --- the transactions ----------------------------------------------------------------
+
+
+def test_a_key_neither_saves_nor_undoes_what_the_request_wrote(engine, session) -> None:
+    """The key of a repeated upload has a session of its own (B-107); SQLite cannot run it: it takes one writer."""
+    keys = IdempotencyRepository(sessionmaker(bind=engine))
+    reserve = {"scope": "videos.upload", "user_id": "u1", "key": "k1", "request_hash": "h1"}
+    session.add(VideoTagModel(name="pending"))
+    session.flush()
+
+    assert keys.start(**reserve)[1]
+    record, created = keys.start(**reserve)  # refused by the unique index
+    keys.complete(record, response_status_code=201, response_body={})
+
+    assert not created
+    with engine.connect() as other:
+        assert other.scalars(select(VideoTagModel.name)).all() == []
+    session.commit()
+    assert session.scalars(select(VideoTagModel.name)).all() == ["pending"]
 
 
 # --- the comparisons -----------------------------------------------------------------
