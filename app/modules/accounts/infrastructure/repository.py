@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.modules.accounts.domain.avatars import avatar_media_type
 from app.modules.accounts.domain.ports import UserName, UserNames, UserPersistenceConflictError, UserRepository
 from app.modules.accounts.domain.user import OIDC_PASSWORD_HASH, AuthProvider, User, UserCreate, UserRole
 from app.modules.accounts.infrastructure.mappers import (
@@ -26,9 +27,18 @@ class SqlAlchemyUserNames(UserNames):
         if not wanted:
             return {}
         rows = self.session.execute(
-            select(UserModel.id, UserModel.username, UserModel.display_name).where(UserModel.id.in_(wanted))
+            select(UserModel.id, UserModel.username, UserModel.display_name, UserModel.avatar_image.is_not(None)).where(
+                UserModel.id.in_(wanted)
+            )
         )
-        return {UUID(user_id): UserName(UUID(user_id), username, name) for user_id, username, name in rows}
+        return {
+            UUID(user_id): UserName(UUID(user_id), username, display_name, bool(has_avatar))
+            for user_id, username, display_name, has_avatar in rows
+        }
+
+    def avatar(self, user_id: UUID) -> tuple[bytes, str] | None:
+        image = self.session.scalar(select(UserModel.avatar_image).where(UserModel.id == str(user_id)))
+        return (image, avatar_media_type(image)) if image else None
 
 
 class SqlAlchemyUserRepository(UserRepository):

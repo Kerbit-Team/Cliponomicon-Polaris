@@ -89,7 +89,7 @@ class Stack:
                 RefreshClippers(
                     SqlAlchemyClipperProfileRepository(session),
                     _VideosPublicClips(SqlAlchemyVideoRepository(session), sql_check_access(session)),
-                    _AccountsClipperUsers(session),
+                    _AccountsClipperUsers(get_user_names(session)),
                     SqlAlchemyUnitOfWork(session),
                 ).refresh(user_id=order.user_id, clip_id=order.clip_id)
 

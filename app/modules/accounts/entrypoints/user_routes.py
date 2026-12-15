@@ -19,6 +19,7 @@ from app.modules.accounts.application.user_management import (
     UserNotFoundError,
     UserPermissionError,
 )
+from app.modules.accounts.domain.avatars import UNKNOWN_IMAGE, avatar_media_type
 from app.modules.accounts.domain.ports import UserRepository
 from app.modules.accounts.domain.user import User
 from app.modules.accounts.application.session_management import CloseUserSessions, ListUserSessions
@@ -48,28 +49,6 @@ from app.shared.wiring import get_unit_of_work
 router = APIRouter(prefix="/users", tags=["users"])
 
 MAX_AVATAR_BYTES = 2 * 1024 * 1024
-
-
-def _detect_image_media_type(image: bytes) -> str:
-    if image.startswith(b"\xff\xd8\xff"):
-        return "image/jpeg"
-    if image.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "image/png"
-    if image.startswith(b"GIF87a") or image.startswith(b"GIF89a"):
-        return "image/gif"
-    if image.startswith(b"RIFF") and image[8:12] == b"WEBP":
-        return "image/webp"
-
-    return "application/octet-stream"
-
-
-def _is_supported_image(image: bytes) -> bool:
-    return _detect_image_media_type(image) in {
-        "image/jpeg",
-        "image/png",
-        "image/gif",
-        "image/webp",
-    }
 
 
 def _fields_set(request: UserUpdateRequest) -> set[str]:
@@ -164,7 +143,7 @@ async def update_avatar(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail="Avatar image is too large",
         )
-    if not _is_supported_image(avatar_image):
+    if avatar_media_type(avatar_image) == UNKNOWN_IMAGE:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Avatar must be a supported image",
@@ -218,7 +197,7 @@ def get_avatar(
 
     return Response(
         content=target_user.avatar_image,
-        media_type=_detect_image_media_type(target_user.avatar_image),
+        media_type=avatar_media_type(target_user.avatar_image),
     )
 
 

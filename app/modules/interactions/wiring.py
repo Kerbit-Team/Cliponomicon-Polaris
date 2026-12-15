@@ -6,6 +6,8 @@ from sqlalchemy.orm import Session
 
 from app.modules.access.public import CheckAccess, LinkGrant
 from app.modules.access.wiring import get_check_access, get_link_grant
+from app.modules.accounts.public import UserNames
+from app.modules.accounts.wiring import get_user_names
 from app.modules.interactions.application.favorite_video import FavoriteVideo
 from app.modules.interactions.application.react_to_video import ReactToVideo
 from app.modules.interactions.application.comments import Comments, CommentsConsole
@@ -119,32 +121,21 @@ def get_track_views_by_link(
 
 
 class _AccountsAuthorNames(AuthorNames):
-    """Usernames straight from the users table, in one query per page."""
+    """``AuthorNames`` over the names accounts gives."""
 
-    def __init__(self, session: Session) -> None:
-        self.session = session
+    def __init__(self, names: UserNames) -> None:
+        self.names = names
 
     def usernames(self, user_ids):
-        from uuid import UUID
-
-        from sqlalchemy import select
-
-        from app.modules.accounts.infrastructure.models import UserModel
-
-        if not user_ids:
-            return {}
-        rows = self.session.execute(
-            select(UserModel.id, UserModel.username).where(UserModel.id.in_([str(user_id) for user_id in user_ids]))
-        )
-        return {UUID(user_id): username for user_id, username in rows}
+        return {user_id: name.username for user_id, name in self.names.read(user_ids).items()}
 
 
 def get_comment_repository(db: Session = Depends(get_db)) -> CommentRepository:
     return SqlAlchemyCommentRepository(db)
 
 
-def get_author_names(db: Session = Depends(get_db)) -> AuthorNames:
-    return _AccountsAuthorNames(db)
+def get_author_names(names: UserNames = Depends(get_user_names)) -> AuthorNames:
+    return _AccountsAuthorNames(names)
 
 
 def _max_comment_length() -> int:
@@ -185,7 +176,7 @@ def build_comments_console(session: Session) -> CommentsConsole:
     from app.shared.infrastructure.audit import SqlAlchemyAuditLog
     from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
 
-    comments, authors = SqlAlchemyCommentRepository(session), _AccountsAuthorNames(session)
+    comments, authors = SqlAlchemyCommentRepository(session), _AccountsAuthorNames(get_user_names(session))
     check_access = check_access_of(get_access_rule_repository(session), get_decision_cache())
     clips = Clips(get_video_repository(session))
     manage = _comments(

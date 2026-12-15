@@ -4,11 +4,14 @@ from collections.abc import Iterable
 from uuid import UUID
 
 from fastapi import Depends
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.modules.access.public import Action, CheckAccess
 from app.modules.access.wiring import get_check_access, open_check_access
+from app.modules.accounts.public import UserNames
+from app.modules.accounts.wiring import get_user_names
+from app.modules.catalog.public import ReadCatalog
+from app.modules.catalog.wiring import get_read_catalog
 from app.modules.clippers.application.profiles import ClipperQueries, RefreshClippers, StarClip
 from app.modules.clippers.domain.jobs import MergeClipperProfiles, RebuildClipperProfiles, RefreshClipperProfile
 from app.modules.clippers.domain.ports import (
@@ -80,59 +83,29 @@ class _VideosClipCards(ClipCards):
         return cards
 
 
-def _image_type(image: bytes) -> str:
-    if image.startswith(b"\xff\xd8\xff"):
-        return "image/jpeg"
-    if image.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "image/png"
-    if image.startswith((b"GIF87a", b"GIF89a")):
-        return "image/gif"
-    if image.startswith(b"RIFF") and image[8:12] == b"WEBP":
-        return "image/webp"
-    return "application/octet-stream"
-
-
 class _AccountsClipperUsers(ClipperUsers):
-    """Names and avatars straight from the users table, in one query per page."""
+    """``ClipperUsers`` over the names accounts gives."""
 
-    def __init__(self, session: Session) -> None:
-        self.session = session
+    def __init__(self, names: UserNames) -> None:
+        self.names = names
 
     def users(self, user_ids: Iterable[UUID]) -> dict[UUID, ClipperUser]:
-        from app.modules.accounts.infrastructure.models import UserModel
-
-        ids = [str(user_id) for user_id in user_ids]
-        if not ids:
-            return {}
-        rows = self.session.execute(
-            select(UserModel.id, UserModel.username, UserModel.display_name, UserModel.avatar_image.is_not(None)).where(
-                UserModel.id.in_(ids)
-            )
-        )
         return {
-            UUID(user_id): ClipperUser(UUID(user_id), username, display_name, bool(has_avatar))
-            for user_id, username, display_name, has_avatar in rows
+            user_id: ClipperUser(name.id, name.username, name.display_name, name.has_avatar)
+            for user_id, name in self.names.read(user_ids).items()
         }
 
     def avatar(self, user_id: UUID) -> tuple[bytes, str] | None:
-        from app.modules.accounts.infrastructure.models import UserModel
-
-        image = self.session.scalar(select(UserModel.avatar_image).where(UserModel.id == str(user_id)))
-        return (image, _image_type(image)) if image else None
+        return self.names.avatar(user_id)
 
 
 class _CatalogCategoryNames(CategoryNames):
-    def __init__(self, session: Session) -> None:
-        self.session = session
+    def __init__(self, catalog: ReadCatalog) -> None:
+        self.catalog = catalog
 
     def names(self, category_ids: Iterable[UUID]) -> dict[UUID, str]:
-        from app.modules.catalog.infrastructure.models import VideoCategoryModel
-
-        ids = [str(category_id) for category_id in category_ids]
-        if not ids:
-            return {}
-        rows = self.session.execute(select(VideoCategoryModel.id, VideoCategoryModel.name).where(VideoCategoryModel.id.in_(ids)))
-        return {UUID(category_id): name for category_id, name in rows}
+        categories = self.catalog.read(category_ids, ()).categories
+        return {category_id: category.name for category_id, category in categories.items()}
 
 
 def get_clipper_profile_repository(db: Session = Depends(get_db)) -> ClipperProfileRepository:
@@ -151,12 +124,12 @@ def get_clip_cards(
     return _VideosClipCards(videos, check_access)
 
 
-def get_clipper_users(db: Session = Depends(get_db)) -> ClipperUsers:
-    return _AccountsClipperUsers(db)
+def get_clipper_users(names: UserNames = Depends(get_user_names)) -> ClipperUsers:
+    return _AccountsClipperUsers(names)
 
 
-def get_category_names(db: Session = Depends(get_db)) -> CategoryNames:
-    return _CatalogCategoryNames(db)
+def get_category_names(catalog: ReadCatalog = Depends(get_read_catalog)) -> CategoryNames:
+    return _CatalogCategoryNames(catalog)
 
 
 def get_clipper_queries(
@@ -181,7 +154,7 @@ def _refresh_clippers(session: Session) -> RefreshClippers:
     return RefreshClippers(
         SqlAlchemyClipperProfileRepository(session),
         _VideosPublicClips(SqlAlchemyVideoRepository(session), open_check_access(session)),
-        _AccountsClipperUsers(session),
+        _AccountsClipperUsers(get_user_names(session)),
         SqlAlchemyUnitOfWork(session),
     )
 

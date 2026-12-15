@@ -10,7 +10,9 @@ from app.modules.access.infrastructure.repository import SqlAlchemyAccessRuleRep
 from app.modules.access.public import ANONYMOUS, AccessRule, Action, Effect, Scope
 from app.modules.accounts.infrastructure.models import UserModel
 from app.modules.catalog.domain.catalog import VideoCategoryCreate
-from app.modules.catalog.infrastructure.repository import SqlAlchemyVideoCategoryRepository
+from app.modules.catalog.infrastructure.repository import SqlAlchemyVideoCategoryRepository, SqlAlchemyVideoTagRepository
+from app.modules.catalog.wiring import get_read_catalog
+from app.modules.accounts.wiring import get_user_names
 from app.modules.clippers.application.profiles import ClipperQueries, RefreshClippers
 from app.modules.clippers.infrastructure.repository import SqlAlchemyClipperProfileRepository
 from app.modules.clippers.wiring import _AccountsClipperUsers, _CatalogCategoryNames, _VideosClipCards, _VideosPublicClips
@@ -51,9 +53,10 @@ def _services(session):
     check = sql_check_access(session)
     videos = SqlAlchemyVideoRepository(session)
     profiles = SqlAlchemyClipperProfileRepository(session)
-    users = _AccountsClipperUsers(session)
+    users = _AccountsClipperUsers(get_user_names(session))
     refresh = RefreshClippers(profiles, _VideosPublicClips(videos, check), users, SqlAlchemyUnitOfWork(session))
-    queries = ClipperQueries(profiles, users, _CatalogCategoryNames(session), _VideosClipCards(videos, check))
+    catalog = get_read_catalog(SqlAlchemyVideoCategoryRepository(session), SqlAlchemyVideoTagRepository(session))
+    queries = ClipperQueries(profiles, users, _CatalogCategoryNames(catalog), _VideosClipCards(videos, check))
     return refresh, queries
 
 
