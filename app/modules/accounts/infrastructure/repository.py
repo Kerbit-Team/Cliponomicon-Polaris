@@ -107,12 +107,13 @@ class SqlAlchemyUserRepository(UserRepository):
     def create(self, user: UserCreate) -> User:
         model = user_create_to_model(user)
 
-        self.session.add(model)
         try:
-            flush_changes(self.session)
+            with self.session.begin_nested():  # only the repeated user is undone (B-105)
+                self.session.add(model)
+                self.session.flush()
         except IntegrityError as error:
-            self.session.rollback()
             raise UserPersistenceConflictError from error
+        flush_changes(self.session)
         self.session.refresh(model)
 
         return user_model_to_domain(model)
@@ -142,34 +143,34 @@ class SqlAlchemyUserRepository(UserRepository):
         if model is None:
             return None
 
-        if username is not None:
-            model.username = username
-        if display_name is not None or clear_display_name:
-            model.display_name = display_name
-        if bio is not None or clear_bio:
-            model.bio = bio
-        if avatar_image is not None or clear_avatar_image:
-            model.avatar_image = avatar_image
-        if password_hash is not None:
-            model.password_hash = password_hash
-        if oidc_email is not None:
-            model.oidc_email = oidc_email
-        if oidc_name is not None:
-            model.oidc_name = oidc_name
-        if oidc_groups is not None:
-            model.oidc_groups = json.dumps(oidc_groups)
-        if role is not None:
-            model.role = role
-        if is_active is not None:
-            model.is_active = is_active
-        if last_login_at is not None:
-            model.last_login_at = last_login_at
-
         try:
-            flush_changes(self.session)
+            with self.session.begin_nested():  # only this change is undone (B-105)
+                if username is not None:
+                    model.username = username
+                if display_name is not None or clear_display_name:
+                    model.display_name = display_name
+                if bio is not None or clear_bio:
+                    model.bio = bio
+                if avatar_image is not None or clear_avatar_image:
+                    model.avatar_image = avatar_image
+                if password_hash is not None:
+                    model.password_hash = password_hash
+                if oidc_email is not None:
+                    model.oidc_email = oidc_email
+                if oidc_name is not None:
+                    model.oidc_name = oidc_name
+                if oidc_groups is not None:
+                    model.oidc_groups = json.dumps(oidc_groups)
+                if role is not None:
+                    model.role = role
+                if is_active is not None:
+                    model.is_active = is_active
+                if last_login_at is not None:
+                    model.last_login_at = last_login_at
+                self.session.flush()
         except IntegrityError as error:
-            self.session.rollback()
             raise UserPersistenceConflictError from error
+        flush_changes(self.session)
         self.session.refresh(model)
 
         return user_model_to_domain(model)
