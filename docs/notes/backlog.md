@@ -28,7 +28,7 @@ RNF-08 (tamaño de cards, solo frontend).
 
 V2, bases técnicas (las necesitan muchos otros requisitos):
 
-- [ ] B-064 [INFRA][V2 RNF-12] Configuración persistida: en base de datos, por componente (clave + payload JSON validado por esquema) y editable desde el backoffice. Migrar flags, URLs y límites seleccionados de las variables de entorno: SSO, SMTP, duración de sesión, máximo de reacciones, webhooks, backups y modo demo. Faltan por definir el esquema exacto, los tipos y la validación.
+- [x] B-064 [INFRA][V2 RNF-12] Configuración persistida: en base de datos, por componente (clave + payload JSON validado por esquema) y editable desde el backoffice. Migrar flags, URLs y límites seleccionados de las variables de entorno: SSO, SMTP, duración de sesión, máximo de reacciones, webhooks, backups y modo demo. Faltan por definir el esquema exacto, los tipos y la validación.
   - Diseño acordado (decisión 32): secciones Pydantic por módulo con defaults en código, solo cambios en MySQL con historial, y secretos cifrados con `ENCRYPTION_KEY`, de solo escritura en el backoffice.
   - Principio acordado: todo parámetro funcional u operativo se edita desde el backoffice. En el `.env` solo queda lo de arranque y conexión (`DATABASE_URL`, `NATS_URL`, `REDIS_URL`, `SECRET_KEY`, `ENCRYPTION_KEY`).
   - Incluir retenciones y topes de los streams de JetStream.
@@ -40,6 +40,8 @@ V2, bases técnicas (las necesitan muchos otros requisitos):
     y duración (decisión del usuario). CORS con middleware propio. Constantes: `APP_NAME`, `APP_VERSION`, `JWT_ALGORITHM`,
     `VIDEO_PROCESSING_QUEUE_NAME`; `APP_DEBUG` borrado. `BACKOFFICE_API_BASE_URL` se quedó para el build del backoffice viejo y se fue con él
     (2026-11-25). SMTP, backups, modo demo y JetStream declararán su sección cuando existan (principio de arriba).
+  - Cerrado en el repaso del 2026-12-09: backups («Copias de seguridad») y JetStream («Mensajería») ya tienen su sección;
+    SMTP y el modo demo la declararán cuando existan, como cualquier módulo nuevo.
   - Inventario de variables actuales (`config/settings.py`), para el aviso del changelog. Clasificación propuesta, a revisar al implementar:
     - Se quedan en el `.env` (arranque, conexión, despliegue):
       - `DATABASE_URL`, `REDIS_URL`, `NATS_URL` (nueva), `SECRET_KEY`, `ENCRYPTION_KEY` (nueva);
@@ -135,6 +137,7 @@ el proyecto también sirve para aprender y enseñar arquitectura):
       - excepciones de 96 a 78 (las 18 que ya no se cumplían, borradas).
     - ✅ 0.7 (2026-11-24): unidad de trabajo; no cambia los límites entre módulos (siguen 78 excepciones).
     - Siguiente reducción: fase 1, con los `public.py` y los eventos.
+    - Repaso del 2026-12-09: quedan 42 excepciones en `.importlinter` (eran 78 tras el 0.7).
   - Pasos para activar el linter (aprobados para hacerse de los primeros):
     1. Añadir `import-linter` a `requirements/dev.txt`.
     2. Crear `.importlinter` con estas reglas:
@@ -151,7 +154,7 @@ el proyecto también sirve para aprender y enseñar arquitectura):
   - Hacerlas cumplir con **import-linter**. El contrato vive en el repo y se ejecuta en local con `lint-imports`; devops lo integra en Jenkins.
   - Documentarlas en `docs/notes/architecture.md`.
   - Revisar las dependencias cruzadas actuales: `admin` usa la infraestructura de `videos` y `users`, y `videos` usa `steam/wiring`.
-- [ ] B-087 [INFRA] Bus de eventos con outbox transaccional:
+- [x] B-087 [INFRA] Bus de eventos con outbox transaccional:
   - Hecho 1.5a (2026-11-26): eventos y sobre CloudEvents en `shared`, unidad de trabajo que escribe el outbox, tablas `outbox` y `processed_messages`, eventos `videos.clip.created` y `videos.clip.deleted`. Hecho 1.5b (2026-11-26): NATS JetStream en el compose de desarrollo, puerto `EventBus`, adaptador y doble. Hecho 1.5c (2026-11-26): relay con candado, aviso tras el commit, revisión periódica, purga y sección «Mensajería». Falta: consumidores reales (auditoría, `worker_events`, notificaciones; 1.6 y 1.8) y las órdenes de trabajo por el outbox (1.8).
   - Incluye la unidad de trabajo: los repositorios dejan de hacer `commit` por su cuenta y las entidades registran sus eventos, que la unidad de trabajo pasa al outbox al confirmar (decisión 12).
   - Puerto `EventBus` con adaptador intercambiable.
@@ -160,6 +163,9 @@ el proyecto también sirve para aprender y enseñar arquitectura):
   - Tabla outbox escrita en la misma transacción que el cambio, más un relay que publica en el broker.
   - Consumidores idempotentes.
   - Pasan a ser consumidores: auditoría, `worker_events` y notificaciones.
+    - Repaso del 2026-12-09: las notificaciones son pasos de flujos del orquestador y las órdenes de trabajo van por el
+      outbox (1.6 y 1.8). Retirar `worker_events` es B-134. La auditoría se queda en la transacción del caso de uso
+      (decisión del usuario, anotada en la decisión 15).
   - Broker acordado: **NATS JetStream** (ligero, plug and play, sirve para eventos y para colas de trabajo). Redpanda y Kafka se descartaron por consumo de RAM. Un adaptador para Kafka podrá añadirse en el futuro detrás del mismo puerto.
   - El outbox sirve también para las órdenes de trabajo: el job se escribe en la misma transacción que el vídeo. Así se elimina el 503 y el rollback de la subida cuando la cola no está disponible.
 - [ ] B-096 [INFRA] Soporte de MySQL, MariaDB y PostgreSQL:
@@ -185,13 +191,15 @@ el proyecto también sirve para aprender y enseñar arquitectura):
   - Controles contra la saturación acordados: tope automático según núcleos (ajustable), `max_ack_pending`, `nice` y límite de hilos de FFmpeg. Detalle en `docs/notes/decisions.md` › Ya decididas › (7).
   - Reglas de escalado, modelo de procesos y apagado ordenado: `docs/notes/decisions.md` › decisión 20.
   - Escalado acordado: procesos de procesamiento dentro del contenedor del worker, sin socket de Docker. Detrás de un puerto `WorkerScaler`, por si en el futuro se añade otro mecanismo.
-- [ ] B-090 [BACKOFFICE] Backoffice metadata-driven:
+- [x] B-090 [BACKOFFICE] Backoffice metadata-driven:
   - Sustituir el router `admin` y el backoffice actual por una SPA genérica que pinta vistas, formularios y acciones a partir de metadatos que expone el backend, al estilo de Mateu.
   - Cada módulo describiría sus propias vistas de administración.
   - Framework: Mateu, construido por el equipo de backend. Es solo para administración, pero incluye también las funciones comunes, para que un admin lo pueda usar y comprobar todo sin el frontend.
   - ~~Empezar con una prueba de concepto del servidor Python de Mateu.~~ Hecho en el paso 1.2 (2026-11-25): base con login, identidad, menú y la vista «Estado de la instancia». Configuración hecha en el 1.3. El backoffice viejo (React) se borró el 2026-11-25 por decisión del usuario; faltan las pantallas de operación (B-117, paso 1.3c).
   - Diseño aparte de la lógica del backend: `docs/notes/backoffice.md`.
   - Afecta a B-014–B-016, B-025, B-029–B-033, B-048 y B-056, que habrá que revisar cuando se diseñe.
+  - Cerrado en el repaso del 2026-12-09: el backoffice es Mateu (1.2 y 1.3) con las pantallas de operación (B-117).
+    Los elementos que cita siguen abiertos por su cuenta.
 - [x] B-089 [WORKER] Retirar RQ cuanto antes:
   - Hecho 1.8a (2026-11-27): el procesado es el flujo `media.clip.processing`. Hecho 1.8b (2026-11-28): fuera jaimito, «Cola», `/admin/queue/*`, el servicio `worker` y `rq`; `app media resume-processing` retoma, desde la base de datos, los clips sin flujo (no lee RQ).
   - Cola de trabajos sobre JetStream detrás de un puerto `JobQueue`: stream en modo work-queue, consumidor durable, redistribución por `ack_wait` si el worker cae, e `in_progress()` para no superar el `ack_wait` en transcodificaciones largas.
