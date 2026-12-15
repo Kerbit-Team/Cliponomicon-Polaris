@@ -209,6 +209,7 @@ NATS_URL=nats://nats:4222
 | MariaDB | 11.8 | `mariadb+pymysql://usuario:clave@host:3306/polaris` |
 | PostgreSQL | 17 | `postgresql+psycopg://usuario:clave@host:5432/polaris` |
 
+- Una contraseña con `@`, `:`, `/` o `%` va codificada en la URL: `%40`, `%3A`, `%2F` y `%25`.
 - Con MariaDB la URL empieza por `mariadb`, no por `mysql`: de ahí salen el programa de copias y un ajuste de la conexión.
 - En MySQL y MariaDB, la base se crea con `utf8mb4` y la colación por defecto del servidor, que ignora mayúsculas y acentos.
 - En PostgreSQL, la base es `UTF8` y el usuario es su dueño (o tiene `CREATE` en ella y en el esquema `public`): la migración

@@ -9,8 +9,6 @@ from config.settings import settings
 
 config = context.config
 
-config.set_main_option("sqlalchemy.url", settings.database_url)
-
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
@@ -33,6 +31,7 @@ def run_migrations_offline() -> None:
 
 def run_migrations_online() -> None:
     configuration = config.get_section(config.config_ini_section, {})
+    # Not with set_main_option: it reads the «%» of an encoded password («%40») as a variable of alembic.ini.
     configuration["sqlalchemy.url"] = settings.database_url
 
     connectable = engine_from_config(
