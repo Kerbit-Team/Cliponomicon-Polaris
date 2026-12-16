@@ -44,10 +44,11 @@ def screens(monkeypatch):
         title="Remontada",
         processing_status=VideoProcessingStatus.READY,
         duration_seconds=75,
+        storage_bytes=3 * 1024 * 1024,
         width=1920,
         height=1080,
     )
-    failed = make_video(owner_id=owner_id, title="Roto", processing_status=VideoProcessingStatus.FAILED)
+    failed = make_video(owner_id=owner_id, title="Roto", processing_status=VideoProcessingStatus.FAILED, storage_bytes=2048)
     hidden = make_video(owner_id=owner_id, title="Privado")
     videos = FakeVideoRepository([ready, failed, hidden])
     videos.add_owner(make_user(id=owner_id, username="ana"))
@@ -124,7 +125,20 @@ def test_admins_see_every_clip_whatever_its_state(screens) -> None:
 
     assert titles(screen) == {"Remontada", "Roto", "Privado"}
     row = row_of(screen, "Remontada")
-    assert (row["owner"], row["status"], row["duration"]) == ("ana", "Listo", "1:15")
+    assert (row["owner"], row["status"], row["duration"], row["size"]) == ("ana", "Listo", "1:15", "3,0 MB")
+    assert row_of(screen, "Privado")["size"] == "—"  # not measured yet
+
+
+@pytest.mark.http
+@pytest.mark.parametrize(
+    ("direction", "order"),
+    [("descending", ["Remontada", "Roto", "Privado"]), ("ascending", ["Roto", "Remontada", "Privado"])],
+)
+def test_the_clips_are_sorted_by_what_they_take(screens, direction, order) -> None:
+    listing = screens.open_as("boss").listing()
+    sort = [{"fieldId": "size", "direction": direction}]
+
+    assert [row["title"] for row in listing.filter("sort", sort).listing().rows] == order  # the ones without a figure go last
 
 
 @pytest.mark.http
@@ -139,6 +153,7 @@ def test_detail_shows_variants_and_the_names_of_its_categories_and_tags(screens)
 
     assert detail.field("resolution").value == "1920×1080"
     assert detail.field("status").value == "Listo"
+    assert detail.field("space").value == "3,0 MB"
     assert len(detail.state["variants"]) == 1
     assert (detail.field("categories").value, detail.field("tags").value) == ("Juegos", "boss")
 

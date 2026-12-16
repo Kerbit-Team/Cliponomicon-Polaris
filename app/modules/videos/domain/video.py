@@ -34,6 +34,7 @@ class VideoCreate:
     source_created_at: datetime | None = None
     category_ids: list[UUID] = field(default_factory=list)
     tag_ids: list[UUID] = field(default_factory=list)
+    storage_bytes: int | None = None
 
 
 @dataclass
@@ -62,6 +63,7 @@ class Video(RecordsEvents):
     thumbnail_error: str | None = None
     thumbnail_request_id: UUID | None = None
     thumbnail_version: int = 0
+    storage_bytes: int | None = None  # what its files take on disk (B-077); None: not measured yet
 
     def announce_created(self) -> None:
         self.record_event(

@@ -20,6 +20,7 @@ from tests.fakes import (
     FakeInteractionRepository,
     FakeClipProcessing,
     FakeProcessingRecords,
+    FakeVideoStorage,
     FakeVideoRepository,
     open_access,
     rules_manager,
@@ -259,6 +260,7 @@ def test_upload_video_saves_file_and_creates_video(user_factory, video_storage) 
     [event] = unit_of_work.saved_events
     assert (event.event_type, event.clip_id, event.owner_id) == ("videos.clip.created", video.id, user.id)
     assert video_storage.saved[0]["content"] == b"video-bytes"
+    assert video.storage_bytes == len(b"video-bytes")
 
 
 @pytest.mark.unit
@@ -268,7 +270,7 @@ def test_process_video_marks_video_ready_with_low_variant(
 ) -> None:
     video_repository = FakeVideoRepository()
     video = video_repository.add(video_factory())
-    process_video = ProcessVideo(FakeClipProcessing(video_repository), FakeProcessingRecords(video_repository), video_transcoder, FakeUnitOfWork())
+    process_video = ProcessVideo(FakeClipProcessing(video_repository), FakeProcessingRecords(video_repository), video_transcoder, FakeVideoStorage(), FakeUnitOfWork())
 
     process_video.execute(video.id)
     processed = video_repository.get_by_id(video.id)
@@ -294,7 +296,7 @@ def test_process_video_preserves_existing_source_created_at(
             source_created_at=source_created_at,
         )
     )
-    process_video = ProcessVideo(FakeClipProcessing(video_repository), FakeProcessingRecords(video_repository), video_transcoder, FakeUnitOfWork())
+    process_video = ProcessVideo(FakeClipProcessing(video_repository), FakeProcessingRecords(video_repository), video_transcoder, FakeVideoStorage(), FakeUnitOfWork())
 
     process_video.execute(video.id)
     processed = video_repository.get_by_id(video.id)
@@ -326,7 +328,7 @@ def test_process_video_prefers_metadata_source_created_at(
         thumbnail_path=default_result.thumbnail_path,
         variants=default_result.variants,
     )
-    process_video = ProcessVideo(FakeClipProcessing(video_repository), FakeProcessingRecords(video_repository), video_transcoder, FakeUnitOfWork())
+    process_video = ProcessVideo(FakeClipProcessing(video_repository), FakeProcessingRecords(video_repository), video_transcoder, FakeVideoStorage(), FakeUnitOfWork())
 
     process_video.execute(video.id)
     processed = video_repository.get_by_id(video.id)
@@ -344,6 +346,7 @@ def test_process_video_marks_video_failed_when_transcoding_errors(video_factory)
         FakeClipProcessing(video_repository),
         FakeProcessingRecords(video_repository),
         FakeVideoTranscoder(error=RuntimeError("boom")),
+        FakeVideoStorage(),
         FakeUnitOfWork(),
     )
 

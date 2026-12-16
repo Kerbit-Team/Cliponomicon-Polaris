@@ -24,10 +24,11 @@ from app.modules.videos.entrypoints.backoffice import VIDEOS_ROUTE
 from app.modules.videos.public import VideoProcessingStatus
 from app.modules.orchestration.domain.model import FlowStatus
 from app.modules.videos.application.list_videos import ListVideos, ListVideosQuery
+from app.modules.videos.application.storage_use import ReadStorageUse, StorageUse
 from app.modules.videos.domain.video import Video
 from app.shared.domain.actor import Actor, Role
 from app.shared.domain.workers import NodeState, WorkerNode
-from app.shared.entrypoints.backoffice import backoffice_actor
+from app.shared.entrypoints.backoffice import backoffice_actor, size_text
 from config.settings import APP_VERSION
 
 RECENT_FAILURES = 5
@@ -38,6 +39,7 @@ class InstanceOverview:
     accounts: AccountsOverview
     clips: dict[VideoProcessingStatus, int]
     recent_failures: list[Video]
+    storage: StorageUse
     owners: dict[UUID, UserName] = field(default_factory=dict)  # of those clips
 
 
@@ -46,6 +48,7 @@ def gather_overview(
     user_repository: UserRepository,
     list_videos: ListVideos,
     user_names: UserNames,
+    storage_use: ReadStorageUse,
 ) -> InstanceOverview:
     """Collect the figures of the panel.
 
@@ -65,6 +68,7 @@ def gather_overview(
         accounts=get_accounts_overview(user_repository),
         clips=clips,
         recent_failures=list(failures),
+        storage=storage_use.execute(),
         owners=user_names.read({video.owner_id for video in failures}),
     )
 
@@ -117,7 +121,7 @@ def _load_overview(actor: Actor) -> InstanceOverview:
     from app.modules.videos.wiring import open_videos_services
 
     with open_accounts_services() as accounts, open_videos_services() as videos:
-        return gather_overview(actor, accounts.user_repository, videos.list_videos, videos.users)
+        return gather_overview(actor, accounts.user_repository, videos.list_videos, videos.users, videos.storage_use)
 
 
 @dataclass
@@ -201,6 +205,14 @@ def _card(title: str, value: object, action_id: str | None = None, alert: bool =
     )
 
 
+def _storage_card(storage: StorageUse) -> MetricCard:
+    """What the clips take and, below, what is left on their disk and the clips missing from the figure (B-077)."""
+    notes = ["No se puede leer el disco" if storage.free_bytes is None else f"Quedan {size_text(storage.free_bytes)}"]
+    if storage.unmeasured_clips:
+        notes.append(f"{storage.unmeasured_clips} sin medir")
+    return _card("Espacio ocupado", size_text(storage.used_bytes), "openVideos", description=" · ".join(notes))
+
+
 def build_cards(
     overview: InstanceOverview, messaging: MessagingOverview, workers: list[WorkerNodeRow]
 ) -> dict[str, MetricCard]:
@@ -224,6 +236,7 @@ def build_cards(
             "Fallidos", clips[VideoProcessingStatus.FAILED], "openFailedVideos",
             alert=clips[VideoProcessingStatus.FAILED] > 0,
         ),
+        "storage": _storage_card(overview.storage),
         "running_flows": _card("Flujos en curso", messaging.running_flows, "openFlows"),
         "dead_flows": _card("Flujos muertos", messaging.dead_flows, "openDeadFlows", alert=messaging.dead_flows > 0),
         "unpublished": _card("Mensajes sin publicar", messaging.unpublished, description="Outbox"),
@@ -270,6 +283,7 @@ class InstanceStatus(Dashboard):
     pending: MetricCard | None = None
     processing: MetricCard | None = None
     failed: MetricCard | None = None
+    storage: MetricCard | None = None
     running_flows: MetricCard | None = None
     dead_flows: MetricCard | None = None
     unpublished: MetricCard | None = None

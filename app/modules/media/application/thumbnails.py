@@ -198,6 +198,7 @@ class ChangeThumbnailHandler:
                 services.storage.discard_thumbnail_work(order.clip_id, order.request_id, upload)
                 return
             services.storage.install_thumbnail(order.clip_id, work)
+            services.clips.measure_files(order.clip_id, services.storage.size_of)
             services.outbox.add(ThumbnailUpdated(clip_id=order.clip_id, request_id=order.request_id, version=version))
             services.unit_of_work.commit()
             services.storage.discard_thumbnail_work(order.clip_id, order.request_id, upload)

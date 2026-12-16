@@ -135,7 +135,7 @@ Detalle, login y diagrama en `docs/notes/backoffice.md` › Cómo está hecho.
 | `users` | Cuenta, rol, `auth_provider` (local/oidc), claims OIDC (`oidc_subject`, email, nombre, grupos JSON en texto), avatar BLOB, `last_login_at`. |
 | `access_rules` | Reglas de la ACL (B-068): sujeto, efecto, acción y alcance como tipo + id, quién la creó y cuándo. Una por sujeto, acción y alcance. Sin claves ajenas (`access/AGENTS.md`). |
 | `auth_sessions` | Una por inicio de sesión: usuario (se borra con él), user agent, «Recuérdame», hash del refresh token vigente y del anterior, espera de canje OIDC y hash del código canjeado, cliente (`api` o `backoffice`), creación, última renovación, último uso, caducidad, tope y revocación con su motivo (1.9a). |
-| `videos` | Metadata, propietario, `processing_status`, dimensiones, `aspect_ratio`, duración, `source_created_at`, `thumbnail_path`, `favorite_count` (denormalizado), `edited`/`edited_at`. |
+| `videos` | Metadata, propietario, `processing_status`, dimensiones, `aspect_ratio`, duración, `source_created_at`, `thumbnail_path`, `favorite_count` (denormalizado), `edited`/`edited_at`, `storage_bytes` (lo que ocupan sus ficheros, B-077). |
 | `video_variants` | Salidas FFmpeg por vídeo (tipo, códec, contenedor, dimensiones, tamaño, ruta relativa). |
 | `video_processing_errors` | Un registro por intento fallido (attempt, tipo, mensaje, job_id, duración). |
 | `video_categories` | `source` custom/steam, `steam_appid`, `steamgriddb_game_id`, URLs e imágenes vertical/horizontal. |

@@ -68,7 +68,7 @@ class Stack:
             with session_factory() as session:
                 yield ProcessVideo(
                     SqlAlchemyClipProcessing(session), SqlAlchemyProcessingRecords(session), transcoder,
-                    SqlAlchemyUnitOfWork(session),
+                    FakeVideoStorage(), SqlAlchemyUnitOfWork(session),
                 )
 
         def notify(order: NotifyClipReady) -> None:

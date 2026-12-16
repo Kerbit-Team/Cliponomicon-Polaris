@@ -31,3 +31,16 @@ def require_super_admin(actor: Actor, what: str) -> None:
     """Raises ``UserFacingException`` («Solo un super admin puede <what>.») for any other role."""
     if actor.role != Role.SUPER_ADMIN:
         raise UserFacingException(f"Solo un super admin puede {what}.")
+
+
+def size_text(size_bytes: int | None) -> str:
+    """«95,0 KB», «1,5 GB»; empty without a figure."""
+    if size_bytes is None:
+        return ""
+    size = float(size_bytes)
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if size < 1024 or unit == "TB":
+            break
+        size /= 1024
+    text = f"{size:.0f}" if unit == "B" else f"{size:.1f}".replace(".", ",")
+    return f"{text} {unit}"

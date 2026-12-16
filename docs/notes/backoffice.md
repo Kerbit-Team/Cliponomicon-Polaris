@@ -83,7 +83,9 @@ sequenceDiagram
   - Cada acción llama a los casos de uso de cuentas; quién actúa se lee de nuevo de la base en cada llamada (claim `sub`), así
     que un cambio de rol o una desactivación se aplica al momento. Los errores de las reglas salen como aviso en castellano.
 - **Vídeos** (1.3c-2, `videos/entrypoints/backoffice.py`, ruta `videos`): listado paginado en la base, detalle con variantes
-  y, sin botones, las reglas de acceso del clip; «Reprocesar» y «Delete» sobre filas marcadas, solo `super_admin`.
+  y, sin botones, las reglas de acceso del clip; «Reprocesar» y «Delete» sobre filas marcadas, solo `super_admin`. La lista se
+  ordena al pulsar el título de una columna (`SORT_FIELDS`), salvo «Dueño» y «Estado». «Tamaño», y en el detalle «Espacio
+  ocupado», es lo que ocupan sus ficheros (B-077); «—» es que falta medirlo.
 - **Reglas de acceso** (B-068, `access/entrypoints/backoffice.py`, ruta `access-rules`): admins. Todas las reglas de la
   ACL, de instancia, categoría, tag y clip, con filtro por alcance y búsqueda por usuario o nombre. Alta con el usuario
   por su nombre, la categoría o etiqueta por su nombre y el vídeo por su id; borrado de filas marcadas. Se gestionan
@@ -133,7 +135,7 @@ sequenceDiagram
   que indican un problema llevan «▼ Revisar» en rojo (`trend=down`, porque Primer no aplica el `style`): fallidos o
   flujos muertos por encima de cero, NATS sin responder, un worker caído o ninguno, y ningún super admin. Cada tarjeta
   con pantalla propia lleva a ella (`CARD_ROUTES`); «Workers activos» no enlaza, porque su tabla está debajo (B-134); «Fallidos» abre «Vídeos» con `?status=FAILED`, porque el listado lee sus
-  filtros de la URL.
+  filtros de la URL. «Espacio ocupado» (B-077) suma los clips y dice cuánto queda en su disco y cuántos faltan por medir.
 - Pantallas de todos los módulos obtienen quién actúa con `backoffice_actor()` (`app/shared/entrypoints/backoffice.py`).
 
 ## Ya decidido

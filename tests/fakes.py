@@ -283,6 +283,10 @@ class FakeVideoRepository:
             if (video := self.videos.get(video_id)) is not None:
                 self.videos[video_id] = replace(video, favorite_count=max(video.favorite_count + by, 0))
 
+    def storage_totals(self) -> tuple[int, int]:
+        sizes = [video.storage_bytes for video in self.videos.values()]
+        return sum(size for size in sizes if size is not None), sizes.count(None)
+
     def list_visible(
         self,
         *,
@@ -351,6 +355,7 @@ class FakeVideoRepository:
                 source_created_at=video.source_created_at,
                 category_ids=list(video.category_ids),
                 tag_ids=list(dict.fromkeys(video.tag_ids)),
+                storage_bytes=video.storage_bytes,
             )
         )
 
@@ -491,6 +496,9 @@ class FakeClipProcessing:
         if video is None or video.thumbnail_request_id != request_id:
             return False
         return self._change(video_id, thumbnail_status="failed", thumbnail_error=error, thumbnail_request_id=None)
+
+    def measure_files(self, video_id: UUID, size_of) -> bool:
+        return self._change(video_id, storage_bytes=size_of(video_id))
 
     def _change(self, video_id: UUID, **changes) -> bool:
         video = self.video_repository.videos.get(video_id)
@@ -843,6 +851,8 @@ class FakeVideoStorage:
         self.original_paths: dict[UUID, Path] = {}
         self.variant_paths: dict[tuple[UUID, str], Path] = {}
         self.thumbnail_paths: dict[UUID, Path] = {}
+        self.sizes: dict[UUID, int] = {}
+        self.free: int | None = 50 * 1024**3
 
     def save_original(
         self,
@@ -866,6 +876,12 @@ class FakeVideoStorage:
 
     def delete_original(self, video_id: UUID) -> None:
         self.deleted.append(video_id)
+
+    def size_of(self, video_id: UUID) -> int:
+        return self.sizes.get(video_id) or sum(len(saved["content"]) for saved in self.saved if saved["video_id"] == video_id)
+
+    def free_bytes(self) -> int | None:
+        return self.free
 
     def delete_video_files(self, video_id: UUID) -> None:
         if self.delete_error is not None:

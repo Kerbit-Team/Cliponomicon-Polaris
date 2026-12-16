@@ -35,6 +35,7 @@ from app.modules.media.domain.jobs import (  # noqa: F401 (public: orders media 
 from app.modules.settings.public import Field, SettingsSection
 
 # The folders of the videos storage that hold clip files; the rest are work folders (B-080, decision 38b).
+# A videos backup copies them, and what a clip takes on disk counts them (B-077).
 VIDEO_BACKUP_FOLDERS = ("originals", "variants", "thumbnails")
 
 MB = 1024 * 1024

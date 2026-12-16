@@ -83,6 +83,7 @@ class RetryVideoProcessing:
         if not self.clips.reset(video_id):
             raise RetryVideoNotFoundError()
         self.records.replace_variants(video_id, [])
+        self.clips.measure_files(video_id, self.video_storage.size_of)
         self.outbox.add(ProcessingRequested(clip_id=video_id))
         self.audit_log.record(
             AuditEntry(

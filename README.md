@@ -273,6 +273,7 @@ Fuera de Docker es lo mismo con `python -m app ...` desde la raíz del repositor
 | `app worker jobs` | Ejecuta las órdenes de los flujos (p. ej., borrar los ficheros de un clip borrado). Se queda en marcha hasta SIGTERM o Ctrl+C; pueden correr varios y se reparten el trabajo. |
 | `app worker orchestrator` | Ejecuta los flujos: escucha los eventos y manda las órdenes. Se queda en marcha hasta SIGTERM o Ctrl+C; si hay varios, solo uno trabaja. |
 | `app media resume-processing` | Vuelve a lanzar el procesado de los clips `pending` o `processing` que no tienen un flujo de procesado en marcha. Se ejecuta una vez al actualizar desde V1, o para un clip cuyo flujo murió a medias. |
+| `app media measure-files` | Mide lo que ocupa en disco cada clip, para el backoffice. Se ejecuta una vez tras actualizar. |
 | `app worker relay` | Publica en NATS los eventos pendientes del outbox. Se queda en marcha hasta SIGTERM o Ctrl+C; si hay varios, solo uno publica. |
 | `app restore "<ruta>"` | Restaura una copia de seguridad por su ruta, en el contenedor del worker. Ver [`app restore`](#app-restore). |
 | `app maintenance on\|off\|status` | Activa, quita o muestra el modo mantenimiento: la API responde 503 (salvo `/health` y `/version`) y los workers no cogen trabajos nuevos. |
@@ -361,6 +362,18 @@ docker compose -f docker-compose.dev.yml exec api app media resume-processing
 - No toca los `ready` ni los `failed` (esos se reprocesan con «Reprocesar»).
 - Se puede repetir: un clip que ya tiene un flujo en marcha no arranca otro.
 - Sirve también para un clip que se quedó en `pending` o `processing` porque su flujo murió a medias.
+
+### `app media measure-files`
+
+El backoffice enseña cuánto ocupa cada clip y el total. Los clips nuevos se miden solos; los que ya existían
+salen con «—» hasta ejecutar una vez:
+
+```bash
+docker compose -f docker-compose.dev.yml exec api app media measure-files
+```
+
+- Cuenta el original, las variantes y la miniatura de cada clip.
+- Se puede ejecutar con la instancia en marcha y repetir.
 
 ### Actualizar desde una versión con `SUPER_ADMIN_USERNAME`
 

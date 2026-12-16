@@ -1,6 +1,6 @@
 """``ClipProcessing`` in SQL: the processing and thumbnail columns of ``videos``."""
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from uuid import UUID
 
 from sqlalchemy import select, update
@@ -90,6 +90,12 @@ class SqlAlchemyClipProcessing(ClipProcessing):
             thumbnail_error=error[:255],
             thumbnail_request_id=None,
         )
+
+    def measure_files(self, video_id: UUID, size_of: Callable[[UUID], int]) -> bool:
+        locked = self.session.scalar(select(VideoModel.id).where(VideoModel.id == str(video_id)).with_for_update())
+        if locked is None:
+            return False
+        return self._change(video_id, storage_bytes=size_of(video_id), updated_at=VideoModel.updated_at)
 
     def _change(self, video_id: UUID, *conditions, **values) -> bool:
         changed = self.session.execute(

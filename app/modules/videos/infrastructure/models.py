@@ -2,6 +2,7 @@ from datetime import datetime
 from uuid import uuid4
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     DateTime,
     ForeignKey,
@@ -53,6 +54,8 @@ class VideoModel(Base):
     thumbnail_error: Mapped[str | None] = mapped_column(String(255), nullable=True)
     thumbnail_request_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     thumbnail_version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    # What the clip's files take on disk, measured by media each time they change (B-077); None: not measured yet.
+    storage_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     favorite_count: Mapped[int] = mapped_column(
         Integer,
         nullable=False,
