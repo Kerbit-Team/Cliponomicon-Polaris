@@ -179,7 +179,7 @@ El compose lee `stack.env` (Portainer) y `.env` si existen.
 ## Flujos comunes
 
 Diagramas del comportamiento de `develop` a 2026-11-24 (tras la fase 0). Si el código cambia, actualizar el diagrama correspondiente.
-Los flujos de cada módulo están en su `AGENTS.md`. Los dos primeros están desfasados desde la fase 1 (B-133).
+Los flujos de cada módulo están en su `AGENTS.md`. Al primero le faltan conexiones de la API (B-133).
 
 ### 1. Servicios y conexiones
 

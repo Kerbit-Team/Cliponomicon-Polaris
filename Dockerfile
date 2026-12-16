@@ -39,8 +39,8 @@ COPY requirements/base.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt
 
 # Backoffice renderer (Mateu Primer web page). Same version as mateu-ui in requirements/base.txt.
-ARG MATEU_VERSION=3.0.11
-ARG MATEU_PRIMER_SHA256=b0a5f995d3d5a0535ce839d24ce199a409f55008a8f05262793a0c138e861990
+ARG MATEU_VERSION=3.0.25
+ARG MATEU_PRIMER_SHA256=f2dab4d23abbfcd3e5c344efc771712c107aaa1e08ec2dc975b081317a8f1979
 ADD --checksum=sha256:${MATEU_PRIMER_SHA256} \
     https://repo1.maven.org/maven2/io/mateu/mateu-primer/${MATEU_VERSION}/mateu-primer-${MATEU_VERSION}.jar \
     /opt/mateu/mateu-primer.jar

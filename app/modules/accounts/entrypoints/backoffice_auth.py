@@ -163,8 +163,22 @@ def _login_page(*, continue_path: str, username: str = "", error: str | None = N
 
 
 @router.get("/login", response_class=HTMLResponse)
-def login_page(request: Request) -> HTMLResponse:
+def login_page(request: Request) -> Response:
+    """The sign-in form, or straight to ``continue`` when the session cookie is already good.
+
+    Why it exists:
+        Mateu's client cannot see our httpOnly cookie: it trusts a mark of its
+        own, written only when the client itself sends the browser here and
+        removed by «Cerrar sesión». Signing in right after that leaves no mark,
+        so the client sends the browser here once more; without this shortcut
+        the password was asked twice. The middleware has already checked the
+        session (``identity_for_request``). An account without access to the
+        backoffice still gets the form, so it cannot loop.
+    """
     continue_path = safe_continue_path(request.query_params.get("continue"), request)
+    user = getattr(request.state, "authenticated_user", None)
+    if user is not None and user.role.value in BACKOFFICE_ADMIN_ROLES:
+        return RedirectResponse(continue_path, status_code=status.HTTP_303_SEE_OTHER)
     return HTMLResponse(_login_page(continue_path=continue_path))
 
 

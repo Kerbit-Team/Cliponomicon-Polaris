@@ -352,3 +352,9 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
   `app media measure-files` en el contenedor de la API para medir los clips que ya existen; puede ser con la instancia en marcha.
 - **Changelog:** el backoffice muestra lo que ocupa cada vídeo, el total y lo que queda libre en el disco, y la lista de
   vídeos se ordena al pulsar el título de una columna.
+
+## Mateu 3.0.25 (2026-12-16)
+
+- **Devops:** la imagen descarga `io.mateu:mateu-primer:3.0.25`, con su checksum nuevo. `mateu-ui` pasa a la 3.0.25 y FastAPI a la
+  0.165.1, que es la mínima que pide.
+- **Changelog:** el backoffice ya no pide la contraseña dos veces al volver a entrar después de «Cerrar sesión».

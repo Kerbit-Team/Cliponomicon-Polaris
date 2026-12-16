@@ -127,6 +127,32 @@ def test_login_page_keeps_only_backoffice_continue_paths(client) -> None:
 
 
 @pytest.mark.http
+@pytest.mark.parametrize("as_user", ["root", "boss"])
+def test_the_login_page_is_skipped_with_a_good_session(backoffice, client, as_user) -> None:
+    """Mateu's client comes back here after a sign-in it did not start: the password was asked twice."""
+    client.cookies.set(SESSION_COOKIE, f"token-{as_user}", path="/backoffice")
+
+    for target, expected in [
+        ("http://testserver/backoffice/status?x=1", "/backoffice/status?x=1"),
+        ("https://evil.example/backoffice/x", "/backoffice/"),
+        (None, "/backoffice/"),
+    ]:
+        params = {"continue": target} if target else {}
+        page = client.get("/backoffice/login", params=params, follow_redirects=False)
+        assert (page.status_code, page.headers["location"]) == (303, expected)
+
+
+@pytest.mark.http
+@pytest.mark.parametrize("as_user", ["ana", "gone", "nobody"])
+def test_the_login_page_stays_without_a_session_that_may_enter(backoffice, client, as_user) -> None:
+    client.cookies.set(SESSION_COOKIE, f"token-{as_user}", path="/backoffice")
+
+    page = client.get("/backoffice/login", follow_redirects=False)
+
+    assert page.status_code == 200 and 'name="password"' in page.text
+
+
+@pytest.mark.http
 def test_login_sets_httponly_cookie_and_redirects(backoffice, client) -> None:
     backoffice.use_login(token_for="boss")
 

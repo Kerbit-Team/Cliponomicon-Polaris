@@ -36,7 +36,7 @@ mínimo.
 
 - sus ficheros estáticos se sirven en `/assets/...` y la subida de ficheros en `/mateu/v3/upload`, en la raíz, sin prefijo;
 - las rutas de la API siempre ganan a la página;
-- `@app` de Python no tiene logo ni favicon: los pone `add_brand` en `mount.py` (hallazgo `2026-11-29-mateu-app-logo`).
+- el logo y el favicon se ponen en `mount.py` con `@logo` y `@favicon` de Mateu.
   El renderizador es Primer, con `HAMBURGER_MENU`: cabecera y menú a la izquierda (B-138). Una
   pantalla nueva va en su grupo del menú en `shell.py` (Contenido, Usuarios, Operación o Configuración);
 - los botones y avisos que escribe Mateu («New», «Save», «Back to list», «Saved»…) salen en inglés: `translate_mateu_texts`

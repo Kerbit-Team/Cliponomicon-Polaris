@@ -7,6 +7,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from starlette.responses import Response
 from mateu_ui.fastapi import add_mateu
+from mateu_ui.uidl import favicon, logo
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 
@@ -38,31 +39,6 @@ BRAND_PATH = f"{BACKOFFICE_PATH}/brand"
 BRAND_FILES = frozenset({"logo-256.png", "logo-192.png", "favicon-32.png", "favicon-64.png"})
 LOGO_URL = f"{BRAND_PATH}/logo-192.png"
 FAVICON_URL = f"{BRAND_PATH}/favicon-64.png"
-
-def add_brand(payload: object, logo: str = LOGO_URL, favicon: str = FAVICON_URL) -> bool:
-    """Fill the logo and favicon of the app shell in a Mateu answer.
-
-    Why it exists:
-        The renderer draws ``logo`` and ``favicon`` from the shell's metadata,
-        but Mateu's Python ``@app`` cannot set them (finding
-        2026-11-29-mateu-app-logo). Values a future Mateu sets itself are
-        kept. Remove this once ``@app`` takes them. Returns whether anything
-        changed.
-    """
-    changed = False
-    if isinstance(payload, dict):
-        if payload.get("type") == "App" and "menu" in payload:
-            for key, value in (("logo", logo), ("favicon", favicon)):
-                if not payload.get(key):
-                    payload[key] = value
-                    changed = True
-        for value in payload.values():
-            changed = add_brand(value, logo, favicon) or changed
-    elif isinstance(payload, list):
-        for value in payload:
-            changed = add_brand(value, logo, favicon) or changed
-    return changed
-
 
 # Texts Mateu's Python server writes in English whatever the locale (B-119), and their Spanish.
 MATEU_TEXTS = {
@@ -186,11 +162,7 @@ def mount_backoffice(app: FastAPI) -> None:
         ):
             body = b"".join([chunk async for chunk in response.body_iterator])
             payload = json.loads(body) if body else None
-            if isinstance(payload, dict) and (
-                keep_bulk_actions_local(payload)
-                | add_brand(payload)
-                | translate_mateu_texts(payload)
-            ):
+            if isinstance(payload, dict) and (keep_bulk_actions_local(payload) | translate_mateu_texts(payload)):
                 body = json.dumps(payload).encode()
             headers = {k: v for k, v in response.headers.items() if k.lower() != "content-length"}
             return Response(body, status_code=response.status_code, headers=headers, media_type="application/json")
@@ -206,9 +178,10 @@ def mount_backoffice(app: FastAPI) -> None:
 
     app.include_router(backoffice_auth_router)
     settings_views = {section.section_title: build_section_views(section) for section in section_registry.all()}
+    shell = build_shell([(label, form) for label, (form, _) in settings_views.items()])
     add_mateu(
         app,
-        build_shell([(label, form) for label, (form, _) in settings_views.items()]),
+        logo(LOGO_URL)(favicon(FAVICON_URL)(shell)),
         accounts_backoffice,
         videos_backoffice,
         access_backoffice,
