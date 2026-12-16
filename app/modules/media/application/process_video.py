@@ -3,7 +3,7 @@ from uuid import UUID
 
 from app.modules.media.domain.media import PermanentProcessingError
 from app.modules.videos.public import ClipProcessing, ProcessedClip, VideoProcessingStatus
-from app.modules.media.domain.ports import ProcessingRecords, VideoTranscoder
+from app.modules.media.domain.ports import ProcessingRecords, VideoStorage, VideoTranscoder
 from app.shared.infrastructure.logging import get_logger
 from app.shared.domain.unit_of_work import UnitOfWork
 
@@ -37,11 +37,13 @@ class ProcessVideo:
         clips: ClipProcessing,
         records: ProcessingRecords,
         video_transcoder: VideoTranscoder,
+        storage: VideoStorage,
         unit_of_work: UnitOfWork,
     ) -> None:
         self.clips = clips
         self.records = records
         self.video_transcoder = video_transcoder
+        self.storage = storage
         self.unit_of_work = unit_of_work
 
     def execute(
@@ -114,6 +116,7 @@ class ProcessVideo:
         )
         if found:  # it may have been deleted while FFmpeg worked
             self.records.replace_variants(video_id, result.variants)
+            self.clips.measure_files(video_id, self.storage.size_of)
         self.unit_of_work.commit()
         duration_ms = (perf_counter() - started_at) * 1000
         logger.info(

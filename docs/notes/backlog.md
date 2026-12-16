@@ -338,7 +338,7 @@ V2, interacciones y funcionalidades con pocas dependencias:
   - Intermediario de búsqueda en SteamGridDB para elegir imágenes concretas y descargarlas al storage, en vez de guardar solo la URL.
   - Subida de imagen propia para categorías custom. Hoy solo se aceptan URLs; las columnas BLOB existen pero no se rellenan.
   - Tipos de imagen por concretar.
-- [ ] B-077 [API][V2 RNF-12] Espacio ocupado: tamaño de cada vídeo y espacio total en los endpoints del backoffice.
+- [x] B-077 [API][V2 RNF-12] Espacio ocupado: tamaño de cada vídeo y espacio total en los endpoints del backoffice. Hecho 2026-12-15: en las pantallas «Vídeos» y «Estado», con lo que queda libre en el disco; la API no cambia (respuesta del usuario).
 - [x] B-078 [WORKER][V2 RNF-07] Carrusel diario. Hecho 2026-11-29 (plan de clipeadores, carrusel y Discord):
   - Job diario (B-066) que elige 5 clips aleatorios entre los completamente públicos (B-068) y los guarda en caché en Redis.
   - Endpoint de lectura.

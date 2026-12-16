@@ -77,6 +77,7 @@ class UploadVideo:
                     source_created_at=command.source_created_at,
                     category_ids=command.category_ids,
                     tag_ids=command.tag_ids,
+                    storage_bytes=self.video_storage.size_of(video_id),
                 )
             )
             facts = clip_facts(video)

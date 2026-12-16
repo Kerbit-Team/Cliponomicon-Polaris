@@ -345,3 +345,10 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
 
 - **Devops:** la contraseña de `DATABASE_URL` ya puede llevar `@`, `:`, `/` o `%`, codificados (`%40`, `%3A`, `%2F`, `%25`). Antes,
   las migraciones fallaban y la API no arrancaba.
+
+## Espacio ocupado (B-077, 2026-12-15)
+
+- **Devops:** migración `b8e4c2a7d1f6`, que añade la columna `videos.storage_bytes` vacía. Después, ejecutar una vez
+  `app media measure-files` en el contenedor de la API para medir los clips que ya existen; puede ser con la instancia en marcha.
+- **Changelog:** el backoffice muestra lo que ocupa cada vídeo, el total y lo que queda libre en el disco, y la lista de
+  vídeos se ordena al pulsar el título de una columna.

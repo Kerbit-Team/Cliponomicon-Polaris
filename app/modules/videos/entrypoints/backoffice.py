@@ -15,6 +15,7 @@ from mateu_ui.uidl import (
     Navigable,
     Searchable,
     SearchRequest,
+    SortSpec,
     UserFacingException,
     eyes_only,
     list_toolbar_button,
@@ -35,7 +36,7 @@ from app.modules.accounts.public import UserName
 from app.modules.videos.entrypoints.clip_labels import ClipLabels, ReadClipLabels
 from app.modules.videos.domain.video import Video, VideoProcessingStatus
 from app.shared.domain.actor import Role
-from app.shared.entrypoints.backoffice import backoffice_actor, require_super_admin
+from app.shared.entrypoints.backoffice import backoffice_actor, require_super_admin, size_text
 
 VIDEOS_ROUTE = "videos"
 ADMIN_ROLES = [Role.ADMIN.value, Role.SUPER_ADMIN.value]
@@ -74,8 +75,19 @@ class VideoRow:
     owner: Annotated[str, Label("Dueño")] = ""
     status: Annotated[str, Label("Estado")] = ""
     duration: Annotated[str, Label("Duración")] = ""
+    size: Annotated[str, Label("Tamaño")] = ""
     favorites: Annotated[int, Label("Favoritos")] = 0
     uploaded: Annotated[str, Label("Subido")] = ""
+
+
+# What each column sorts by when its title is pressed; «Dueño» and «Estado» have no order in the listing.
+SORT_FIELDS = {
+    "title": "title",
+    "duration": "duration_seconds",
+    "size": "storage_bytes",
+    "favorites": "favorite_count",
+    "uploaded": "created_at",
+}
 
 
 @dataclass
@@ -108,6 +120,7 @@ class VideoDetail:
     original_filename: Annotated[str, Label("Fichero original")] = ""
     resolution: Annotated[str, Label("Resolución")] = ""
     duration: Annotated[str, Label("Duración")] = ""
+    space: Annotated[str, Label("Espacio ocupado")] = ""
     favorites: Annotated[int, Label("Favoritos")] = 0
     categories: Annotated[str, Label("Categorías")] = ""
     tags: Annotated[str, Label("Tags")] = ""
@@ -129,8 +142,8 @@ def _duration(seconds: float | None) -> str:
     return f"{total // 60}:{total % 60:02d}"
 
 
-def _size(size_bytes: int) -> str:
-    return f"{size_bytes / (1024 * 1024):.1f} MB"
+def _space(video: Video) -> str:
+    return size_text(video.storage_bytes) or "—"  # not measured yet: ``app media measure-files``
 
 
 def _owner(video: Video, owners: dict[UUID, UserName]) -> str:
@@ -144,6 +157,7 @@ def _row(video: Video, owners: dict[UUID, UserName]) -> VideoRow:
         owner=_owner(video, owners),
         status=STATUS_LABELS[video.processing_status],
         duration=_duration(video.duration_seconds),
+        size=_space(video),
         favorites=video.favorite_count,
         uploaded=_when(video.created_at),
     )
@@ -159,6 +173,7 @@ def _detail(video: Video, files: ClipFiles, labels: ClipLabels) -> VideoDetail:
         original_filename=video.original_filename,
         resolution=f"{video.width}×{video.height}" if video.width and video.height else "",
         duration=_duration(video.duration_seconds),
+        space=_space(video),
         favorites=video.favorite_count,
         categories=", ".join(category.name for category in labels.categories(video)),
         tags=", ".join(tag.name for tag in labels.tags(video)),
@@ -169,7 +184,7 @@ def _detail(video: Video, files: ClipFiles, labels: ClipLabels) -> VideoDetail:
                 variant=variant.variant_type.value,
                 resolution=f"{variant.width}×{variant.height}",
                 codec=variant.codec,
-                size=_size(variant.size_bytes),
+                size=size_text(variant.size_bytes),
             )
             for variant in files.variants
         ],
@@ -201,9 +216,12 @@ class VideosListing(
         filters = self.filters(request)
         status = getattr(filters, "status", None)
         pageable = request.pageable
+        sort = next((spec for spec in pageable.sort if spec.field in SORT_FIELDS), SortSpec("uploaded", descending=True))
         query = ListVideosQuery(
             title=(request.search_text or "").strip() or None,
             processing_status=VideoProcessingStatus(StatusChoice(status).value) if status else None,
+            sort_by=SORT_FIELDS[sort.field],
+            sort_direction="desc" if sort.descending else "asc",
             limit=pageable.size,
             offset=pageable.page * pageable.size,
         )

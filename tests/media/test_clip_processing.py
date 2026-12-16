@@ -13,7 +13,14 @@ from app.modules.media.infrastructure.video_transcoder import FfmpegVideoTransco
 from app.modules.media.public import ProcessClip
 from app.shared.domain.jobs import PermanentJobError
 from tests.factories import make_video
-from tests.fakes import FakeClipProcessing, FakeProcessingRecords, FakeUnitOfWork, FakeVideoRepository, FakeVideoTranscoder
+from tests.fakes import (
+    FakeClipProcessing,
+    FakeProcessingRecords,
+    FakeUnitOfWork,
+    FakeVideoRepository,
+    FakeVideoStorage,
+    FakeVideoTranscoder,
+)
 
 
 def _process(status=VideoProcessingStatus.PENDING, error=None):
@@ -21,7 +28,7 @@ def _process(status=VideoProcessingStatus.PENDING, error=None):
     videos = FakeVideoRepository([video])
     transcoder = FakeVideoTranscoder(error=error)
     return video, videos, transcoder, ProcessVideo(
-        FakeClipProcessing(videos), FakeProcessingRecords(videos), transcoder, FakeUnitOfWork()
+        FakeClipProcessing(videos), FakeProcessingRecords(videos), transcoder, FakeVideoStorage(), FakeUnitOfWork()
     )
 
 

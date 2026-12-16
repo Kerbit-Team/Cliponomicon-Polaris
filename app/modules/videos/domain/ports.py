@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import BinaryIO
@@ -125,6 +125,10 @@ class VideoRepository(ABC):
     def change_favorite_counts(self, video_ids: Iterable[UUID], by: int) -> None:
         """Add ``by`` to each clip's ``favorite_count`` in the database; never below zero."""
 
+    @abstractmethod
+    def storage_totals(self) -> tuple[int, int]:
+        """The bytes all the measured clips take, and how many are still to be measured (B-077)."""
+
 
 @dataclass(frozen=True)
 class ClipState:
@@ -195,6 +199,14 @@ class ClipProcessing(ABC):
     def fail_thumbnail(self, video_id: UUID, request_id: UUID, error: str) -> bool:
         """«failed» with ``error``, only if ``request_id`` is still the last (and closes it); whether it was."""
 
+    @abstractmethod
+    def measure_files(self, video_id: UUID, size_of: Callable[[UUID], int]) -> bool:
+        """Save what the clip's files take now (B-077), leaving ``updated_at`` as it was.
+
+        Call it after changing the files. The row is locked before measuring,
+        so of two at once the last one to measure is the last one to save.
+        """
+
 
 @dataclass(frozen=True)
 class ClipInteractions:
@@ -240,6 +252,14 @@ class OriginalFiles(ABC):
     @abstractmethod
     def delete_original(self, video_id: UUID) -> None:
         """Undo ``save_original``."""
+
+    @abstractmethod
+    def size_of(self, video_id: UUID) -> int:
+        """The bytes the files of the clip take."""
+
+    @abstractmethod
+    def free_bytes(self) -> int | None:
+        """What is left on the disk of the clips; ``None`` if it cannot be read."""
 
 
 class CatalogReferences(ABC):

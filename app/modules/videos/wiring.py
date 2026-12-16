@@ -23,6 +23,7 @@ from app.modules.videos.application.get_video import GetVideo
 from app.modules.videos.application.clips import Clips
 from app.modules.videos.application.list_favorites import ListFavorites
 from app.modules.videos.application.list_videos import ListVideos
+from app.modules.videos.application.storage_use import ReadStorageUse
 from app.modules.videos.application.upload_video import UploadVideo
 from app.modules.videos.application.update_video import UpdateVideo
 from app.modules.videos.application.reassign_clips import ReassignClipsOfUser
@@ -165,6 +166,12 @@ class _OriginalFiles(OriginalFiles):
     def delete_original(self, video_id):
         self.storage.delete_original(video_id)
 
+    def size_of(self, video_id):
+        return self.storage.size_of(video_id)
+
+    def free_bytes(self):
+        return self.storage.free_bytes()
+
 
 def get_upload_video(
     video_repository: VideoRepository = Depends(get_video_repository),
@@ -223,6 +230,7 @@ class VideosServices:
     files: FilesOfClips
     catalog: ReadCatalog
     users: UserNames
+    storage_use: ReadStorageUse
     rules: RulesConsole  # the clip's access rules in the detail (B-068)
 
 
@@ -245,6 +253,7 @@ def open_videos_services(session_factory: Callable[[], Session] | None = None) -
             users=get_user_names(session),
             catalog=get_read_catalog(get_video_category_repository(session), get_video_tag_repository(session)),
             rules=build_rules_console(session),
+            storage_use=ReadStorageUse(video_repository, _OriginalFiles(video_storage)),
             list_videos=ListVideos(video_repository, check_access),
             get_video=GetVideo(video_repository, check_access),
             delete_video=DeleteVideo(video_repository, unit_of_work, audit_log),

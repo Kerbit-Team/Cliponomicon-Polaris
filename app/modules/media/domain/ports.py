@@ -60,6 +60,14 @@ class VideoStorage(ABC):
         pass
 
     @abstractmethod
+    def size_of(self, video_id: UUID) -> int:
+        """The bytes of the clip's original, variants and thumbnail; the work folders do not count."""
+
+    @abstractmethod
+    def free_bytes(self) -> int | None:
+        """What is left on the disk of the storage; ``None`` if it cannot be read."""
+
+    @abstractmethod
     def get_original_path(self, video_id: UUID) -> Path | None:
         pass
 

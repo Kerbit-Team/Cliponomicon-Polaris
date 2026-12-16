@@ -137,6 +137,7 @@ def test_the_worker_puts_the_new_thumbnail_in_place_and_says_so(world) -> None:
         "ready", 1, f"thumbnails/{world.clip.id}/thumbnail.jpg"
     )
     assert (world.root / stored.thumbnail_path).read_bytes() == b"frame"
+    assert stored.storage_bytes == len(b"frame")  # measured with the new file in place (B-077)
     assert world.transcoder.extracted == [(world.clip.id, 12.5)]
     (event,) = world.outbox.messages
     assert isinstance(event, ThumbnailUpdated) and event.version == 1

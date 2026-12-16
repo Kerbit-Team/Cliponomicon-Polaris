@@ -107,7 +107,7 @@ def _open_process_video() -> Iterator[ProcessVideo]:
     with SessionLocal() as session:
         yield ProcessVideo(
             SqlAlchemyClipProcessing(session), SqlAlchemyProcessingRecords(session), get_video_transcoder(),
-            SqlAlchemyUnitOfWork(session),
+            get_video_storage(), SqlAlchemyUnitOfWork(session),
         )
 
 

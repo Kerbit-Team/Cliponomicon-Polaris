@@ -14,11 +14,12 @@ from app.modules.accounts.domain.user import UserRole
 from app.modules.accounts.entrypoints.backoffice_auth import SESSION_COOKIE
 from app.modules.videos.public import VideoProcessingStatus
 from app.modules.videos.application.list_videos import ListVideos
+from app.modules.videos.application.storage_use import ReadStorageUse, StorageUse
 from app.shared.domain.audit import AuditRecord
 from app.shared.domain.workers import WorkerNode
 from app.shared.entrypoints import audit_backoffice
 from tests.factories import make_user, make_video
-from tests.fakes import FakeUserNames, open_access, FakeAuditTrail, FakeUserRepository, FakeVideoRepository
+from tests.fakes import FakeUserNames, open_access, FakeAuditTrail, FakeUserRepository, FakeVideoRepository, FakeVideoStorage
 
 ADMIN = make_user(username="boss", role=UserRole.ADMIN)
 
@@ -115,8 +116,8 @@ def status_screen(monkeypatch):
     owner = make_user(username="ana")
     videos = FakeVideoRepository(
         [
-            make_video(owner_id=owner.id, title="Roto", processing_status=VideoProcessingStatus.FAILED),
-            make_video(owner_id=owner.id, title="Bien", processing_status=VideoProcessingStatus.READY),
+            make_video(owner_id=owner.id, title="Roto", processing_status=VideoProcessingStatus.FAILED, storage_bytes=1024**3),
+            make_video(owner_id=owner.id, title="Bien", processing_status=VideoProcessingStatus.READY, storage_bytes=2 * 1024**3),
             make_video(owner_id=owner.id, title="Espera"),
         ]
     )
@@ -124,7 +125,7 @@ def status_screen(monkeypatch):
     users = FakeUserRepository([owner, ADMIN])
 
     def load(actor):
-        return status_backoffice.gather_overview(actor, users, ListVideos(videos, open_access()), FakeUserNames(videos))
+        return status_backoffice.gather_overview(actor, users, ListVideos(videos, open_access()), FakeUserNames(videos), ReadStorageUse(videos, FakeVideoStorage()))
 
     monkeypatch.setattr(status_backoffice, "_load_overview", load)
     nats = {"up": True}
@@ -161,12 +162,14 @@ def test_status_panel_shows_a_card_per_figure_and_marks_the_problems(status_scre
     values = {title: card["value"] for title, card in cards.items()}
     assert values == {
         "Clips listos": "1", "Pendientes": "1", "Procesando": "0", "Fallidos": "1",
+        "Espacio ocupado": "3,0 GB",
         "Flujos en curso": "2", "Flujos muertos": "1", "Mensajes sin publicar": "3", "Trabajos en cola": "4",
         "Workers activos": "1 de 3", "Usuarios": "2",
     }
     alerts = {title for title, card in cards.items() if card.get("trend") == "down"}
     # A failed clip, a dead flow, a fallen worker and no super admin; the rest are fine.
     assert alerts == {"Fallidos", "Flujos muertos", "Workers activos", "Usuarios"}
+    assert cards["Espacio ocupado"]["description"] == "Quedan 50,0 GB · 1 sin medir"
     # The workers are listed right below, so their card leads nowhere (B-134).
     assert not cards["Workers activos"].get("actionId")
     assert screen.shows("Roto") and screen.shows("ana") and screen.shows("w-killed") and screen.shows("Caído") and screen.shows("62 %")
@@ -203,6 +206,7 @@ def test_status_cards_without_problems_carry_no_alert() -> None:
         accounts=AccountsOverview(total_users=1, active_users=1, has_super_admin=True),
         clips={status: 0 for status in VideoProcessingStatus},
         recent_failures=[],
+        storage=StorageUse(0, 0, 1024),
     )
     messaging = status_backoffice.MessagingOverview(running_flows=0, dead_flows=0, unpublished=0, queued_jobs=0)
     workers = [status_backoffice.WorkerNodeRow(node="w", state="Activo")]

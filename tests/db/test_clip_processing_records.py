@@ -12,6 +12,7 @@ from app.modules.media.infrastructure.models import VideoProcessingErrorModel, V
 from app.modules.media.infrastructure.repository import SqlAlchemyFilesOfClips, SqlAlchemyProcessingRecords
 from app.modules.videos.application.upload_video import UploadVideoCommand
 from app.modules.videos.infrastructure.clip_processing import SqlAlchemyClipProcessing
+from app.modules.videos.infrastructure.models import VideoModel
 from app.modules.videos.infrastructure.repository import SqlAlchemyVideoRepository
 from app.modules.videos.public import ProcessedClip, VideoProcessingStatus
 from app.shared.domain.actor import Actor, Role
@@ -28,10 +29,10 @@ def _clip(session, owner) -> UUID:
     return sql_upload_video(session).execute(command, Actor(id=UUID(owner.id), role=Role.USER)).id
 
 
-def _process(session, clip, error=None, **options):
+def _process(session, clip, error=None, storage=None, **options):
     return ProcessVideo(
         SqlAlchemyClipProcessing(session), SqlAlchemyProcessingRecords(session), FakeVideoTranscoder(error=error),
-        SqlAlchemyUnitOfWork(session),
+        storage or FakeVideoStorage(), SqlAlchemyUnitOfWork(session),
     ).execute(clip, **options)
 
 
@@ -72,6 +73,25 @@ def test_each_change_of_status_saves_both_sides(session, session_factory, owner)
     SqlAlchemyUnitOfWork(session).commit()
     video, variants, _ = saved()
     assert (video.width, video.duration_seconds, video.thumbnail_path, variants) == (None, None, None, [])
+
+
+@pytest.mark.db
+def test_the_size_follows_the_files_when_they_are_made_and_thrown_away(session, read, owner) -> None:
+    clip, storage = _clip(session, owner), FakeVideoStorage()
+    size = select(VideoModel.storage_bytes)
+    assert read(size) == [5]  # the original, from the upload
+
+    storage.sizes[clip] = 80
+    _process(session, clip, storage=storage)
+    assert read(size) == [80]
+
+    SqlAlchemyClipProcessing(session).mark(clip, VideoProcessingStatus.FAILED)
+    storage.sizes[clip] = 5
+    RetryVideoProcessing(
+        SqlAlchemyClipProcessing(session), SqlAlchemyProcessingRecords(session), storage, FakeOutbox(),
+        SqlAlchemyUnitOfWork(session), FakeAuditLog(),
+    ).execute(clip, Actor(id=uuid4(), role=Role.SUPER_ADMIN, name="root"))
+    assert read(size) == [5]
 
 
 @pytest.mark.db

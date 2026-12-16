@@ -82,7 +82,7 @@ $VIDEO_STORAGE_PATH/
   thumbnail_tmp/<video_id>/<request_id>/      (temporal de un cambio de miniatura)
 ```
 
-Avatares de usuario e imágenes de categorías se guardan como BLOB en MySQL.
+**Quien cambia los ficheros de un clip lo mide después** con `ClipProcessing.measure_files`, en el mismo `commit` (B-077).
 
 ## Diagrama: procesado de un clip
 

@@ -45,6 +45,23 @@ def _resume_processing_command(_args: argparse.Namespace, io: ConsoleIO, session
     return 0
 
 
+def _measure_files_command(_args: argparse.Namespace, io: ConsoleIO, session_factory=None) -> int:
+    import app.bootstrap.models  # noqa: F401 (registers every model)
+    from app.modules.media.application.measure_files import MeasureClipFiles
+    from app.modules.media.wiring import get_video_storage
+    from app.modules.videos.infrastructure.clip_processing import SqlAlchemyClipProcessing
+    from app.shared.infrastructure.db.session import SessionLocal
+    from app.shared.infrastructure.db.unit_of_work import SqlAlchemyUnitOfWork
+
+    factory: Callable[[], Session] = session_factory or SessionLocal
+    with factory() as session:
+        measured = MeasureClipFiles(
+            SqlAlchemyClipProcessing(session), get_video_storage(), SqlAlchemyUnitOfWork(session)
+        ).execute()
+    print(f"Clips measured: {measured}.", file=io.stdout)
+    return 0
+
+
 def register_commands(subparsers) -> None:
     media = subparsers.add_parser("media", help="Clip processing commands.")
     commands = media.add_subparsers(dest="media_command", metavar="<media-command>", required=True)
@@ -57,3 +74,12 @@ def register_commands(subparsers) -> None:
         ),
     )
     resume.set_defaults(handler=_resume_processing_command)
+    measure = commands.add_parser(
+        "measure-files",
+        help="Measure the disk that the files of every clip take.",
+        description=(
+            "Saves what the original, the variants and the thumbnail of each clip take, for the backoffice. Run it "
+            "once after updating; new clips are measured on their own. It can run with the instance working."
+        ),
+    )
+    measure.set_defaults(handler=_measure_files_command)

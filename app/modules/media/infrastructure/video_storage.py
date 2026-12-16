@@ -16,7 +16,7 @@ from app.modules.media.application.errors import (
     ImageTooLargeError,
     UnsupportedImageError,
 )
-from app.modules.media.public import UploadSettings
+from app.modules.media.public import VIDEO_BACKUP_FOLDERS, UploadSettings
 from app.modules.media.domain.ports import VideoStorage
 from app.modules.media.domain.media import VideoVariantType
 from app.modules.media.domain.thumbnails import image_type, thumbnail_file
@@ -98,6 +98,22 @@ class LocalVideoStorage(VideoStorage):
             path = self.root_path / folder / str(video_id)
             if path.exists():
                 shutil.rmtree(path)
+
+    def size_of(self, video_id: UUID) -> int:
+        size = 0
+        for folder in VIDEO_BACKUP_FOLDERS:
+            for path in (self.root_path / folder / str(video_id)).glob("*"):
+                try:
+                    size += path.stat().st_size
+                except FileNotFoundError:
+                    pass  # replaced or deleted meanwhile; who did it measures again
+        return size
+
+    def free_bytes(self) -> int | None:
+        try:
+            return shutil.disk_usage(self.root_path).free
+        except OSError:
+            return None
 
     def get_original_path(self, video_id: UUID) -> Path | None:
         original_dir = self.root_path / "originals" / str(video_id)

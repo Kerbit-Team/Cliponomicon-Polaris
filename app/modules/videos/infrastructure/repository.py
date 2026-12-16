@@ -32,6 +32,7 @@ VIDEO_LIST_SORT_COLUMNS = {
     "title": VideoModel.title,
     "favorite_count": VideoModel.favorite_count,
     "duration_seconds": VideoModel.duration_seconds,
+    "storage_bytes": VideoModel.storage_bytes,  # only the backoffice: not in VIDEO_LIST_SORT_FIELDS, the API's
 }
 
 
@@ -46,6 +47,15 @@ class SqlAlchemyVideoRepository(VideoRepository):
             return None
 
         return video_model_to_domain(model)
+
+    def storage_totals(self) -> tuple[int, int]:
+        used, unmeasured = self.session.execute(
+            select(
+                func.coalesce(func.sum(VideoModel.storage_bytes), 0),
+                func.count(VideoModel.id) - func.count(VideoModel.storage_bytes),
+            )
+        ).one()
+        return int(used), int(unmeasured)
 
     def list_visible(
         self,

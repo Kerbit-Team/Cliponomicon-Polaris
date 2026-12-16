@@ -42,7 +42,7 @@ from app.modules.backups.domain.model import (
     NotLastCopyError,
 )
 from app.shared.domain.actor import Role
-from app.shared.entrypoints.backoffice import backoffice_actor
+from app.shared.entrypoints.backoffice import backoffice_actor, size_text
 
 DESTINATIONS_ROUTE = "backup-destinations"
 COPIES_ROUTE = "backup-copies"
@@ -243,18 +243,6 @@ def _status(copy: BackupCopy) -> str:
     return _STATUS[copy.status]
 
 
-def _size(value: int | None) -> str:
-    if value is None:
-        return ""
-    size = float(value)
-    for unit in ("B", "KB", "MB", "GB"):
-        if size < 1024 or unit == "GB":
-            break
-        size /= 1024
-    text = f"{size:.0f}" if unit == "B" else f"{size:.1f}".replace(".", ",")
-    return f"{text} {unit}"
-
-
 @dataclass
 class CopyRow:
     # Shown: Mateu leaves the id out only when rows open by click (finding 2026-12-08-mateu-listing-id-column).
@@ -276,7 +264,7 @@ def copy_row(view: CopyView, zone: str) -> CopyRow:
         started=_when(copy.started_at, zone),
         kind=_kind(copy),
         destination=copy.destination_name,
-        size=_size(copy.size_bytes),
+        size=size_text(copy.size_bytes),
         status=_status(copy),
         dump=_STATUS[view.dump.status] if view.dump is not None else "",
         chain=str(copy.chain_id)[:8] if copy.chain_id else "",

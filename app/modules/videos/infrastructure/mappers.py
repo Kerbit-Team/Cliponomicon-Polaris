@@ -33,6 +33,7 @@ def video_model_to_domain(model: VideoModel) -> Video:
         thumbnail_error=model.thumbnail_error,
         thumbnail_request_id=UUID(model.thumbnail_request_id) if model.thumbnail_request_id else None,
         thumbnail_version=model.thumbnail_version,
+        storage_bytes=model.storage_bytes,
     )
 
 
@@ -44,6 +45,7 @@ def video_create_to_model(video: VideoCreate) -> VideoModel:
         original_filename=video.original_filename,
         edited=video.edited,
         source_created_at=video.source_created_at,
+        storage_bytes=video.storage_bytes,
     )
     if video.id is not None:
         model.id = str(video.id)

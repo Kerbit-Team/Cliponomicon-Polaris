@@ -165,6 +165,7 @@ def test_processing_saves_each_state(session, session_factory, read, owner) -> N
             SqlAlchemyClipProcessing(worker_session),
             SqlAlchemyProcessingRecords(worker_session),
             ObservingTranscoder(),
+            FakeVideoStorage(),
             SqlAlchemyUnitOfWork(worker_session),
         ).execute(video.id)
 
