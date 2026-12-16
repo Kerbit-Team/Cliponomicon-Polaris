@@ -10,7 +10,7 @@ Las pantallas de lo que ya existe se hacen entre el 1.3 y el 1.10.
 
 ## Cómo está hecho
 
-- Mateu (`mateu-ui==3.0.11` en `requirements/base.txt`) lo sirve **la propia API**, bajo `/backoffice`. Es una interfaz más
+- Mateu (`mateu-ui==3.0.25` en `requirements/base.txt`) lo sirve **la propia API**, bajo `/backoffice`. Es una interfaz más
   del backend, como las rutas HTTP y el comando `app`: sus pantallas llaman a los mismos casos de uso.
 - El renderizador web (`io.mateu:mateu-primer`, 0,6 MB, desde el 2026-11-30; antes `mateu-vaadin`) lo descarga el
   `Dockerfile` con checksum y lo indica `MATEU_UI`. Primer lo lleva todo dentro: no carga nada de fuera (Redwood se
@@ -31,9 +31,7 @@ Las pantallas de lo que ya existe se hacen entre el 1.3 y el 1.10.
     aplica el `style` del marco, así que se quitó el rodeo de color que se usaba con Vaadin;
   - logo y favicon: el logo negro sobre una ficha blanca, que se ve en los dos modos, y el ojo del logo como favicon.
     Están en `app/bootstrap/backoffice/static/` y se sirven en `/backoffice/brand/`, sin sesión, para que el login los
-    muestre. Mateu en Python no admite logo: `add_brand` (`mount.py`) los pone en su respuesta, y se ven en el
-    favicon y el login
-    (hallazgo `2026-11-29-mateu-app-logo`);
+    muestre. `mount.py` los pone con `@logo` y `@favicon` de Mateu;
   - el login usa el mismo logo, color y fuentes, y sigue el modo oscuro del sistema.
 - **Login** (`accounts/entrypoints/backoffice_auth.py`):
 
@@ -62,6 +60,8 @@ sequenceDiagram
     minuto), con tope de 90.
   - `continue` solo acepta rutas de `/backoffice` del mismo host (evita redirecciones abiertas).
   - Cerrar sesión: `/backoffice/logout`, que también cierra la sesión en la tabla.
+  - `GET /backoffice/login` con una sesión válida de `admin` o `super_admin` manda a `continue` sin enseñar el formulario. El
+    cliente de Mateu no ve la cookie y vuelve al login cuando no fue él quien lo abrió (al entrar tras «Cerrar sesión»).
 - **Permisos:** cada vista lleva `@eyes_only(roles=...)`; sin identidad o con otro rol, Mateu responde 403 y la oculta del menú.
   Las acciones no declaradas (`@button`, `@toolbar`, `@action`) también dan 403.
 - **Datos:** Mateu crea la vista en cada petición, así que se carga en `__init__`. Fuera de `Depends`, la sesión de base de datos

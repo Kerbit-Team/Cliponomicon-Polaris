@@ -398,8 +398,8 @@ La imagen Docker ya trae la página (el renderizador `mateu-primer`, indicado en
 descargarlo una vez y decir dónde está; sin `MATEU_UI` solo responde la API de Mateu, sin página:
 
 ```bash
-curl -fLo /tmp/mateu-primer.jar https://repo1.maven.org/maven2/io/mateu/mateu-primer/3.0.11/mateu-primer-3.0.11.jar
-echo "b0a5f995d3d5a0535ce839d24ce199a409f55008a8f05262793a0c138e861990  /tmp/mateu-primer.jar" | sha256sum -c
+curl -fLo /tmp/mateu-primer.jar https://repo1.maven.org/maven2/io/mateu/mateu-primer/3.0.25/mateu-primer-3.0.25.jar
+echo "f2dab4d23abbfcd3e5c344efc771712c107aaa1e08ec2dc975b081317a8f1979  /tmp/mateu-primer.jar" | sha256sum -c
 MATEU_UI=/tmp/mateu-primer.jar uvicorn run:app --reload
 ```
 
