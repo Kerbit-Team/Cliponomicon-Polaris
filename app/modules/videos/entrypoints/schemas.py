@@ -242,34 +242,6 @@ class VideoListResponse(BaseModel):
     offset: int
 
 
-class BulkVideoUploadItemRequest(BaseModel):
-    title: str = Field(min_length=1, max_length=255)
-    description: str | None = Field(default=None, max_length=5000)
-    category_ids: list[UUID] = Field(default_factory=list)
-    tag_ids: list[UUID] = Field(default_factory=list)
-
-    @field_validator("title", mode="before")
-    @classmethod
-    def title_must_not_be_blank(cls, value: str) -> str:
-        text = value.strip()
-        if not text:
-            raise ValueError("value cannot be blank")
-        return text
-
-    @field_validator("tag_ids", mode="after")
-    @classmethod
-    def tag_ids_must_fit_limit(cls, value: list[UUID]) -> list[UUID]:
-        tag_ids = list(dict.fromkeys(value))
-        if len(tag_ids) > read_settings(VideosSettings).max_tags_per_video:
-            raise ValueError("too many tags")
-        return tag_ids
-
-
-class BulkVideoUploadResponse(BaseModel):
-    items: list[VideoDetailResponse]
-    total: int
-
-
 class VideoUpdateRequest(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = Field(default=None, min_length=1, max_length=5000)

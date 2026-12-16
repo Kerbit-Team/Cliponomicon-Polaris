@@ -81,8 +81,8 @@ def editor_of(w, actor, username: str):
 
 
 @pytest.mark.http
-@pytest.mark.parametrize("as_user", [None, "ana"])
-def test_users_screen_is_refused_without_an_admin_session(app, client, as_user, monkeypatch) -> None:
+@pytest.mark.parametrize(("as_user", "code"), [(None, 401), ("ana", 403)])
+def test_users_screen_is_refused_without_an_admin_session(app, client, as_user, code, monkeypatch) -> None:
     users = FakeUserRepository([make_user(username="ana")])
     app.state.backoffice_user_resolver = lambda token: users.get_by_username(token.removeprefix("token-"))
     if as_user:
@@ -92,7 +92,7 @@ def test_users_screen_is_refused_without_an_admin_session(app, client, as_user, 
         "/backoffice/mateu/v3/sync/users", json={"route": "users", "actionId": "", "componentState": {}}
     )
 
-    assert response.status_code == 403
+    assert response.status_code == code
 
 
 @pytest.mark.http

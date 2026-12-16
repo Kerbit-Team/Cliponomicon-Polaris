@@ -68,6 +68,8 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
 - «Reprocesar» (`POST /videos/{id}/processing/retry`) solo acepta vídeos `failed`: uno `pending` o `processing` da
   409 `Video processing is still in progress` (1.8a). Antes se aceptaba todo lo que no fuera `ready`.
 - La subida ya no responde 503 si la cola de procesado no está (1.8a).
+- Repetir una subida con la misma `Idempotency-Key` deja de dar 409 cuando la primera lleva 15 minutos sin terminar: se atiende
+  como una subida nueva. Si el clip llegó a guardarse, la respuesta es ese clip.
 - `/admin/queue/*` desaparece con RQ y responde 404 (1.8b).
 - Todo `/admin/*` responde 404 desde el 1.10. Lo que hacía está en el backoffice; para la API, `/videos`, `/users` y
   `/videos/{id}/processing/retry`.
@@ -83,6 +85,8 @@ Cambios de contrato HTTP (detalle en [api.md](api.md)):
   - el callback OIDC por GET redirige al frontend solo con `code` y `return_to`, sin tokens (1.9b, B-003). El
     frontend lo canjea con `POST /auth/oidc/exchange {code}` antes de 1 min y recibe lo mismo que en el login.
     Un código usado dos veces cierra la sesión;
+  - si la cuenta está desactivada, ese callback redirige con `error=inactive_user` (antes, un 403 en JSON). Los demás
+    fallos siguen con `error=oidc_login_failed`;
   - los refresh tokens anteriores dan 401;
   - el token de acceso lleva `sid`. Nuevos `GET /auth/sessions` (con `current`), `DELETE /auth/sessions/{id}` y
     `DELETE /auth/sessions?keep_current=true`, y `GET`/`DELETE /users/{id}/sessions` para admins (1.9c);

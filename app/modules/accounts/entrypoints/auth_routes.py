@@ -468,18 +468,15 @@ def oidc_callback_redirect(
                 user_agent=request.headers.get("user-agent"),
             )
         )
-    except InactiveUserError:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Inactive user",
-        )
-    except OidcAuthenticationError as error:
-        logger.warning("OIDC login failed reason=%s", str(error))
+    except (InactiveUserError, OidcAuthenticationError) as error:
+        # The browser is here, coming from the provider: it goes back to the frontend, never to a JSON page.
+        inactive = isinstance(error, InactiveUserError)
+        logger.warning("OIDC login failed reason=%s", "inactive_user" if inactive else str(error))
         return_to = str(state_payload.get("return_to") or "/dashboard")
         redirect_url = _redirect_with_query(
             _oidc_frontend_callback_uri(str(state_payload.get("frontend_origin") or "")),
             {
-                "error": "oidc_login_failed",
+                "error": "inactive_user" if inactive else "oidc_login_failed",
                 "return_to": return_to,
             },
         )

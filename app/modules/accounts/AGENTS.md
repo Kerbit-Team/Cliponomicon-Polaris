@@ -54,6 +54,7 @@ Usuarios, roles, login local y OIDC, tokens, y la implementación del puerto de 
      rol `default_role` (`user` o `admin`), o `admin` si pertenece a `admin_group` **solo al crearse**).
   4. Abre una sesión sin «Recuérdame» que espera canje (`exchange_until`, 1 min) y redirige 303 a
      `<frontend_origin><frontend_callback_path>?code=...&return_to=...`. Ningún token va en la URL (decisión 29, B-003).
+     Si falla, la misma redirección lleva `error`: `inactive_user` (cuenta desactivada) u `oidc_login_failed`.
   5. El frontend llama a `POST /auth/oidc/exchange {code}` (`ExchangeCode`): el código, de un solo uso, se cambia por el
      primer refresh token y la sesión queda activa. Mientras espera, la sesión no se renueva. El hash del código
      queda en `exchange_code_hash`: si vuelve, la sesión se revoca (`code_reused`).

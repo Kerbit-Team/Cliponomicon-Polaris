@@ -105,8 +105,8 @@ def press(screen, label: str):
 
 
 @pytest.mark.http
-@pytest.mark.parametrize("as_user", [None, "ana"])
-def test_videos_screen_is_refused_without_an_admin_session(app, client, as_user) -> None:
+@pytest.mark.parametrize(("as_user", "code"), [(None, 401), ("ana", 403)])
+def test_videos_screen_is_refused_without_an_admin_session(app, client, as_user, code) -> None:
     ana = make_user(username="ana")
     app.state.backoffice_user_resolver = lambda token: ana
     if as_user:
@@ -116,7 +116,7 @@ def test_videos_screen_is_refused_without_an_admin_session(app, client, as_user)
         "/backoffice/mateu/v3/sync/videos", json={"route": "videos", "actionId": "", "componentState": {}}
     )
 
-    assert response.status_code == 403
+    assert response.status_code == code
 
 
 @pytest.mark.http

@@ -14,8 +14,8 @@ antigua persona `frontend`. El diseño (qué pantallas hay, login, fases) está 
   `shell.py` y el módulo en `mount.py`. Las de configuración se generan solas.
 - **La pantalla llama a los casos de uso del módulo**, igual que una ruta HTTP: sin lógica de
   negocio en la pantalla. Si falta un caso de uso, se escribe en `application/`.
-- **Cada vista lleva `@eyes_only(roles=...)`**; sin identidad o con otro rol, Mateu responde 403
-  y la oculta del menú. Quién actúa se obtiene con `backoffice_actor()` y se relee de la base en
+- **Cada vista lleva `@eyes_only(roles=...)`**; con otro rol, Mateu responde 403
+  y la oculta del menú; sin sesión, el middleware responde 401 y el cliente va al login. Quién actúa se obtiene con `backoffice_actor()` y se relee de la base en
   cada acción (claim `sub`), para que un cambio de rol se aplique al momento.
 - **Mateu crea la vista en cada petición**: los datos se cargan en `__init__`. Fuera de
   `Depends`, la sesión la abren funciones como `open_accounts_services`, que los tests sustituyen.
@@ -58,11 +58,13 @@ mínimo.
 - `add_mateu(locale="es")` pone en castellano los textos del cliente (buscador, contador, confirmación de borrado), pero no los
   botones que genera el servidor de Python («New», «Edit», «Save», «Cancel», «Delete», «Back to list») ni el aviso «Saved» (B-119);
 - el texto de una opción de un desplegable es el `__str__` del enum (si el enum lo define); si no, el nombre humanizado;
+- un listado con `@list_toolbar_button` solo tiene casillas porque `enable_row_selection` de `mount.py` las activa: Mateu lo hace
+  únicamente en los `Deletable`;
 - en un formulario de edición de un listado, el `id` se oculta con `HiddenInEditor()` (`Hidden()` solo no basta);
 ## Tests
 
 - **Con `mateu_ui.testing.MateuTest`** (identidad con `Identity(roles, name, claims)`) **o con la
-  API de Mateu** (`POST /backoffice/mateu/v3/sync/<ruta>`): permisos (403 para cada rol que no
+  API de Mateu** (`POST /backoffice/mateu/v3/sync/<ruta>`): permisos (401 sin sesión y 403 para cada rol que no
   debe verla), estado inicial y cada acción.
 - **Una pantalla nueva se prueba además en un navegador real** con `./run up`, y el informe lo
   dice. Lo que `MateuTest` no detecta es un hallazgo `[MATEU]`.

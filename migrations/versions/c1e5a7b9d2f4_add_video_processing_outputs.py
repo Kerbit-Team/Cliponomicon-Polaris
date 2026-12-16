@@ -46,7 +46,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_index("ix_video_variants_video_id", table_name="video_variants")
+    # The indexes go with their table: MySQL refuses to drop one a foreign key needs.
     op.drop_table("video_variants")
     op.drop_column("videos", "thumbnail_path")
     op.drop_column("videos", "duration_seconds")

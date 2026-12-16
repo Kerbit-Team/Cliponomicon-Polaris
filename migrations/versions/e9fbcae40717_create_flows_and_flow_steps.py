@@ -59,14 +59,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_index(op.f('ix_flow_steps_status'), table_name='flow_steps')
-    op.drop_index(op.f('ix_flow_steps_next_attempt_at'), table_name='flow_steps')
-    op.drop_index(op.f('ix_flow_steps_flow_id'), table_name='flow_steps')
-    op.drop_index(op.f('ix_flow_steps_dispatched_at'), table_name='flow_steps')
+    # The indexes go with their table: MySQL refuses to drop one a foreign key needs.
     op.drop_table('flow_steps')
-    op.drop_index(op.f('ix_flows_status'), table_name='flows')
-    op.drop_index(op.f('ix_flows_flow_type'), table_name='flows')
-    op.drop_index(op.f('ix_flows_finished_at'), table_name='flows')
-    op.drop_index(op.f('ix_flows_created_at'), table_name='flows')
-    op.drop_index(op.f('ix_flows_correlation_id'), table_name='flows')
     op.drop_table('flows')

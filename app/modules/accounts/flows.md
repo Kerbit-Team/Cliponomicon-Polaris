@@ -81,7 +81,7 @@ sequenceDiagram
     OL->>UR: update(last_login_at)
     OL->>OL: UnitOfWork.commit()
     OL-->>API: código de un solo uso (sesión esperando canje)
-    API-->>B: 303 a frontend_origin + frontend_callback_path?code&return_to
+    API-->>B: 303 a frontend_origin + frontend_callback_path?code&return_to (o ?error&return_to si falla)
     B->>API: POST /auth/oidc/exchange {code} (antes de 1 min)
     API-->>B: 200 {access_token, user} + refresh token en cookie o cuerpo
     Note over B: Alternativa: POST /auth/oidc/callback {code, state} con el código del proveedor

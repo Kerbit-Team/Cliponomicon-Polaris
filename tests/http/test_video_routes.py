@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from uuid import uuid4
@@ -8,7 +8,9 @@ from app.modules.media.application.errors import VideoFileTooLargeError
 from app.modules.catalog.wiring import get_video_category_repository, get_video_tag_repository
 from app.modules.media.public import ProcessingRequested
 from app.modules.media.wiring import get_video_storage
+from app.modules.videos.entrypoints.routes import get_clip_labels
 from app.modules.videos.wiring import get_video_repository
+from app.shared.infrastructure.db.types import utc_now
 from app.modules.steam.wiring import get_steamgriddb_client
 from app.modules.accounts.domain.user import UserRole
 from app.modules.videos.public import VideoProcessingStatus
@@ -844,6 +846,63 @@ def test_upload_video_replays_response_for_same_idempotency_key(
     assert len(video_repository.created) == 1
     assert len(video_storage.saved) == 1
     assert _created_clips(unit_of_work) == [video_repository.created[0].id]
+
+
+def _upload_with_key(client):
+    return client.post(
+        "/videos",
+        headers={"Idempotency-Key": "upload-1"},
+        data={"title": "Boss clip"},
+        files={"file": ("clip.mp4", b"video-bytes", "video/mp4")},
+    )
+
+
+@pytest.mark.http
+@pytest.mark.parametrize(("minutes", "code", "clips"), [(14, 409, 1), (16, 201, 2)])
+def test_the_key_of_an_upload_that_died_is_usable_again_after_a_while(
+    app, client, user_factory, video_repository, video_storage, idempotency_repository, minutes, code, clips
+) -> None:
+    app.dependency_overrides[get_video_repository] = lambda: video_repository
+    app.dependency_overrides[get_video_storage] = lambda: video_storage
+    user = user_factory()
+    app.dependency_overrides[get_current_user] = lambda: user
+    assert _upload_with_key(client).status_code == 201
+    [record] = idempotency_repository.records.values()
+    # As the process left it when it stopped in the middle.
+    record.status, record.response_body = "processing", None
+    record.updated_at = utc_now() - timedelta(minutes=minutes)
+
+    assert _upload_with_key(client).status_code == code
+    assert len(video_repository.created) == clips
+
+
+@pytest.mark.http
+def test_a_repeat_answers_with_the_clip_saved_before_the_answer_failed(
+    app, client, user_factory, video_repository, video_storage
+) -> None:
+    class BrokenLabels:
+        def read(self, _videos):
+            raise RuntimeError("database is gone")
+
+    app.dependency_overrides[get_video_repository] = lambda: video_repository
+    app.dependency_overrides[get_video_storage] = lambda: video_storage
+    user = user_factory()
+    app.dependency_overrides[get_current_user] = lambda: user
+    working_labels = app.dependency_overrides.get(get_clip_labels)
+    app.dependency_overrides[get_clip_labels] = BrokenLabels
+    with pytest.raises(RuntimeError):
+        _upload_with_key(client)
+    app.dependency_overrides.pop(get_clip_labels)
+    if working_labels is not None:
+        app.dependency_overrides[get_clip_labels] = working_labels
+
+    repeated = _upload_with_key(client)
+
+    assert repeated.status_code == 201
+    [clip] = video_repository.created
+    assert repeated.json()["id"] == str(clip.id)
+    assert _upload_with_key(client).json() == repeated.json()
+    assert len(video_repository.created) == len(video_storage.saved) == 1
 
 
 @pytest.mark.http

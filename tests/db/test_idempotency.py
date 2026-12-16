@@ -1,10 +1,13 @@
 """The keys of repeated requests in SQL: saved apart from the request's own changes (B-107)."""
 
+from datetime import timedelta
+
 import pytest
 from sqlalchemy import select
 
 from app.modules.catalog.infrastructure.models import VideoTagModel
-from app.shared.infrastructure.idempotency import IdempotencyRepository
+from app.shared.infrastructure.db.types import utc_now
+from app.shared.infrastructure.idempotency import IdempotencyRecordModel, IdempotencyRepository
 
 KEY = {"scope": "videos.upload", "user_id": "u1", "key": "k1"}
 
@@ -52,3 +55,25 @@ def test_a_key_does_not_save_what_the_request_has_pending(keys, session, read) -
     assert read(select(VideoTagModel.name)) == []
     session.commit()
     assert read(select(VideoTagModel.name)) == ["pending"]
+
+
+@pytest.mark.db
+def test_only_an_abandoned_key_is_taken_over_and_only_once(keys) -> None:
+    record, _ = keys.start(**KEY, request_hash="h1")
+    assert not keys.take_over(record, idle_for=timedelta(minutes=15))  # still working
+
+    with keys.session_factory() as session:
+        session.get(IdempotencyRecordModel, record.id).updated_at = utc_now() - timedelta(minutes=16)
+        session.commit()
+    assert keys.take_over(record, idle_for=timedelta(minutes=15))
+    assert not keys.take_over(record, idle_for=timedelta(minutes=15))  # a second repeat at once loses
+
+
+@pytest.mark.db
+def test_a_saved_key_keeps_its_resource_and_is_not_taken_over(keys) -> None:
+    record, _ = keys.start(**KEY, request_hash="h1")
+    keys.mark_saved(record, "v1")
+
+    saved = keys.get(**KEY)
+    assert (saved.status, saved.response_body) == ("saved", {"id": "v1"})
+    assert not keys.take_over(saved, idle_for=timedelta(0))

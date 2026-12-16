@@ -51,6 +51,7 @@ sequenceDiagram
     B->>M: POST /backoffice/mateu/v3/sync/status (con la cookie)
     MW->>MW: sesión abierta → usuario activo → request.state.mateu_identity (rol)
     M->>M: @eyes_only(roles) decide 200 o 403
+    MW-->>B: 401 en vez de 403 si no hay sesión: el cliente vuelve al login
 ```
 
   - Cookie `httpOnly`, `SameSite=Strict`, `Path=/backoffice`, `Secure` si la petición llega por HTTPS.
@@ -62,7 +63,8 @@ sequenceDiagram
   - Cerrar sesión: `/backoffice/logout`, que también cierra la sesión en la tabla.
   - `GET /backoffice/login` con una sesión válida de `admin` o `super_admin` manda a `continue` sin enseñar el formulario. El
     cliente de Mateu no ve la cookie y vuelve al login cuando no fue él quien lo abrió (al entrar tras «Cerrar sesión»).
-- **Permisos:** cada vista lleva `@eyes_only(roles=...)`; sin identidad o con otro rol, Mateu responde 403 y la oculta del menú.
+- **Permisos:** cada vista lleva `@eyes_only(roles=...)`; con otro rol, Mateu responde 403 y la oculta del menú. Sin sesión, el
+  middleware cambia ese 403 por un 401, que es lo que lleva al cliente al login.
   Las acciones no declaradas (`@button`, `@toolbar`, `@action`) también dan 403.
 - **Datos:** Mateu crea la vista en cada petición, así que se carga en `__init__`. Fuera de `Depends`, la sesión de base de datos
   la abre `open_accounts_services` (`accounts/wiring.py`). Los tests sustituyen esa función.

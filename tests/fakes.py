@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
-from datetime import datetime
+from dataclasses import dataclass, field, replace
+from datetime import datetime, timedelta
 from pathlib import Path
 from uuid import UUID
 from uuid import uuid4
@@ -30,6 +30,7 @@ from app.modules.catalog.domain.catalog import (
 from app.modules.interactions.domain.interaction import VideoReaction
 from app.modules.interactions.domain.comments import CommentPage, VideoComment
 from app.modules.interactions.domain.views import VideoView
+from app.shared.infrastructure.db.types import utc_now as stored_now
 from app.shared.infrastructure.providers.steam.steam_client import SteamApiError
 from tests.factories import (
     make_steam_game,
@@ -975,11 +976,21 @@ class FakeIdempotencyRecord:
     response_status_code: int | None = None
     response_body: dict | None = None
     error_message: str | None = None
+    updated_at: datetime = field(default_factory=stored_now)
 
 
 class FakeIdempotencyRepository:
     def __init__(self) -> None:
         self.records: dict[tuple[str, str, str], FakeIdempotencyRecord] = {}
+
+    def take_over(self, record: FakeIdempotencyRecord, *, idle_for: timedelta) -> bool:
+        if record.status != "processing" or record.updated_at > stored_now() - idle_for:
+            return False
+        record.updated_at = stored_now()
+        return True
+
+    def mark_saved(self, record: FakeIdempotencyRecord, resource_id: str) -> None:
+        record.status, record.response_body, record.updated_at = "saved", {"id": resource_id}, stored_now()
 
     def get(
         self,

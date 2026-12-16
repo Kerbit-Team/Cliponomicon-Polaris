@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, status
 from fastapi.responses import FileResponse
 from starlette.responses import Response
 from mateu_ui.fastapi import add_mateu
@@ -136,6 +136,33 @@ def keep_bulk_actions_local(payload: object) -> bool:
     return changed
 
 
+def enable_row_selection(payload: object) -> bool:
+    """Show the row checkboxes in every listing with a button that needs selected rows.
+
+    Why it exists:
+        Mateu only turns the checkboxes on when the listing is ``Deletable``.
+        Any other one with ``@list_toolbar_button`` («Lanzar ahora», «Cancelar»,
+        «Revocar»…) got a button that asks for selected rows and no way to
+        select them. Mateu's test client does not show it: it selects through
+        the API. Remove this once Mateu fixes it. Returns whether anything
+        changed.
+    """
+    changed = False
+    if isinstance(payload, dict):
+        if payload.get("rowsSelectionEnabled") is False and any(
+            isinstance(button, dict) and button.get("rowsSelectedRequired") is True
+            for button in payload.get("toolbar") or []
+        ):
+            payload["rowsSelectionEnabled"] = True
+            changed = True
+        for value in payload.values():
+            changed = enable_row_selection(value) or changed
+    elif isinstance(payload, list):
+        for value in payload:
+            changed = enable_row_selection(value) or changed
+    return changed
+
+
 def mount_backoffice(app: FastAPI) -> None:
     """Serve the backoffice under /backoffice in the same app as the API.
 
@@ -152,20 +179,26 @@ def mount_backoffice(app: FastAPI) -> None:
 
     @app.middleware("http")
     async def backoffice_identity(request: Request, call_next):
+        user = None
         if request.url.path.startswith(_IDENTITY_PREFIXES):
             resolver = request.app.state.backoffice_user_resolver
             # The lookup touches the database, which is synchronous.
-            await run_in_threadpool(identity_for_request, request, resolver)
+            user = await run_in_threadpool(identity_for_request, request, resolver)
         response = await call_next(request)
         if request.url.path.startswith(_SYNC_PREFIX) and response.headers.get("content-type", "").startswith(
             "application/json"
         ):
             body = b"".join([chunk async for chunk in response.body_iterator])
             payload = json.loads(body) if body else None
-            if isinstance(payload, dict) and (keep_bulk_actions_local(payload) | translate_mateu_texts(payload)):
+            if isinstance(payload, dict) and (
+                keep_bulk_actions_local(payload) | enable_row_selection(payload) | translate_mateu_texts(payload)
+            ):
                 body = json.dumps(payload).encode()
             headers = {k: v for k, v in response.headers.items() if k.lower() != "content-length"}
-            return Response(body, status_code=response.status_code, headers=headers, media_type="application/json")
+            # Mateu refuses with 403 both a missing session and a missing role. Only a 401 makes its client go to the login.
+            signed_out = user is None and response.status_code == status.HTTP_403_FORBIDDEN
+            status_code = status.HTTP_401_UNAUTHORIZED if signed_out else response.status_code
+            return Response(body, status_code=status_code, headers=headers, media_type="application/json")
         return response
 
     @app.get(f"{BRAND_PATH}/{{name}}", include_in_schema=False)

@@ -285,17 +285,22 @@ def test_oidc_authorize_and_get_callback_use_configured_redirect_uri(
 
 
 @pytest.mark.http
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [(OidcAuthenticationError("invalid code"), "oidc_login_failed"), (InactiveUserError(), "inactive_user")],
+)
 def test_oidc_get_callback_redirects_to_frontend_with_error_when_login_fails(
     configure,
     app,
     client,
-    monkeypatch,
+    error,
+    code,
 ) -> None:
     configure(OidcSettings, enabled=True)
     configure(OidcSettings, redirect_uri="https://api.example.com/auth/oidc/callback")
     configure(OidcSettings, allowed_frontend_domains=["admin.example.com"])
     configure(OidcSettings, frontend_callback_path="/login/oidc/callback")
-    oidc_login = StubOidcLogin(error=OidcAuthenticationError("invalid code"))
+    oidc_login = StubOidcLogin(error=error)
     app.dependency_overrides[get_oidc_login] = lambda: oidc_login
 
     authorize_response = client.get(
@@ -314,7 +319,7 @@ def test_oidc_get_callback_redirects_to_frontend_with_error_when_login_fails(
     assert callback_response.headers["location"].startswith(
         "https://admin.example.com/login/oidc/callback?"
     )
-    assert "error=oidc_login_failed" in callback_response.headers["location"]
+    assert f"error={code}" in callback_response.headers["location"]
     assert "return_to=https%3A%2F%2Fadmin.example.com%2Fvideos" in callback_response.headers["location"]
     assert oidc_login.command.redirect_uri == "https://api.example.com/auth/oidc/callback"
 

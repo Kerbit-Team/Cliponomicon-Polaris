@@ -160,7 +160,6 @@ Variables principales:
 | `APP_ENV` | Entorno logico. `local`, `dev` o `development` activan logging DEBUG. |
 | `LOG_FORMAT` | `pretty` para desarrollo legible o `json` para logs estructurados. |
 | `LOG_LEVEL` | Nivel opcional: `DEBUG`, `INFO`, `WARNING`, `ERROR` o `CRITICAL`. |
-| `APP_HOST` | Host esperado para arranque local si se usa externamente. |
 | `APP_PORT` | Puerto local publicado por Docker para la API. |
 | `DATABASE_URL` | URL SQLAlchemy usada por app y Alembic. |
 | `MYSQL_HOST` | Host MySQL para compose/configuracion auxiliar. |
@@ -171,7 +170,6 @@ Variables principales:
 | `SECRET_KEY` | Clave para firmar JWT. Debe ser larga y secreta. |
 | `ENCRYPTION_KEY` | Llave que cifra los ajustes secretos guardados desde el backoffice. Se crea con `app generate-key`. Ver [Configuración desde el backoffice](#configuración-desde-el-backoffice). |
 | `VIDEO_STORAGE_PATH` | Carpeta/volumen donde se guardan originales, variantes y miniaturas. |
-| `MAX_BULK_VIDEO_UPLOADS` | Numero maximo de videos en subida bulk. Por defecto `5`. |
 | `REDIS_URL` | URL de Redis: caché de las decisiones de la ACL. Si no responde, la API sigue con MySQL y lo anota en el log. |
 | `NATS_URL` | URL de NATS JetStream (bus de eventos y cola de trabajos). Por defecto `nats://nats:4222`. |
 
@@ -723,7 +721,9 @@ Comportamiento:
 - Misma key + mismo usuario + mismo payload: devuelve la misma respuesta guardada.
 - Misma key + payload diferente: `409 Conflict`.
 - Key en blanco: `400 Bad Request`.
-- Request aun en proceso: `409 Conflict`.
+- Request aun en proceso: `409 Conflict`. Si lleva mas de 15 minutos sin terminar (la API se apago a mitad), la repeticion
+  se atiende como una subida nueva.
+- El clip se guardo pero la respuesta no llego a montarse: la repeticion devuelve ese clip, sin crear otro.
 - Error de servidor durante subida: se registra como failed para diagnostico.
 
 La key se guarda por scope `videos.upload`, usuario y key. El payload se compara por hash de metadata y archivo.

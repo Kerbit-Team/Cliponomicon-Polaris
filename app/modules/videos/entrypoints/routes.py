@@ -1,6 +1,6 @@
 import hashlib
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from fastapi import (
@@ -116,6 +116,8 @@ router = APIRouter(tags=["videos"])
 favorites_router = APIRouter(prefix="/interactions", tags=["interactions"])
 logger = get_logger(__name__)
 VIDEO_UPLOAD_IDEMPOTENCY_SCOPE = "videos.upload"
+# An upload that has not finished by then died with its process; it counts once the file has reached the API.
+ABANDONED_UPLOAD_AFTER = timedelta(minutes=15)
 VIDEO_FILTER_DATE_FORMAT = "%d/%m/%Y"
 
 
@@ -459,6 +461,14 @@ def _get_or_start_idempotency_record(
             content=record.response_body,
         )
     if record.status == "processing":
+        if idempotency_repository.take_over(record, idle_for=ABANDONED_UPLOAD_AFTER):
+            logger.warning(
+                "Idempotency key of an abandoned upload taken over scope=%s owner_id=%s key_hash=%s",
+                VIDEO_UPLOAD_IDEMPOTENCY_SCOPE,
+                current_user.id,
+                key_hash,
+            )
+            return record
         logger.warning(
             "Idempotency request still processing scope=%s owner_id=%s key_hash=%s",
             VIDEO_UPLOAD_IDEMPOTENCY_SCOPE,
@@ -488,6 +498,7 @@ async def upload_video(
     idempotency_repository: IdempotencyRepository = Depends(get_idempotency_repository),
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     labels: ReadClipLabels = Depends(get_clip_labels),
+    get_video_use_case: GetVideo = Depends(get_get_video),
 ) -> VideoDetailResponse | JSONResponse:
     original_filename = file.filename or "video"
     upload_size = getattr(file, "size", None)
@@ -516,6 +527,15 @@ async def upload_video(
         await file.close()
         return idempotency_record_or_response
     idempotency_record = idempotency_record_or_response
+
+    if idempotency_record is not None and idempotency_record.status == "saved":
+        # The first request saved the clip and failed before answering: answer with that clip.
+        await file.close()
+        try:
+            video = get_video_use_case.execute(UUID(idempotency_record.response_body["id"]), current_user)
+        except (VideoNotFoundError, VideoPermissionError) as error:
+            raise _map_video_error(error)
+        return _finish_upload(video, current_user, labels, idempotency_repository, idempotency_record)
 
     try:
         await file.seek(0)
@@ -591,6 +611,19 @@ async def upload_video(
     finally:
         await file.close()
 
+    if idempotency_record is not None:
+        idempotency_repository.mark_saved(idempotency_record, str(video.id))
+    return _finish_upload(video, current_user, labels, idempotency_repository, idempotency_record)
+
+
+def _finish_upload(
+    video: Video,
+    current_user: Actor,
+    labels: ReadClipLabels,
+    idempotency_repository: IdempotencyRepository,
+    idempotency_record,
+) -> VideoDetailResponse:
+    """Build the answer of an upload and keep it under its key, if it has one."""
     response = VideoDetailResponse.from_domain(
         video,
         labels.read([video]),
