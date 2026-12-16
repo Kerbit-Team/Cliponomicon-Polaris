@@ -189,3 +189,6 @@ El detalle y los motivos están en [code.md](docs/rules/code.md).
   privados, usuarios SSH, credenciales, webhooks ni secretos OIDC. Detalle en
   [security.md](docs/rules/security.md).
 - **`.env`, `stack.env` y `settings.env` nunca se añaden**, y el diff se revisa antes de cada push.
+- **Un hook de git revisa cada commit** (documentación, ficheros de entorno, datos privados, ruff e imports) y el agente
+  nunca se lo salta con `--no-verify`: arregla lo que señala o pregunta
+  ([merge-requests.md](docs/rules/merge-requests.md), acordado 2026-12-16).

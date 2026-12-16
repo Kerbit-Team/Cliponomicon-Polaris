@@ -14,7 +14,7 @@ usage() {
   cat <<'EOF'
 uso: ./run <orden> [argumentos]
 
-  install            crea .venv con Python 3.12 e instala requirements/dev.txt
+  install            crea .venv con Python 3.12, instala requirements/dev.txt y activa los hooks de git
   check              documentación, import-linter, ruff y tests rápidos: lo que pasa antes de una MR
   test [args]        pytest; sin argumentos, -m "unit or http or db"
   engines [motor]    tests de base de datos en MySQL, MariaDB y PostgreSQL reales, en contenedores temporales
@@ -71,6 +71,10 @@ shift || true
 case "$cmd" in
   install)
     ensure_venv
+    # Relative, so each worktree uses its own copy. Without git (an image, a tarball) there is nothing to do.
+    if git rev-parse --git-dir >/dev/null 2>&1; then
+      git config core.hooksPath tools/hooks
+    fi
     ;;
   check)
     tools/check_agents_md.sh

@@ -63,6 +63,7 @@ coverage.xml
 .env.*
 stack.env
 settings.env
+.private-terms
 *.pem
 *.key
 *.crt

@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+# Refuses a commit that breaks the rules of AGENTS.md a machine can check. `./run install` turns it on.
+#   1. Documentation: line caps, links and plan status lines (tools/check_agents_md.sh).
+#   2. No .env, stack.env or settings.env.
+#   3. No private data in the added lines. The names that cannot be written in this repository are
+#      read from .private-terms (ignored by git): one per line, `#` for comments.
+#   4. ruff and lint-imports, when Python code or .importlinter changes.
+# It checks what is staged, not the working tree: both differ after a partial `git add`.
+set -euo pipefail
+
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+failed=0
+
+fail() {
+  echo "commit rechazado: $*" >&2
+  failed=1
+}
+
+# --- 2. Environment files --------------------------------------------------------------------
+while IFS= read -r -d '' file; do
+  case "${file##*/}" in
+    .env.example | .env.sample) ;;
+    .env | .env.* | *.env) fail "$file no se sube: lleva la configuración de un equipo." ;;
+    .private-terms) fail "$file no se sube: lleva los nombres privados." ;;
+  esac
+done < <(git diff --cached --name-only -z --diff-filter=d)
+
+# --- 3. Private data -------------------------------------------------------------------------
+# One "file:line<TAB> text" per added line; the space lets a pattern ask for what comes before.
+added=$(
+  git -c core.quotePath=false diff --cached --unified=0 --no-color --no-ext-diff --diff-filter=d \
+    --src-prefix=a/ --dst-prefix=b/ |
+    awk '
+      /^diff --git / { header = 1; next }
+      header && /^\+\+\+ / { file = substr($0, 7); sub(/\t$/, "", file); next }
+      /^@@ / { header = 0; split($3, at, ","); line = substr(at[1], 2) + 0; next }
+      !header && /^\+/ { print file ":" line "\t " substr($0, 2); line++ }
+    '
+)
+
+# Says where it is and of what kind, never the text: the output may end up in a log.
+report() {
+  local kind=$1 found=$2 where
+  while IFS= read -r where; do
+    [[ -z "$where" ]] || fail "$where: $kind."
+  done < <(cut -f1 <<<"$found" | sort -u)
+}
+
+search() {
+  local kind=$1 pattern=$2
+  report "$kind" "$(grep -E "^[^"$'\t'"]*"$'\t'".*($pattern)" <<<"$added" || true)"
+}
+
+octet='[0-9]{1,3}'
+search "IP interna" "[^0-9.](10\.$octet|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\.$octet\.$octet(\.?\$|\.?[^0-9.])"
+search "ruta personal" '/home/[A-Za-z0-9_]|/Users/[A-Za-z0-9_]|[A-Za-z]:\\+Users\\'
+search "clave privada" '-----BEGIN [A-Z ]*PRIVATE KEY'
+search "token de GitLab" 'glpat-[A-Za-z0-9_-]{10}'
+search "webhook de Discord" 'discord(app)?\.com/api/webhooks/[0-9]'
+
+if [[ -f .private-terms ]]; then
+  terms=$(sed -e 's/[[:space:]]*$//' -e '/^#/d' -e '/^$/d' .private-terms)
+  if [[ -n "$terms" ]]; then
+    report "nombre de .private-terms" "$(grep -iF -f <(printf '%s\n' "$terms") <<<"$added" || true)"
+  fi
+else
+  echo "aviso: falta .private-terms; no se buscan dominios ni nombres privados." >&2
+fi
+
+# --- A copy of what is staged, for the checks that read whole files ---------------------------
+GIT_DIR=$(git rev-parse --absolute-git-dir)
+GIT_INDEX_FILE=$(realpath "${GIT_INDEX_FILE:-$GIT_DIR/index}")
+export GIT_DIR GIT_INDEX_FILE
+staged=$(mktemp -d)
+trap 'rm -rf -- "$staged"' EXIT
+git checkout-index --all --prefix="$staged/"
+cd "$staged"
+export GIT_WORK_TREE=$staged
+
+# Runs a check in silence and shows its output only if it fails.
+check() {
+  local name=$1 output
+  shift
+  if ! output=$("$@" 2>&1); then
+    printf '%s\n' "$output" >&2
+    fail "$name."
+  fi
+}
+
+# --- 1. Documentation ------------------------------------------------------------------------
+check "la documentación no cumple (./run docs)" tools/check_agents_md.sh
+
+# --- 4. Python -------------------------------------------------------------------------------
+if ! git diff --cached --quiet -- '*.py' .importlinter; then
+  ruff=$root/.venv/bin/ruff
+  [[ -x "$ruff" ]] || ruff=$(command -v ruff || true)
+  if [[ -n "$ruff" ]]; then
+    check "ruff (./run lint)" "$ruff" check --no-cache app tests migrations config tools
+  else
+    fail "ruff no está instalado (ni en .venv ni en el equipo)."
+  fi
+  if [[ -x "$root/.venv/bin/lint-imports" ]]; then
+    check "los límites entre módulos (./run imports)" "$root/.venv/bin/lint-imports" --no-cache
+  else
+    fail "falta .venv: ejecuta ./run install."
+  fi
+fi
+
+exit "$failed"

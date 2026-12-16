@@ -46,6 +46,12 @@ reglas; aquí está cómo se cumplen y por qué. Abrir y cerrar una sesión est�
   también en el título de la MR, que es el commit que queda en `develop` (acordado 2026-11-27).
 - **Nunca se hace commit de un secreto.** `.env`, `stack.env` y `settings.env` están ignorados;
   si uno aparece en `git status`, se para y se avisa.
+- **El hook `tools/hooks/pre-commit` rechaza el commit** si la documentación no pasa `./run docs`, si se añade un fichero de
+  entorno, si las líneas nuevas llevan datos privados (IP internas, rutas personales, claves, tokens, webhooks) o si un cambio
+  de Python no pasa ruff o `lint-imports`. Mira lo que está en el índice, no el árbol de trabajo. Lo activa `./run install`.
+- **Los dominios y nombres privados van en `.private-terms`**, en la raíz e ignorado por git: uno por línea. Sin ese fichero el
+  hook avisa y no los busca.
+- **El hook no pasa los tests** ni mira la rama o el mensaje: `./run check` sigue siendo obligatorio antes de la revisión.
 - **Un push publica**, por eso lo pide una persona. Dicho una vez para una rama, vale para los
   siguientes push de esa rama, nunca para otra.
 
