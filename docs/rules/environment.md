@@ -19,7 +19,7 @@ despliegue son de devops: el backend deja en el repo los comandos y la configura
 
 | Comando | Hace |
 |---|---|
-| `./run install` | Crea `.venv` e instala `requirements/dev.txt` |
+| `./run install` | Crea `.venv`, instala `requirements/dev.txt` y activa los hooks de git ([merge-requests.md](merge-requests.md)) |
 | `./run check` | Documentación, `lint-imports`, `ruff check` y `pytest -m "unit or http or db"`. **Es lo que tiene que pasar antes de una MR** |
 | `./run test [args]` | pytest; sin argumentos, `unit or http or db`. `./run test tests/http -k upload` |
 | `./run engines [motor]` | Los tests `db` y los de motor en MySQL, MariaDB y PostgreSQL reales, en contenedores temporales que se borran al acabar. Necesita Docker |
