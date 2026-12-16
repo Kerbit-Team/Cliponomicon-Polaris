@@ -20,7 +20,7 @@ a [findings/](findings/README.md), y el usuario decide si pasa a la cola.
   `git log -p -S'B-NNN' -- docs/notes/backlog.md`.
 - Las ideas nuevas se añaden al final de su prioridad con el siguiente id libre.
 
-Siguiente id libre: **B-141**
+Siguiente id libre: **B-142**
 
 Requisitos de V2 sin trabajo de backend o sin definir, que no se apuntan aquí: RF-01 (SSO, ya hecho),
 RF-07 (server meshing, de momento solo una idea), RF-10 (página del clip, solo frontend), RNF-05 (OmniPOV, sin definir),
@@ -31,7 +31,7 @@ RNF-08 (tamaño de cards, solo frontend).
 Anteriores a V2:
 
 - [ ] B-005 [API] Auditoría de importación SteamGridDB: registrar actor, `steam_appid`, `steamgriddb_game_id`, thumbnails encontrados y resultado.
-- [ ] B-008 [API] Contrato de subida bulk: decidir límite por lote, respuesta parcial o todo-o-nada, idempotencia por lote y errores por índice. Ya existen schemas `BulkVideoUpload*` sin endpoint.
+- [ ] B-008 [API] Contrato de subida bulk: decidir límite por lote, respuesta parcial o todo-o-nada, idempotencia por lote y errores por índice.
 - [ ] B-012 [WORKER] Eventos del procesado: `media.processing.started`, `completed` y `failed` están en el catálogo como «por definir» y no se emiten. Definirlos con los datos de ffprobe (duración, ancho, alto, relación de aspecto, número de variantes y tamaño de salida).
 - [ ] B-013 [WORKER] Tipos de error normalizados: hoy `error_type` guarda el nombre de la excepción (`RuntimeError`, `OriginalMissingError`…). Pasar a una lista fija (`ffprobe_failed`, `ffmpeg_failed`, `storage_missing`, `repository_error` y `unknown`) para filtrar en el backoffice.
 - [ ] B-014 [BACKOFFICE] Timeline en el detalle de vídeo: subida, procesado (inicio, fin o fallo), reintentos y borrado, en orden. Hoy solo salen el estado y el último error; los pasos están en «Flujos».
@@ -77,7 +77,7 @@ Anteriores a V2:
 - [ ] B-029 [BACKOFFICE] Tarjetas de salud en «Estado»: subidas y fallos de las últimas 24 h y tiempo medio de procesado. La cola y los fallidos ya están.
 - [ ] B-031 [BACKOFFICE] Más filtros en «Vídeos»: categoría, tag, propietario, fechas y duración. El de estado ya está.
 - [ ] B-032 [BACKOFFICE] Pantalla de gestión de categorías: source, appid, thumbnails, número de vídeos y acciones de refresco.
-- [ ] B-035 [DOCS] README al día: `tag_ids` en vez de `tags` en los filtros de `GET /videos`; quitar `MAX_BULK_VIDEO_UPLOADS`; activación del venv en Linux (hoy solo Windows); repasar «Endpoints» o remitir a `docs/notes/api.md`; y en «Pendiente Conocido», quitar lo hecho (Discord, visualizaciones) o remitir aquí.
+- [ ] B-035 [DOCS] README al día: `tag_ids` en vez de `tags` en los filtros de `GET /videos`; activación del venv en Linux (hoy solo Windows); repasar «Endpoints» o remitir a `docs/notes/api.md`; y en «Pendiente Conocido», quitar lo hecho (Discord, visualizaciones) o remitir aquí.
 - [ ] B-036 [DOCS] CHANGELOG: añadir la 1.2.0 con lo hecho desde la 1.1.0 (OIDC, refresh tokens, backoffice, tags, ordenación, Discord, etc.).
 - [ ] B-038 [AUTH] Rol por grupo OIDC: hoy `OIDC_ADMIN_GROUP` solo se aplica al crear la cuenta. Decidido (decisión 44):
   - opción del backoffice «Cliponomicon» (por defecto, solo al crear) o «el proveedor» (en cada login);
@@ -88,6 +88,7 @@ Anteriores a V2:
 - [ ] B-132 [INFRA] Fijar ruff en `requirements/dev.txt` (hoy `./run` usa el ruff del equipo, 0.14.4, si no está en `.venv`) y, si se quiere, su configuración en el repo. Es una dependencia nueva: se acuerda antes.
 - [ ] B-133 [DOCS] El flujo 1 (servicios) de `docs/notes/architecture.md` no dibuja que la API también usa NATS (señales, modo mantenimiento) y Redis (caché de la ACL). El flujo 2 ya está al día.
 - [ ] B-135 [PERF] Caché en Redis de «usuario activo»: hoy cada petición autenticada lee el usuario en MySQL para comprobar que existe y está activo. Decidido en el 1.9 seguir con MySQL (2026-11-28); se retoma si esa lectura pesa.
+- [ ] B-141 [API] Purga de claves de idempotencia: los registros de `idempotency_records` no se borran nunca. Decidir cuántos días se guardan y borrarlos con una tarea programada, como las sesiones cerradas.
 
 ## Prioridad baja
 

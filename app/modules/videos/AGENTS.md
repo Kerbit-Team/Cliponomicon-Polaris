@@ -46,6 +46,9 @@ clip↔categoría y clip↔tag. Emite `videos.clip.created`, `videos.clip.update
 1. Normaliza título/descr./tags y calcula hash de la petición (metadata + contenido del fichero).
 2. Si llega `Idempotency-Key`: busca/crea registro (`scope=videos.upload`, usuario, key).
    Repetición completada → devuelve la respuesta guardada; payload distinto o en curso → 409.
+   Una clave en curso desde hace 15 minutos es de una subida que murió: la repetición la toma y sube de nuevo.
+   Guardado el clip, la clave pasa a `saved` con su id, y una repetición responde con ese clip. Queda un hueco: si el
+   proceso muere entre el `commit` del clip y esa marca, la repetición crea otro.
 3. `UploadVideo`: genera UUID, `LocalVideoStorage.save_original` valida MIME, tamaño (en streaming por
    chunks de 1 MiB) y duración (ffprobe), y guarda en `originals/<id>/original.<ext>`.
 4. Crea la fila `videos` con `processing_status=pending` y, en el mismo `commit`, sus reglas
@@ -74,7 +77,9 @@ sequenceDiagram
         R->>IR: get o start(scope videos.upload, user, key)
         alt completada con el mismo hash
             R-->>C: respuesta guardada (replay)
-        else hash distinto, o aún en curso
+        else guardada sin respuesta (saved)
+            R-->>C: 201 con el clip ya guardado
+        else hash distinto, o en curso desde hace menos de 15 min
             R-->>C: 409
         end
     end
@@ -88,6 +93,7 @@ sequenceDiagram
     UV->>VR: create(status=pending)
     UV->>OB: videos.clip.created (arranca el flujo de procesado)
     UV->>UV: UnitOfWork.commit() (si falla: rollback y borra el original)
+    R->>IR: mark_saved(id del clip)
     R->>IR: complete(201, body)
     R-->>C: 201 VideoDetail (pending)
 ```

@@ -45,10 +45,10 @@ def test_orchestration_screens_are_refused_without_an_admin_session(app, client,
 
 @pytest.mark.http
 @pytest.mark.parametrize(("route", "action_ids"), sorted(SCREENS.items()))
-def test_orchestration_bulk_actions_do_not_bubble_in_the_served_payload(
+def test_orchestration_bulk_actions_work_in_the_served_payload(
     app, client, empty_services, route, action_ids
 ) -> None:
-    """B-121: with ``bubble`` the web client loses the click; MateuTest does not show it."""
+    """What MateuTest does not show: ``bubble`` loses the click (B-121), and without checkboxes no row can be selected."""
     root = make_user(username="root", role=UserRole.SUPER_ADMIN)
     app.state.backoffice_user_resolver = lambda token: root
     client.cookies.set(SESSION_COOKIE, "token-root", path="/backoffice")
@@ -56,6 +56,7 @@ def test_orchestration_bulk_actions_do_not_bubble_in_the_served_payload(
     response = _sync(client, route)
 
     assert response.status_code == 200
+    assert '"rowsSelectionEnabled": true' in response.text
     actions = {action["id"]: action for action in response.json()["fragments"][0]["component"]["actions"]}
     for action_id in action_ids:
         assert actions[action_id]["bubble"] is False

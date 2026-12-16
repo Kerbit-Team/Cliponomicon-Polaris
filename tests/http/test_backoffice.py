@@ -4,6 +4,7 @@ import pytest
 
 from app.modules.accounts.domain.sessions import SessionClient
 
+from app.bootstrap.backoffice.mount import enable_row_selection
 from app.modules.accounts.application.login import LoginUser
 from app.modules.accounts.domain.user import UserRole
 from app.modules.accounts.entrypoints.backoffice_auth import SESSION_COOKIE
@@ -65,9 +66,10 @@ def backoffice(app, client, user_factory, quiet_status_panel):
 
 
 @pytest.mark.http
-@pytest.mark.parametrize("as_user", [None, "ana", "gone", "nobody"])
-def test_status_view_is_refused_without_an_admin_session(backoffice, as_user) -> None:
-    assert backoffice.sync("status", as_user=as_user).status_code == 403
+@pytest.mark.parametrize(("as_user", "code"), [(None, 401), ("gone", 401), ("nobody", 401), ("ana", 403)])
+def test_status_view_is_refused_without_an_admin_session(backoffice, as_user, code) -> None:
+    """Without a session, 401: the client goes to the login. With one that lacks the role, 403: it stays."""
+    assert backoffice.sync("status", as_user=as_user).status_code == code
 
 
 def metric_cards(response) -> dict[str, dict]:
@@ -237,3 +239,13 @@ def test_remember_me_keeps_the_backoffice_cookie_and_logout_closes_the_session(b
 
     assert logout.status_code == 303
     assert backoffice.sessions.sessions[session.id].revoked_reason == RevokeReason.LOGOUT
+
+
+@pytest.mark.http
+@pytest.mark.parametrize(("needs_rows", "enabled"), [(True, True), (False, False)])
+def test_a_listing_shows_the_checkboxes_only_if_a_button_needs_rows(needs_rows, enabled) -> None:
+    """Mateu's renderer draws them only with rowsSelectionEnabled; MateuTest selects without it."""
+    listing = {"rowsSelectionEnabled": False, "toolbar": [{"label": "Lanzar ahora", "rowsSelectedRequired": needs_rows}]}
+
+    assert enable_row_selection({"fragments": [{"component": listing}]}) is enabled
+    assert listing["rowsSelectionEnabled"] is enabled

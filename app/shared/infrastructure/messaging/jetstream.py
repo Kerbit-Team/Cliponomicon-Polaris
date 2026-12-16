@@ -4,7 +4,6 @@ from collections.abc import Callable, Coroutine
 from typing import Any
 
 import nats
-from nats.errors import TimeoutError as NatsTimeoutError
 from nats.js.api import AckPolicy, ConsumerConfig, RetentionPolicy, StorageType, StreamConfig
 from nats.js.errors import NotFoundError
 from pydantic import ValidationError
@@ -238,7 +237,8 @@ class JetStreamEventBus(EventBus):
                 self._subscriptions[key] = subscription
             try:
                 return await subscription.fetch(max_messages, timeout=timeout_seconds)
-            except NatsTimeoutError:
+            except TimeoutError:
+                # No messages. nats-py raises its own subclass or, when the time runs out between its two requests, this one.
                 return []
 
         received = []

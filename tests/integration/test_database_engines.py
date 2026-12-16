@@ -150,11 +150,9 @@ def test_a_broken_dump_is_an_error(engine, tmp_path) -> None:
 
 def test_the_migrations_go_down_and_up_again() -> None:
     migrate(URL, "head")
-    # MySQL and MariaDB cannot go further down: findings/2026-12-15-downgrade-mysql.md
-    migrate(URL, "base" if URL.startswith("postgresql") else "-1")
+    migrate(URL, "base")
     engine = create_engine(URL, poolclass=NullPool)
-    if engine.dialect.name == "postgresql":
-        assert set(inspect(engine).get_table_names()) <= {"alembic_version"}
+    assert set(inspect(engine).get_table_names()) <= {"alembic_version"}
     migrate(URL, "head")
     assert set(inspect(engine).get_table_names()) == {*Base.metadata.tables, "alembic_version"}
 
